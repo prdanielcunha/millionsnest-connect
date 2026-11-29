@@ -1,16 +1,20 @@
 import { normalizeQuestion, musicScheduleShortcut, resolveConnectSongRequest, understandConnectQuestion, requestsWhatsAppLink } from './connectQuestionUnderstanding';
 
+import { respondToScaleHistory, type ScaleHistoryAction, type ScaleHistoryPending } from './whatsappScaleHistory';
+
 export type MusicDialogueLocale = 'pt-BR' | 'en-US' | 'es-ES';
 type SongField = 'tom' | 'cifra' | 'letra';
 export type MusicDialogueAction =
   | { kind: 'prompt'; text: string }
   | { kind: 'query'; question: string; locale: MusicDialogueLocale }
-  | { kind: 'link'; locale: MusicDialogueLocale };
+  | { kind: 'link'; locale: MusicDialogueLocale }
+  | ScaleHistoryAction;
 
 type Pending =
   | { kind: 'confirmation'; question: string }
   | { kind: 'menu' | 'date' }
-  | { kind: 'song'; field: SongField };
+  | { kind: 'song'; field: SongField }
+  | ScaleHistoryPending;
 
 export type MusicDialogueInput = {
   organizationId: string;
@@ -30,6 +34,7 @@ export type MusicDialogueState = {
   actions: Record<string, MusicDialogueAction>;
 };
 export interface WhatsAppMusicDialogueStore {
+  completeScaleHistory?(input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId' | 'eventId'>, result: Extract<ScaleHistoryPending, { kind: 'history-select' }> | null, text: string, nowMs: number): Promise<string | null>;
   advanceMusicDialogue(input: MusicDialogueInput, nowMs: number): Promise<MusicDialogueAction | null>;
   reserveMusicVoice(input: { organizationId: string; phoneNumberId: string; eventId: string }, nowMs: number): Promise<'reserved' | 'duplicate' | 'limit'>;
   hasMusicScaleContext(input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId'>): Promise<boolean>;
@@ -165,6 +170,9 @@ function respond(question: string, pending: Pending | null, locale: MusicDialogu
   const prompt = (text: string, next: Pending | null) => ({ action: { kind: 'prompt' as const, text }, pending: next });
   const menu = (intro = '') => prompt(intro + copy.choices, { kind: 'menu' });
   if (requestsWhatsAppLink(question)) return { action: { kind: 'link', locale }, pending: null };
+  const scalePending = pending && (pending.kind.startsWith('history-') || pending.kind.startsWith('clone-')) ? pending as ScaleHistoryPending : null;
+  const scaleHistory = respondToScaleHistory(question, scalePending, locale);
+  if (scaleHistory) return scaleHistory;
   if (pending?.kind === 'confirmation' && yes.test(clean)) {
     return { action: { kind: 'query', question: pending.question, locale }, pending: null };
   }
