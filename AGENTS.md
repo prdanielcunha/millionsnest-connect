@@ -212,3 +212,18 @@ The scripts/workflow documented in `docs/CONNECT_META_READONLY_PROVIDER_PROOF.md
 Owner delegation on2026-10-17 authorizes the reviewed correction in `review_hub_support` only: same `mn_hub_support_update_v1` pt_BR ID, exact original definition, REJECTED/INCORRECT_CATEGORY, fresh GET before one components/category POST and verified readback before absent en_US/es creation. This is an explicit, narrow exception to the blanket no-edit policy above; it never edits an approved/pending/foreign model, changes a template name, deletes metadata or activates sending. The normal `submit` and read-only `inspect` operations keep their existing semantics. Any other revision requires a new scoped code review; Marketing cost/consent is never inferred from provider classification.
 
 The owner-account diagnostic has an explicit reviewed scope beyond the original global-profile-only probe: approved account association and a bounded exact-name canonical organization read. No tenant enumeration, binding writes or history migration. Preserve original diagnostic semantics and safe enum/count logs. Account resource IDs are non-secret metadata supplied by the owner, not identity or authorization.
+
+## WhatsApp MusicScale dialogue and voice messages
+
+With the existing product routing privacy and TTL gates enabled, the MusicScale
+Assist stores its short-lived confirmation state in the same private
+`connectProductRoutes` collection under an independent scoped key. Only a
+confirmed proposal reaches the authenticated read tools. A channel-link
+continuation must match the original durable evidence and recheck the current
+routing policy. Assist-only state and the reply budget are not domain authority.
+
+The default-off local audio adapter downloads only bounded WhatsApp voice media
+via the registered official Meta number and runs FFmpeg and a multilingual
+Whisper model on the same host. Keep the text/menu fallback, the reply budget,
+the account-link precondition and server-side storage isolation. No external
+transcription provider or production runtime dependency is enabled by default.

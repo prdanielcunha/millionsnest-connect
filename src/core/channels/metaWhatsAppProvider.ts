@@ -89,6 +89,54 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
     } catch { throw new Error('WHATSAPP_SUPPORT_NUMBER_UNAVAILABLE'); }
   }
 
+  /** Retrieves only a bounded Ogg voice message from this registered number. */
+  async downloadVoiceMessage(phoneNumberId: string, mediaId: string): Promise<Buffer> {
+    if (!/^\d{1,32}$/.test(mediaId)) throw new Error('WHATSAPP_AUDIO_ID_INVALID');
+    const limit = 512 * 1024;
+    const metadataUrl = new URL(`https://graph.facebook.com/${this.graphApiVersion}/${mediaId}`);
+    metadataUrl.searchParams.set('phone_number_id', safeId(phoneNumberId, 128));
+    const options: RequestInit = {
+      method: 'GET', redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.timeout(this.timeoutMs), headers: { Authorization: `Bearer ${this.accessToken}` },
+    };
+    const response = await this.fetchImpl(metadataUrl, options);
+    if (!response.ok) throw new Error('WHATSAPP_AUDIO_METADATA_UNAVAILABLE');
+    const metadata = await response.json();
+    if (metadata?.id !== mediaId || typeof metadata.url !== 'string' ||
+        !/^audio\/ogg(?:;|$)/i.test(metadata.mime_type ?? '') ||
+        !Number.isSafeInteger(Number(metadata.file_size)) || Number(metadata.file_size) < 1 || Number(metadata.file_size) > limit) {
+      throw new Error('WHATSAPP_AUDIO_METADATA_INVALID');
+    }
+
+    const url = new URL(metadata.url);
+    if (!['https://lookaside.fbsbx.com', 'https://lookaside.facebook.com'].includes(url.origin) || url.username || url.password) {
+      throw new Error('WHATSAPP_AUDIO_ORIGIN_DENIED');
+    }
+    const download = await this.fetchImpl(url, options);
+    if (!download.ok || !download.body || Number(download.headers.get('content-length')) > limit) {
+      await download.body?.cancel();
+      throw new Error('WHATSAPP_AUDIO_DOWNLOAD_INVALID');
+    }
+    const reader = download.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    try {
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) break;
+        bytes += part.value.byteLength;
+        if (bytes > limit || bytes > Number(metadata.file_size)) throw new Error('WHATSAPP_AUDIO_TOO_LARGE');
+        chunks.push(part.value);
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+    if (bytes !== Number(metadata.file_size)) throw new Error('WHATSAPP_AUDIO_DOWNLOAD_INVALID');
+    const audio = Buffer.concat(chunks, bytes);
+    if (audio.toString('ascii', 0, 4) !== 'OggS') throw new Error('WHATSAPP_AUDIO_FORMAT_DENIED');
+    return audio;
+  }
+
   /** Only Meta-approved, parameter-free templates; never arbitrary first-contact text. */
   async sendApprovedTemplate(input:{
     phoneNumberId:string
