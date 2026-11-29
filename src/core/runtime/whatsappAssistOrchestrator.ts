@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import type { MusicScaleHistoryHttpTool } from './musicScaleHistoryHttpTool';
+import { renderScaleHistory, scaleHistoryReply, type ScaleHistoryAction } from './whatsappScaleHistory';
 import type { WhatsAppMusicDialogueStore } from './whatsappMusicDialogue';
 import { understandConnectQuestion, questionGuidance, musicScheduleShortcut, normalizeQuestion, resolveConnectSongRequest, requestsWhatsAppLink } from './connectQuestionUnderstanding';
 import {
@@ -49,10 +51,10 @@ export function localeFromText(text: string): SupportedLocale {
     .toLowerCase();
 
   if (
-    /\b(what|my|next|schedule|songs|playing|confirmed|chords|chart)\b/.test(normalized)
+    /\b(what|my|next|schedules?|songs|playing|confirmed|chords|chart)\b/.test(normalized)
   ) return 'en-US';
   if (
-    /\b(cual|mi|canciones|asistencia|estoy|proximo turno|necesito|puedes)\b/.test(normalized)
+    /\b(cual|mi|canciones|asistencia|estoy|turnos?|necesito|puedes)\b/.test(normalized)
   ) return 'es-ES';
   return 'pt-BR';
 }
@@ -259,6 +261,7 @@ export class WhatsAppAssistOrchestrator {
     publicOrigin: string;
     now?: () => Date;
     musicDialogue?: WhatsAppMusicDialogueStore;
+    scaleHistory?: MusicScaleHistoryHttpTool;
     voice?: { download: (phoneNumberId: string, mediaId: string) => Promise<Buffer>; transcribe: (audio: Buffer) => Promise<string> };
     responseGuard?: (event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>) => Promise<boolean>;
     resumeGuard?: (event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>) => Promise<boolean>;
@@ -489,6 +492,10 @@ export class WhatsAppAssistOrchestrator {
         await this.sendLinkPrompt({ event, channelOrganizationId: connection.organizationId, conversationId, channelIdentityRef, locale: action.locale });
         return;
       }
+      if (action.kind === 'history' || action.kind === 'clone') {
+        await this.processScaleHistory(event, action, connection.organizationId, conversationId, channelIdentityRef);
+        return;
+      }
       if (action.kind === 'prompt') {
         await this.options.replyService.send({
           organizationId: connection.organizationId, conversationId,
@@ -542,21 +549,71 @@ export class WhatsAppAssistOrchestrator {
     });
   }
 
-  private async resolveAnswer(
-    event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>,
-    channelOrganizationId: string, conversationId: string, channelIdentityRef: string, locale: SupportedLocale,
-  ): Promise<{ kind: 'link' } | { kind: 'answer'; response: ConnectCoreResponse }> {
+  private async processScaleHistory(event: InboundMessage, action: ScaleHistoryAction,
+    channelOrganizationId: string, conversationId: string, channelIdentityRef: string): Promise<void> {
+    const tool = this.options.scaleHistory;
+    const store = this.options.musicDialogue;
+    const eventId = digest(event.providerMessageId);
+    let reply: string | null;
+    try {
+      const authorized = tool && await this.resolveLinkedSession(channelOrganizationId, channelIdentityRef);
+      if (authorized && tool) {
+        const { session, idToken } = authorized;
+        const result = await tool.run({ action, authToken: idToken, actorUid: session.userId,
+          organizationId: session.organizationId, confirmationId: eventId });
+        if (result.kind === 'history') {
+          const text = renderScaleHistory(result.choices, result.more, action.locale);
+          if (!store?.completeScaleHistory) return;
+          const completed = await store.completeScaleHistory({ organizationId: channelOrganizationId, conversationId, eventId },
+            result.choices.length ? { kind: 'history-select', choices: result.choices,
+              actorUid: session.userId, targetOrganizationId: session.organizationId } : null, text, this.now().getTime());
+          if (!completed) return;
+          reply = completed;
+        } else {
+          reply = result.kind === 'saved' ? scaleHistoryReply(action.locale, 'SAVED', result.url)
+            : scaleHistoryReply(action.locale, result.code);
+        }
+      } else if (tool && action.kind === 'history') {
+        reply = null;
+      } else {
+        reply = scaleHistoryReply(action.locale, tool ? 'ACCESS_DENIED' : 'UNAVAILABLE');
+      }
+    } catch {
+      this.options.logger?.warn?.('CONNECT_WHATSAPP_SCALE_HISTORY_UNAVAILABLE', { action: action.kind });
+      reply = scaleHistoryReply(action.locale, action.kind === 'clone' ? 'UNKNOWN_WRITE' : 'UNAVAILABLE');
+    }
+    if (reply === null) {
+      await this.sendLinkPrompt({ event, channelOrganizationId, conversationId, channelIdentityRef, locale: action.locale });
+      return;
+    }
+    await this.options.replyService.send({
+      organizationId: channelOrganizationId, conversationId, requestId: requestId('answer', event.providerMessageId),
+      phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text: reply,
+    });
+  }
+
+  private async resolveLinkedSession(channelOrganizationId: string, channelIdentityRef: string) {
     const binding = await this.options.bindingStore.get({ channelOrganizationId, channelIdentityRef });
-    if (!binding || binding.expiresAtMs <= this.now().getTime()) return { kind: 'link' };
+    if (!binding || binding.expiresAtMs <= this.now().getTime()) return null;
     let session;
     try {
       session = await this.options.hubClient.exchangeGrant({ grantRef: binding.grantRef, grantSecret: binding.grantSecret });
     } catch (error) {
-      if (error instanceof HubChannelGrantError && (error.status === 401 || error.status === 403)) return { kind: 'link' };
+      if (error instanceof HubChannelGrantError && (error.status === 401 || error.status === 403)) return null;
       throw error;
     }
     if (session.organizationId !== binding.targetOrganizationId) throw new Error('CHANNEL_SESSION_ORGANIZATION_MISMATCH');
     const idToken = await this.options.tokenExchanger.exchange({ customToken: session.customToken, expectedUid: session.userId });
+    return { session, idToken };
+  }
+
+  private async resolveAnswer(
+    event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>,
+    channelOrganizationId: string, conversationId: string, channelIdentityRef: string, locale: SupportedLocale,
+  ): Promise<{ kind: 'link' } | { kind: 'answer'; response: ConnectCoreResponse }> {
+    const authorized = await this.resolveLinkedSession(channelOrganizationId, channelIdentityRef);
+    if (!authorized) return { kind: 'link' };
+    const { session, idToken } = authorized;
     const coreRequestId = `wa-core-${digest(event.providerMessageId)}`;
     const response = await this.options.core.handleMessage({
       requestId: coreRequestId, correlationId: coreRequestId, authToken: idToken,

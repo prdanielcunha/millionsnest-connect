@@ -26,6 +26,29 @@ export class FirestoreProductRouteStore implements ProductRouteStore, WhatsAppMu
     });
   }
 
+  async completeScaleHistory(
+    input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId' | 'eventId'>,
+    result: Extract<NonNullable<MusicDialogueState['pending']>, { kind: 'history-select' }> | null,
+    text: string,
+    nowMs: number,
+  ) {
+    return this.update<MusicDialogueState | null, string | null>(input, this.dialogueId(input), state => {
+      const expiresAt = state?.expiresAt ?? nowMs;
+      if (!state || state.organizationId !== input.organizationId || state.conversationId !== input.conversationId || expiresAt <= nowMs) {
+        return { state, decision: null, expiresAt, duplicate: true };
+      }
+      const action = state.actions[input.eventId];
+      if (action?.kind === 'prompt') return { state, decision: action.text, expiresAt, duplicate: true };
+      if (action?.kind !== 'history' || Object.keys(state.actions).at(-1) !== input.eventId) {
+        return { state, decision: null, expiresAt, duplicate: true };
+      }
+      return {
+        state: { ...state, pending: result, actions: { ...state.actions, [input.eventId]: { kind: 'prompt', text } } },
+        decision: text, expiresAt, duplicate: false,
+      };
+    });
+  }
+
   async readMusicAction(input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId' | 'eventId'>, nowMs: number) {
     this.validateScope(input);
     const doc = await this.read(this.base + this.dialogueId(input), await this.headers());
