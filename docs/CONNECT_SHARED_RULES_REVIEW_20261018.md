@@ -9,3 +9,15 @@ The expected exact hash and its review provenance now live in the single `config
 The new production-only existing-WIF workflow runs these same GET-only metadata gates after manifest changes. It never publishes Rules, reads customer documents, changes TTL/IAM, resolves provider secrets or activates a feature. The existing protected application release retains both gates unchanged. Verification-script changes still follow its existing application-release path filter; future manifest-only review updates require their PR checks and real protected privacy proof without rebuilding unchanged application code. The manifest is not a browser/runtime configuration or a permission grant.
 
 This is a scoped Connect privacy review and deployment-maintenance correction, not operational WhatsApp/source/Push certification. All external gates in #226 remain mandatory.
+
+## Published Hub Rules reviewed on 2026-11-29
+
+The [Hub production Rules run](https://github.com/prdanielcunha/millionsnest/actions/runs/42012088989)
+downloaded the published Rules, verified SHA-256
+`8d9406eade2fd552e996d2a90305a495a4f1756b75e56703a16567d46343c724` and
+passed all 445 private-storage checks on those bytes. The source at Hub
+`52667345e318b14cec2cf05c2be50fb855b3e197` matches that published hash.
+The reviewed diff affects scoped NestJourney attendance sessions, corrections
+and birthday access. The Connect storage and generic catch-all Rules are
+unchanged. This update pins the independent proof. The release still compares
+the published bytes and checks active TTL before deployment.
