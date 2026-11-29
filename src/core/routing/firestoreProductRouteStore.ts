@@ -35,6 +35,29 @@ export class FirestoreProductRouteStore implements ProductRouteStore, WhatsAppMu
     return state.expiresAt > nowMs && Object.hasOwn(state.actions, input.eventId) ? state.actions[input.eventId] : null;
   }
 
+  async reserveMusicVoice(input: { organizationId: string; phoneNumberId: string; eventId: string }, nowMs: number) {
+    const windowMs = 32 * 86_400_000;
+    const limit = 60;
+    type VoiceBudget = RouteScope & { attempts: Record<string, number> };
+    type VoiceDecision = 'reserved' | 'duplicate' | 'limit';
+    const scope = {
+      organizationId: input.organizationId,
+      conversationId: routingId('whatsapp-voice-number-v1', input.phoneNumberId),
+      eventId: input.eventId,
+    };
+    return this.update<VoiceBudget, VoiceDecision>(scope, routingId('whatsapp-voice-budget-v1', scope.conversationId), state => {
+      if (state && (state.organizationId !== scope.organizationId || state.conversationId !== scope.conversationId)) {
+        throw new Error('WHATSAPP_VOICE_BUDGET_SCOPE_MISMATCH');
+      }
+      const attempts = Object.entries(state?.attempts ?? {}).filter(([, occurred]) => occurred > nowMs - windowMs);
+      const budget = { organizationId: scope.organizationId, conversationId: scope.conversationId, attempts: Object.fromEntries(attempts) };
+      if (Object.hasOwn(budget.attempts, scope.eventId)) return { state: budget, decision: 'duplicate', duplicate: true, expiresAt: nowMs + windowMs };
+      if (attempts.length >= limit) return { state: budget, decision: 'limit', duplicate: true, expiresAt: nowMs + windowMs };
+      budget.attempts[scope.eventId] = nowMs;
+      return { state: budget, decision: 'reserved', duplicate: false, expiresAt: nowMs + windowMs };
+    });
+  }
+
   async hasMusicScaleContext(input: RouteScope): Promise<boolean> {
     this.validateScope({ ...input, eventId: 'music-context' });
     const doc = await this.read(this.base + routingId(input.organizationId, input.conversationId), await this.headers());

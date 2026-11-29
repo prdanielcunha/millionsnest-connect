@@ -31,6 +31,7 @@ export type MusicDialogueState = {
 };
 export interface WhatsAppMusicDialogueStore {
   advanceMusicDialogue(input: MusicDialogueInput, nowMs: number): Promise<MusicDialogueAction | null>;
+  reserveMusicVoice(input: { organizationId: string; phoneNumberId: string; eventId: string }, nowMs: number): Promise<'reserved' | 'duplicate' | 'limit'>;
   hasMusicScaleContext(input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId'>): Promise<boolean>;
   readMusicAction(input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId' | 'eventId'>, nowMs: number): Promise<MusicDialogueAction | null>;
 }
