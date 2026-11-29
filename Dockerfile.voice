@@ -1,0 +1,25 @@
+# Build from an immutable Connect revision. The regular release uses Dockerfile.core.
+ARG CONNECT_BASE_IMAGE
+FROM debian:bookworm-slim AS whisper-build
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl && rm -rf /var/lib/apt/lists/*
+WORKDIR /whisper
+RUN curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+      https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/9386f239401074690479731c1e41683fbbeac557 -o source.tgz && \
+    echo '0cc49e22729edd3cd2e7727522b456f459e1860fe65e975b39ce1a194857f9d5  source.tgz' | sha256sum --check && \
+    tar -xzf source.tgz --strip-components=1 && rm source.tgz && \
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DGGML_NATIVE=OFF && \
+    cmake --build build --parallel 2 --target whisper-cli
+RUN curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+      https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin -o model.bin && \
+    echo '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  model.bin' | sha256sum --check
+
+FROM ${CONNECT_BASE_IMAGE}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libgomp1 && rm -rf /var/lib/apt/lists/*
+COPY --from=whisper-build /whisper/build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY --from=whisper-build /whisper/model.bin /opt/connect/whisper/model.bin
+ENV CONNECT_WHATSAPP_FFMPEG_PATH=/usr/bin/ffmpeg \
+    CONNECT_WHATSAPP_WHISPER_PATH=/usr/local/bin/whisper-cli \
+    CONNECT_WHATSAPP_WHISPER_MODEL_PATH=/opt/connect/whisper/model.bin
+RUN ffmpeg -version >/dev/null && whisper-cli --help >/dev/null
+USER node

@@ -299,6 +299,17 @@ export class WhatsAppAssistOrchestrator {
         continue;
       }
 
+      const admitted = await musicDialogue.reserveMusicVoice({
+        organizationId: scoped.organizationId, phoneNumberId: event.phoneNumberId, eventId: scoped.eventId,
+      }, this.now().getTime());
+      if (admitted === 'duplicate') continue;
+      if (admitted === 'limit') {
+        await this.options.replyService.send({
+          ...scoped, requestId: requestId('answer', event.providerMessageId), phoneNumberId: event.phoneNumberId,
+          recipientPhone: event.from, text: 'A cota de áudios deste número foi atingida. Envie sua pergunta por texto para continuar.',
+        });
+        continue;
+      }
       let text: string;
       try {
         text = await voice.transcribe(await voice.download(event.phoneNumberId, event.audioMediaId));
