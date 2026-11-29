@@ -1,0 +1,28 @@
+name: Connect WhatsApp voice image
+on:
+  pull_request:
+    paths:
+      - Dockerfile.voice
+      - .github/workflows/connect-optional-voice-image.yml
+permissions:
+  contents: read
+jobs:
+  validate-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build the optional image without publishing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -f Dockerfile.core -t connect-voice-base:ci .
+          docker build -f Dockerfile.voice --build-arg CONNECT_BASE_IMAGE=connect-voice-base:ci -t connect-voice:ci .
+      - name: Load the local model within the Connect CPU and memory limits
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --cpus 1 --memory 512m --entrypoint sh connect-voice:ci -ec '
+            ffmpeg -hide_banner -loglevel error -f lavfi -i anullsrc=r=16000:cl=mono -t 2 -c:a pcm_s16le /tmp/check.wav
+            timeout 16 "$CONNECT_WHATSAPP_WHISPER_PATH" -m "$CONNECT_WHATSAPP_WHISPER_MODEL_PATH" -f /tmp/check.wav -l pt -t 1 -nt -np
+          '
