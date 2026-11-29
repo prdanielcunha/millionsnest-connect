@@ -24,6 +24,7 @@ import {
   type CanonicalContextProvider,
 } from '../core/runtime/connectCore';
 import { createConnectCoreHttpHandler } from '../core/runtime/connectCoreHttpHandler';
+import { MusicScaleHistoryHttpTool } from '../core/runtime/musicScaleHistoryHttpTool';
 import { createConnectCoreRuntime } from '../core/runtime/connectCoreRuntimeFactory';
 import { createConnectSessionHttpHandler } from '../core/runtime/connectSessionHttpHandler';
 import { HubSessionContextHttpProvider } from '../core/runtime/hubSessionContextHttpProvider';
@@ -491,6 +492,10 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
               whatsappAssistOrchestrator = new WhatsAppAssistOrchestrator({
                 registry,
                 musicDialogue,
+                scaleHistory: musicDialogue && env.MUSICSCALE_ORIGIN?.trim()
+                  ? new MusicScaleHistoryHttpTool(env.MUSICSCALE_ORIGIN.trim(),
+                    new HubSessionContextHttpProvider({ hubOrigin, fetchImpl: options.fetchImpl }), options.fetchImpl)
+                  : undefined,
                 voice: transcribeVoice ? {
                   download: (phoneNumberId, mediaId) => officialWhatsAppProvider.downloadVoiceMessage(phoneNumberId, mediaId),
                   transcribe: transcribeVoice,
