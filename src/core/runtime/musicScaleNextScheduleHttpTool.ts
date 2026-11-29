@@ -32,6 +32,9 @@ type MusicScaleToolPayload = {
   code?: string;
   auditId?: string;
   organizationId?: string;
+  scope?: string;
+  schedules?: Array<{ organizationId?: string }>;
+  moreSchedules?: boolean;
   schedule?: null | {
     id?: string;
     organizationId?: string;
@@ -133,6 +136,7 @@ export class MusicScaleNextScheduleHttpTool implements MusicScaleReadToolPort {
           Authorization: authorization,
           'X-Connect-User-Authorization': authorization,
           'X-Organization-Id': input.organizationId,
+          ...(input.scheduleScope ? { 'X-Connect-Schedule-Scope': input.scheduleScope } : {}),
           'X-Request-Id': input.requestId,
           'X-Correlation-Id': input.correlationId,
           'Accept-Language': input.locale || 'pt-BR',
@@ -187,6 +191,16 @@ export class MusicScaleNextScheduleHttpTool implements MusicScaleReadToolPort {
         };
       }
 
+      if (input.scheduleScope && payload.scope !== input.scheduleScope) {
+        return {
+          status: 'failed',
+          humanSummary: input.locale.startsWith('en') ? 'I could not check that date right now.'
+            : input.locale.startsWith('es') ? 'No pude consultar esa fecha ahora.'
+            : 'Não consegui consultar essa data agora.',
+          retryable: true,
+        };
+      }
+
       if (payload.organizationId !== input.organizationId) {
         return {
           status: 'conflict',
@@ -207,9 +221,14 @@ export class MusicScaleNextScheduleHttpTool implements MusicScaleReadToolPort {
         };
       }
 
+      if (input.scheduleScope && (!Array.isArray(payload.schedules) ||
+          payload.schedules.some(schedule => schedule?.organizationId !== input.organizationId))) {
+        return { status: 'conflict', humanSummary: 'O MusicScale retornou uma lista de escalas fora do contexto autorizado.' };
+      }
+
       return {
         status: 'success',
-        data: payload.schedule ?? null,
+        data: input.scheduleScope ? { schedules: payload.schedules, moreSchedules: payload.moreSchedules === true } : payload.schedule ?? null,
         humanSummary: safeSummary(
           payload.humanSummary,
           payload.schedule

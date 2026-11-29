@@ -6,8 +6,7 @@ import type { ConnectThreadStore } from '../inbox/threadStore';
 import { ConnectThreadCommandService } from '../inbox/threadService';
 import type { ConnectInboxOperatorDirectory } from '../inbox/hubFirestoreInboxOperatorDirectory';
 import { localeFromText } from '../runtime/whatsappAssistOrchestrator';
-import { understandConnectQuestion, questionGuidance } from '../runtime/connectQuestionUnderstanding';
-import { resolveConnectCoreIntent } from '../runtime/connectCore';
+import { understandConnectQuestion, questionGuidance, musicScheduleShortcut, requestsWhatsAppLink } from '../runtime/connectQuestionUnderstanding';
 import { CONNECT_PRODUCTS, routingId, type ConnectProduct, type ProductRouteStore } from './productRouting';
 import { publicProductSupportReply } from '../agents/productAgentProfiles';
 import { defaultAgentSettings, type ProductAgentSettings, type ProductAgentSettingsStore } from '../agents/productAgentSettings';
@@ -63,14 +62,16 @@ export class WhatsAppProductRouting {
           continue;
         }
       }
-      const understanding = understandConnectQuestion(clean);
+      const musicQuestion = musicScheduleShortcut(clean);
+      const understanding = understandConnectQuestion(musicQuestion, true);
       if (settings?.enabled && decision.kind === 'route' && product === 'musicscale' && understanding.clarification) {
         await this.options.replies.send({ ...scope, requestId: `product-guidance-${id}`, phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
-          text: questionGuidance(understanding.clarification, localeFromText(clean)) });
+          text: questionGuidance(understanding.clarification, localeFromText(clean), true) });
         await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-guidance-${id}`, evidenceRef, reasonCode: 'music_query_clarification_required' });
         continue;
       }
-      if (settings?.enabled && decision.kind === 'route' && product === 'musicscale' && resolveConnectCoreIntent(clean) !== 'unknown') {
+      if (settings?.enabled && decision.kind === 'route' && product === 'musicscale' &&
+          (understanding.intent !== 'unknown' || requestsWhatsAppLink(clean))) {
         pass.push({ ...event, text: clean });
         continue;
       }

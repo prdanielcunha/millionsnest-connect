@@ -169,3 +169,25 @@ The separately reviewed `meta-hub-support-template-review.yml` correction is lim
 ### Official public support intake
 
 `GET /api/core/support/contact` prepares a manual official WhatsApp draft with product/source/subject labels, without login or automatic sends. Signed inbound messages are classified in the existing private human Inbox queue. See [the contract and release order](docs/OFFICIAL_SUPPORT_INTAKE_20261023.md).
+
+### Consultas do MusicScale pelo WhatsApp
+
+O Assist entende consultas pessoais à próxima escala, por dia ou por data. Um
+pedido aberto como “qual é a escala?” oferece três respostas por número. O mesmo
+fluxo consulta repertório, tom e presença. Para cifras e letras cadastradas,
+envia um link autenticado para a escala no MusicScale. A leitura por data exige
+que o MusicScale suporte e confirme o cabeçalho `X-Connect-Schedule-Scope`.
+
+No primeiro atendimento de dados privados, a pessoa confirma sua conta e escolhe
+a organização no fluxo existente de vinculação. “Trocar igreja” abre o mesmo
+fluxo. O Hub autoriza cada consulta, o MusicScale revalida o acesso e o primeiro
+nome do perfil canônico só é usado após uma consulta autorizada. A posse do
+WhatsApp e um nome ou e-mail digitado no chat não concedem associação.
+
+O Assist usa interpretação local e reserva no Firestore, de forma atômica com a
+idempotência de envio, até 900 tentativas em 32 dias de calendário UTC para cada
+número na sua conexão. O limite conservador deixa espaço na franquia da Meta e
+abrange textos do roteador e da vinculação. Atendimento humano e outros
+remetentes no mesmo número têm consumo próprio. Para manter custo zero no
+número, a conta de mensagens deve permanecer sem forma de pagamento, ou com
+bloqueio de cobrança verificado no Billing Hub.

@@ -18,6 +18,7 @@ export interface ConnectCoreMessageRequest {
 
 export interface CanonicalCoreContext {
   actorUid: string;
+  actorFirstName?: string;
   systemRole: string | null;
   globalAccess: boolean;
   organizationId: string;
@@ -82,6 +83,7 @@ export interface MusicScaleReadToolPort {
     correlationId: string;
     channel: ConnectCoreMessageRequest['channel'];
     locale: string;
+    scheduleScope?: string;
   }): Promise<MusicScaleNextScheduleResult>;
 
   getNextScheduleRepertoire?(input: {
@@ -98,6 +100,7 @@ export interface MusicScaleReadToolPort {
     correlationId: string;
     channel: ConnectCoreMessageRequest['channel'];
     locale: string;
+    scheduleScope?: string;
   }): Promise<MusicScaleNextScheduleResult>;
 
   getNextSchedulePresence?(input: {
@@ -114,6 +117,7 @@ export interface MusicScaleReadToolPort {
     correlationId: string;
     channel: ConnectCoreMessageRequest['channel'];
     locale: string;
+    scheduleScope?: string;
   }): Promise<MusicScaleNextScheduleResult>;
 
   getNextScheduleChart?(input: {
@@ -160,6 +164,7 @@ export type ConnectCoreResponse =
       status: 'success';
       intent: 'get_next_schedule' | 'get_next_schedule_repertoire' | 'get_next_schedule_presence' | 'get_next_schedule_chart';
       humanSummary: string;
+      actorFirstName?: string;
       data: unknown;
       auditId: string;
       deepLink?: string;
@@ -224,7 +229,8 @@ export class ConnectCoreService {
   ) {}
 
   async handleMessage(request: ConnectCoreMessageRequest): Promise<ConnectCoreResponse> {
-    const intent = resolveConnectCoreIntent(request.text);
+    const understanding = understandConnectQuestion(request.text, request.channel.type === 'whatsapp');
+    const { intent, scheduleScope } = understanding;
 
     if (!request.authToken?.trim()) {
       await this.tryAudit({
@@ -329,7 +335,7 @@ export class ConnectCoreService {
         details: 'Intent is not part of the current production read-only verticals.',
       });
 
-      const clarification = understandConnectQuestion(request.text).clarification;
+      const clarification = understanding.clarification;
       const guidance = /\bnestjourney\b/i.test(request.text)
         ? {
             'pt-BR': 'Ainda não consulto sua lista de acompanhamentos no Assist. Abra o acompanhamento no NestJourney. O contato pelo Connect exige uma tarefa ativa, autorização e consentimento verificados novamente.',
@@ -345,7 +351,7 @@ export class ConnectCoreService {
         status: 'unsupported',
         intent,
         code: 'UNSUPPORTED_INTENT',
-        humanSummary: clarification ? questionGuidance(clarification, request.locale) : request.locale === 'en' || request.locale === 'en-US' ? guidance['en-US']
+        humanSummary: clarification ? questionGuidance(clarification, request.locale, request.channel.type === 'whatsapp') : request.locale === 'en' || request.locale === 'en-US' ? guidance['en-US']
           : request.locale === 'es' || request.locale === 'es-ES' ? guidance['es-ES'] : guidance['pt-BR'],
       };
     }
@@ -437,6 +443,7 @@ export class ConnectCoreService {
         correlationId: request.correlationId,
         channel: request.channel,
         locale: request.locale,
+        ...(scheduleScope ? { scheduleScope } : {}),
       };
 
       if (intent === 'get_next_schedule_repertoire') {
@@ -522,6 +529,7 @@ export class ConnectCoreService {
         intent,
         humanSummary: toolResult.humanSummary,
         data: toolResult.data,
+        ...(request.channel.type === 'whatsapp' && context.actorFirstName ? { actorFirstName: context.actorFirstName } : {}),
         auditId: toolResult.auditId,
         deepLink: toolResult.deepLink,
       };

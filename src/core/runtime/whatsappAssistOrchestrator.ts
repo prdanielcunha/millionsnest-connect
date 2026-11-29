@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { understandConnectQuestion, questionGuidance } from './connectQuestionUnderstanding';
+import { understandConnectQuestion, questionGuidance, musicScheduleShortcut, normalizeQuestion, resolveConnectSongRequest, requestsWhatsAppLink } from './connectQuestionUnderstanding';
 import {
   buildWhatsAppChannelLinkUrl,
   createWhatsAppChannelLinkToken,
@@ -60,7 +60,7 @@ function linkPrompt(locale: SupportedLocale, link: string): string {
       'To access your MusicScale information here, securely link this WhatsApp to your MillionsNest account:',
       link,
       '',
-      'This link expires in 15 minutes. After confirmation, I will continue this request automatically.',
+      'Sign in with the account you use for MusicScale and choose your organization. If you are new, ask your team leader for an invitation. This link expires in 15 minutes.',
     ].join('\n');
   }
   if (locale === 'es-ES') {
@@ -68,14 +68,14 @@ function linkPrompt(locale: SupportedLocale, link: string): string {
       'Para consultar tu información de MusicScale por aquí, vincula de forma segura este WhatsApp a tu cuenta MillionsNest:',
       link,
       '',
-      'El enlace vence en 15 minutos. Después de confirmar, continuaré esta solicitud automáticamente.',
+      'Inicia sesión con tu cuenta de MusicScale y elige tu organización. Si eres nuevo, pide una invitación a tu líder. Este enlace vence en 15 minutos.',
     ].join('\n');
   }
   return [
     'Para consultar informações do seu MusicScale por aqui, vincule com segurança este WhatsApp à sua conta MillionsNest:',
     link,
     '',
-    'O link expira em 15 minutos. Depois da confirmação, eu continuo este pedido automaticamente.',
+    'Entre com a conta que você usa no MusicScale e escolha sua organização. Se ainda não participa, peça o convite ao líder da sua equipe. O link expira em 15 minutos.',
   ].join('\n');
 }
 
@@ -94,15 +94,43 @@ function safeText(value: unknown, max = 240): string {
 function trustedMusicScaleDeepLink(value: string | undefined): string {
   if (!value) return '';
   try {
-    const url = new URL(value);
-    if (url.protocol !== 'https:' || url.hostname !== 'musicscale.millionsnest.com') return '';
+    const url = new URL(value, 'https://musicscale.millionsnest.com');
+    if (url.origin !== 'https://musicscale.millionsnest.com' || url.username || url.password) return '';
     return url.toString();
   } catch {
     return '';
   }
 }
 
-function formatCoreResponse(response: ConnectCoreResponse, locale: SupportedLocale): string {
+function formatSongReply(data: Record<string, unknown>, song: NonNullable<ReturnType<typeof resolveConnectSongRequest>>, locale: SupportedLocale): string | null {
+  if (!data.schedule) return null;
+  const songs = Array.isArray(data.repertoire) ? data.repertoire.flatMap(entry => {
+    const row = object(entry);
+    return row && safeText(row.title, 180) ? [row] : [];
+  }) : [];
+  const query = normalizeQuestion(song.title);
+  const exact = songs.filter(row => normalizeQuestion(safeText(row.title, 180)) === query);
+  const matches = exact.length || !query ? exact : songs.filter(row =>
+    normalizeQuestion(safeText(row.title, 180)).includes(query));
+  const copy = {
+    'pt-BR': { absent: 'Não encontrei essa música no repertório da escala consultada.', several: 'Encontrei mais de uma música. Qual título você quer?', key: 'Tom marcado', noKey: 'Ainda não há um tom cadastrado para essa música.', lyrics: 'Letra', chart: 'Cifra', available: 'disponível na escala do MusicScale', missing: 'ainda não cadastrada' },
+    'en-US': { absent: 'I could not find that song in this schedule.', several: 'I found more than one song. Which title do you want?', key: 'Scheduled key', noKey: 'No key is saved for this song yet.', lyrics: 'Lyrics', chart: 'Chart', available: 'available in your MusicScale schedule', missing: 'unavailable' },
+    'es-ES': { absent: 'No encontré esa canción en el repertorio del turno.', several: 'Encontré más de una canción. ¿Qué título buscas?', key: 'Tono programado', noKey: 'Todavía no hay un tono guardado para esa canción.', lyrics: 'Letra', chart: 'Cifra', available: 'disponible en el turno de MusicScale', missing: 'aún sin registrar' },
+  }[locale];
+  if (!matches.length) return copy.absent;
+  if (matches.length > 1) {
+    return [copy.several, ...matches.slice(0, 5).map(row =>
+      [safeText(row.title, 180), safeText(row.artist, 100)].filter(Boolean).join(' · '))].join('\n');
+  }
+  const row = matches[0];
+  const title = safeText(row.title, 180);
+  const key = safeText(row.scheduledKey, 24);
+  if (song.view === 'key') return key ? `${title} — ${copy.key}: ${key}` : `${title} — ${copy.noKey}`;
+  const available = song.view === 'lyrics' ? row.hasLyrics === true : row.hasChords === true;
+  return `${title} — ${copy[song.view]} ${available ? copy.available : copy.missing}.`;
+}
+
+function formatCoreResponse(response: ConnectCoreResponse, locale: SupportedLocale, question: string): string {
   const summary = safeText(response.humanSummary, 700) ||
     (locale === 'en-US'
       ? 'I finished the request.'
@@ -115,7 +143,21 @@ function formatCoreResponse(response: ConnectCoreResponse, locale: SupportedLoca
   const lines = [summary];
   const data = object(response.data);
 
-  if (response.intent === 'get_next_schedule' && data) {
+  if (response.intent === 'get_next_schedule' && data && Array.isArray(data.schedules)) {
+    for (const entry of data.schedules.slice(0, 10)) {
+      const schedule = object(entry);
+      if (!schedule) continue;
+      const date = safeText(schedule.date, 32);
+      const time = safeText(schedule.time, 32);
+      const roles = Array.isArray(schedule.functionNames)
+        ? schedule.functionNames.map(value => safeText(value, 60)).filter(Boolean).slice(0, 4)
+        : [];
+      const link = trustedMusicScaleDeepLink(safeText(schedule.deepLink, 500));
+      lines.push('', [date.split('-').reverse().join('/'), time, ...roles].filter(Boolean).join(' · '));
+      if (link) lines.push(link);
+    }
+    if (data.moreSchedules === true) lines.push('', 'https://musicscale.millionsnest.com/scales');
+  } else if (response.intent === 'get_next_schedule' && data) {
     const date = safeText(data.date, 32);
     const time = safeText(data.time, 32);
     const functionNames = Array.isArray(data.functionNames)
@@ -129,7 +171,11 @@ function formatCoreResponse(response: ConnectCoreResponse, locale: SupportedLoca
     }
   }
 
-  if (response.intent === 'get_next_schedule_repertoire' && data) {
+  const songRequest = resolveConnectSongRequest(question);
+  if (response.intent === 'get_next_schedule_repertoire' && data && songRequest) {
+    const songReply = formatSongReply(data, songRequest, locale);
+    if (songReply) lines[0] = songReply;
+  } else if (response.intent === 'get_next_schedule_repertoire' && data) {
     const repertoire = Array.isArray(data.repertoire) ? data.repertoire : [];
     const songs = repertoire
       .slice(0, 20)
@@ -172,6 +218,8 @@ function formatCoreResponse(response: ConnectCoreResponse, locale: SupportedLoca
     };
     if (status && labels[locale][status]) lines.push('', labels[locale][status]);
   }
+
+  if (response.actorFirstName) lines[0] = `${response.actorFirstName}, ${lines[0]}`;
 
   const deepLink = trustedMusicScaleDeepLink(response.deepLink);
   if (deepLink) {
@@ -270,7 +318,7 @@ export class WhatsAppAssistOrchestrator {
       original.senderRef &&
       original.recipientRef &&
       original.messageType === 'text' &&
-      original.body
+      original.body && !requestsWhatsAppLink(original.body.replace(/\[mn-origin:[^\]]*\]/g, '').trim())
     ) {
       const event = {
         kind: 'message' as const,
@@ -337,25 +385,27 @@ export class WhatsAppAssistOrchestrator {
         !Number.isFinite(age) || age < -30_000 || age >= 24 * 3600_000) return;
     if (this.options.responseGuard && !await this.options.responseGuard(event)) return;
     const locale = localeFromText(event.text);
-    const understanding = understandConnectQuestion(event.text);
+    const question = musicScheduleShortcut(event.text);
+    const channelIdentityRef = deriveWhatsAppChannelIdentityRef({
+      providerUserId: event.from, phoneNumberId: event.phoneNumberId, rootSecret: this.options.linkRootSecret,
+    });
+    if (requestsWhatsAppLink(question)) {
+      await this.sendLinkPrompt({ event, channelOrganizationId: connection.organizationId, conversationId, channelIdentityRef, locale });
+      return;
+    }
+    const understanding = understandConnectQuestion(question, true);
     if (!supportedForWhatsApp(understanding.intent)) {
       await this.options.replyService.send({
         organizationId: connection.organizationId, conversationId,
         requestId: requestId('answer', event.providerMessageId),
         phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
-        text: questionGuidance(understanding.clarification, locale),
+        text: questionGuidance(understanding.clarification, locale, true),
       });
       return;
     }
-    const channelIdentityRef = deriveWhatsAppChannelIdentityRef({
-      providerUserId: event.from,
-      phoneNumberId: event.phoneNumberId,
-      rootSecret: this.options.linkRootSecret,
-    });
-
     let resolution: { kind: 'link' } | { kind: 'answer'; response: ConnectCoreResponse };
     try {
-      resolution = await this.resolveAnswer(event, connection.organizationId, conversationId, channelIdentityRef, locale);
+      resolution = await this.resolveAnswer({ ...event, text: question }, connection.organizationId, conversationId, channelIdentityRef, locale);
     } catch {
       // No provider send happened in resolveAnswer. An upstream failure must
       // not look like an empty schedule or leave the person without guidance.
@@ -377,7 +427,7 @@ export class WhatsAppAssistOrchestrator {
       organizationId: connection.organizationId, conversationId,
       requestId: requestId('answer', event.providerMessageId),
       phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
-      text: formatCoreResponse(resolution.response, locale),
+      text: formatCoreResponse(resolution.response, locale, question),
     });
     this.options.logger?.info('CONNECT_WHATSAPP_ASSIST_COMPLETED', {
       intent: resolution.response.intent, result: resolution.response.status,

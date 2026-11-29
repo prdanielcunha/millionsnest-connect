@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { resolveConnectCoreIntent } from '../runtime/connectCore';
+import { understandConnectQuestion, requestsWhatsAppLink } from '../runtime/connectQuestionUnderstanding';
 export type ConnectProduct = 'musicscale' | 'nestfinance' | 'nestjourney';
 export const CONNECT_PRODUCTS = {
   musicscale: { label: 'MusicScale', tools: ['get_next_schedule', 'get_next_schedule_repertoire', 'get_next_schedule_presence', 'get_next_schedule_chart'] },
@@ -52,7 +53,7 @@ function unambiguousDomainHint(clean: string): { product: ConnectProduct | null;
   const journey = containsAny(['discipulado', 'visitante', 'visitantes', 'acolhimento',
     'discipleship', 'visitor', 'visitors', 'acogida']) ||
     /\b(?:casa de paz|casas de paz|primeiro contato|integracao de visitantes|first contact)\b/u.test(clean);
-  const music = resolveConnectCoreIntent(clean) !== 'unknown' ||
+  const music = understandConnectQuestion(clean, true).intent !== 'unknown' || requestsWhatsAppLink(clean) ||
     /\b(?:louvor|repertorio|cifra|cifras|escalas?|escalad[oa]s?|presenca|confirmacao|escala de louvor|escalas de louvor|worship|setlist|chords|repertoire|alabanza)\b/u.test(clean);
   const matches: ConnectProduct[] = [];
   if (music) matches.push('musicscale');
