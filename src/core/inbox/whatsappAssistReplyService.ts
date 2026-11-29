@@ -71,6 +71,7 @@ export class WhatsAppAssistReplyService {
       conversationId: input.conversationId,
       requestId,
       bodyFingerprint: fingerprintReplyBody(text),
+      phoneNumberId: input.phoneNumberId,
       now,
     });
 

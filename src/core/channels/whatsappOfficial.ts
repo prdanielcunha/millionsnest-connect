@@ -8,6 +8,7 @@ export type WhatsAppInboundMessage = {
   timestamp: string;
   messageType: string;
   text?: string;
+  audioMediaId?: string;
   /** Self-reported profile label, not a verified legal identity. */
   senderDisplayName?: string;
 };
@@ -99,6 +100,8 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
         if (!providerMessageId || !from || !phoneNumberId) continue;
 
         const text = messageType === 'text' ? clean(message?.text?.body, 4096) : '';
+        const mediaId = messageType === 'audio' && typeof message?.audio?.id === 'string' && /^\d{1,32}$/.test(message.audio.id)
+          ? message.audio.id : '';
         // Only trust the contact object whose wa_id matches this actual sender.
         // Do not transfer a label from another contact in the same envelope.
         const matchingContact = contacts.find((contact: any) =>
@@ -113,6 +116,7 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
           timestamp,
           messageType,
           ...(text ? { text } : {}),
+          ...(mediaId ? { audioMediaId: mediaId } : {}),
           ...(senderDisplayName ? { senderDisplayName } : {}),
         });
       }

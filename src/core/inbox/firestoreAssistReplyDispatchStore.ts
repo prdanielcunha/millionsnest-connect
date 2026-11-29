@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type {
   BeginHumanReplyDispatchResult,
   HumanReplyDispatchRecord,
@@ -12,6 +13,9 @@ import {
 
 const DEFAULT_PROJECT_ID = 'millionsnest';
 const STORAGE_SCHEMA_VERSION = 1;
+const DAY_MS = 86_400_000;
+const ASSIST_REPLY_LIMIT = 900;
+const ASSIST_WINDOW_DAYS = 32;
 
 type FirestoreDocument = {
   fields?: Record<string, any>;
@@ -133,6 +137,7 @@ export class FirestoreAssistReplyDispatchStore implements HumanReplyDispatchStor
     requestId: string;
     bodyFingerprint: string;
     now: string;
+    phoneNumberId?: string;
   }): Promise<BeginHumanReplyDispatchResult> {
     const dispatchId = createHumanReplyDispatchId(input);
     const record: HumanReplyDispatchRecord = {
@@ -146,19 +151,49 @@ export class FirestoreAssistReplyDispatchStore implements HumanReplyDispatchStor
       createdAt: new Date(input.now).toISOString(),
       updatedAt: new Date(input.now).toISOString(),
     };
-    const response = await this.commitCreate(record);
-    if (response.ok) return { kind: 'created', record };
+    if (!input.phoneNumberId?.trim()) throw new Error('ASSIST_REPLY_PHONE_REQUIRED');
+    const budgetId = 'budget-' + createHash('sha256').update(input.phoneNumberId.trim()).digest('hex');
+    const budgetPath = pathOf({ organizationId: record.organizationId, dispatchId: budgetId });
+    const day = Math.floor(Date.parse(record.createdAt) / DAY_MS);
 
-    const existing = await this.get(record.organizationId, dispatchId);
-    if (!existing) throw new Error(`ASSIST_REPLY_DISPATCH_BEGIN_${response.status}`);
-    if (
-      existing.conversationId !== record.conversationId ||
-      existing.requestId !== record.requestId ||
-      existing.bodyFingerprint !== record.bodyFingerprint
-    ) {
-      throw new Error('ASSIST_REPLY_IDEMPOTENCY_COLLISION');
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const existing = await this.get(record.organizationId, dispatchId);
+      if (existing) {
+        if (existing.conversationId !== record.conversationId || existing.requestId !== record.requestId ||
+            existing.bodyFingerprint !== record.bodyFingerprint) {
+          throw new Error('ASSIST_REPLY_IDEMPOTENCY_COLLISION');
+        }
+        return { kind: 'existing', record: existing };
+      }
+
+      const budget = await this.getDocument(budgetPath);
+      const counts = budget ? readString(budget, 'dayCounts') : '{}';
+      if (budget && (!counts || !budget.updateTime)) throw new Error('ASSIST_REPLY_BUDGET_INVALID');
+      const stored: unknown = JSON.parse(counts!);
+      if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error('ASSIST_REPLY_BUDGET_INVALID');
+      const activeDays: Record<string, number> = {};
+      for (const [key, value] of Object.entries(stored)) {
+        if (!/^\d+$/.test(key) || !Number.isSafeInteger(value) || value <= 0 || value > ASSIST_REPLY_LIMIT) {
+          throw new Error('ASSIST_REPLY_BUDGET_INVALID');
+        }
+        if (Number(key) >= day - ASSIST_WINDOW_DAYS + 1) activeDays[key] = value;
+      }
+      if (Object.values(activeDays).reduce((sum, count) => sum + count, 0) >= ASSIST_REPLY_LIMIT) {
+        throw new Error('ASSIST_REPLY_BUDGET_REACHED');
+      }
+      activeDays[day] = (activeDays[day] ?? 0) + 1;
+
+      // Both writes succeed together. Duplicate deliveries and concurrent
+      // workers cannot consume a second slot or send over budget.
+      const response = await this.commitCreate(record, budgetPath, activeDays, budget?.updateTime);
+      if (response.ok) return { kind: 'created', record };
+      const failure = await response.json().catch(() => null) as { error?: { status?: string } } | null;
+      if (response.status !== 409 && response.status !== 412 &&
+          !['ALREADY_EXISTS', 'FAILED_PRECONDITION', 'ABORTED'].includes(failure?.error?.status ?? '')) {
+        throw new Error(`ASSIST_REPLY_DISPATCH_BEGIN_${response.status}`);
+      }
     }
-    return { kind: 'existing', record: existing };
+    throw new Error('ASSIST_REPLY_DISPATCH_CONTENTION');
   }
 
   markSent(input: { record: HumanReplyDispatchRecord; providerMessageId: string; now: string }) {
@@ -195,7 +230,12 @@ export class FirestoreAssistReplyDispatchStore implements HumanReplyDispatchStor
     });
   }
 
-  private async commitCreate(record: HumanReplyDispatchRecord): Promise<Response> {
+  private async commitCreate(
+    record: HumanReplyDispatchRecord,
+    budgetPath: string[],
+    dayCounts: Record<string, number>,
+    budgetUpdateTime?: string,
+  ): Promise<Response> {
     const token = await this.tokenProvider.getAccessToken();
     return this.fetchImpl(this.commitUrl, {
       method: 'POST',
@@ -208,6 +248,9 @@ export class FirestoreAssistReplyDispatchStore implements HumanReplyDispatchStor
         writes: [{
           update: { name: this.fullName(pathOf(record)), fields: fieldsOf(record) },
           currentDocument: { exists: false },
+        }, {
+          update: { name: this.fullName(budgetPath), fields: { dayCounts: stringValue(JSON.stringify(dayCounts)) } },
+          currentDocument: budgetUpdateTime ? { updateTime: budgetUpdateTime } : { exists: false },
         }],
       }),
       cache: 'no-store',

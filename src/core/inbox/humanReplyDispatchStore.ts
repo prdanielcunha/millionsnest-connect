@@ -30,6 +30,7 @@ export interface HumanReplyDispatchStore {
     conversationId: string;
     requestId: string;
     bodyFingerprint: string;
+    phoneNumberId?: string;
     now: string;
   }): Promise<BeginHumanReplyDispatchResult>;
   markSent(input: {
