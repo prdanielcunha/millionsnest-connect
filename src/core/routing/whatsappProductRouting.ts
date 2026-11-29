@@ -19,7 +19,7 @@ export class WhatsAppProductRouting {
     threads: ConnectThreadStore; replies: Pick<WhatsAppAssistReplyService, 'send'>;
     directory: ConnectInboxOperatorDirectory; owners?: Partial<Record<ConnectProduct, string>>;
     settingsStore?: ProductAgentSettingsStore;
-    originSecret?: string; now?: () => Date;
+    originSecret?: string; now?: () => Date; musicDialogueEnabled?: boolean;
   }) { this.commands = new ConnectThreadCommandService(options.threads, options.now); }
   async route(events: WhatsAppNormalizedEvent[]): Promise<WhatsAppNormalizedEvent[]> {
     const pass: WhatsAppNormalizedEvent[] = [];
@@ -41,15 +41,16 @@ export class WhatsAppProductRouting {
       const evidenceRef = createMessageEvidenceRef('whatsapp', event.providerMessageId);
       if (thread.lastEvidenceRef !== evidenceRef) continue;
       const id = routingId(scope.organizationId, event.providerMessageId);
-      if (event.messageType !== 'text' || !event.text) {
+      const interpretedAudio = this.options.musicDialogueEnabled && event.messageType === 'audio' && Boolean(event.text);
+      if ((event.messageType !== 'text' && !interpretedAudio) || !event.text) {
         if (thread.mode !== 'human' && thread.assignedTo?.type !== 'user') {
           await this.commands.requestHumanReview({ ...scope, requestId: `wa-20-product-media-${id}`, evidenceRef, reasonCode: 'unsupported_message_human_required' });
         }
         continue;
       }
-      const decision = await this.options.routes.decide({ ...scope, eventId: id, occurredAt: original.occurredAt, text: original.body ?? '' }, now.getTime(), this.options.originSecret);
+      const decision = await this.options.routes.decide({ ...scope, eventId: id, occurredAt: original.occurredAt, text: interpretedAudio ? event.text : original.body ?? '' }, now.getTime(), this.options.originSecret);
       if (!decision || thread.mode === 'human' || thread.assignedTo?.type === 'user') continue;
-      const clean = (original.body ?? '').replace(/\[mn-origin:[^\]]*\]/g, '').trim();
+      const clean = (interpretedAudio ? event.text : original.body ?? '').replace(/\[mn-origin:[^\]]*\]/g, '').trim();
       const product = decision.product;
       let settings: ProductAgentSettings | null = null;
       if (decision.kind === 'route' && product) {
@@ -64,7 +65,7 @@ export class WhatsAppProductRouting {
       }
       const musicQuestion = musicScheduleShortcut(clean);
       const understanding = understandConnectQuestion(musicQuestion, true);
-      if (settings?.enabled && decision.kind === 'route' && product === 'musicscale' && understanding.clarification) {
+      if (settings?.enabled && decision.kind === 'route' && product === 'musicscale' && understanding.clarification && !this.options.musicDialogueEnabled) {
         await this.options.replies.send({ ...scope, requestId: `product-guidance-${id}`, phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
           text: questionGuidance(understanding.clarification, localeFromText(clean), true) });
         await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-guidance-${id}`, evidenceRef, reasonCode: 'music_query_clarification_required' });
@@ -85,6 +86,10 @@ export class WhatsAppProductRouting {
       }
       if (settings?.enabled && decision.kind === 'route' && product === 'musicscale' &&
           !/\b(atendente|humano|humana|human|persona|parar|pare|stop|sair|cancelar|unsubscribe)\b/i.test(clean)) {
+        if (this.options.musicDialogueEnabled) {
+          pass.push({ ...event, text: clean });
+          continue;
+        }
         await this.options.replies.send({ ...scope, requestId: `product-options-${id}`, phoneNumberId: event.phoneNumberId,
           recipientPhone: event.from, text: questionGuidance('unknown', localeFromText(clean)) });
         await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-options-${id}`, evidenceRef, reasonCode: 'music_query_options_offered' });

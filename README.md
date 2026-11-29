@@ -178,6 +178,22 @@ fluxo consulta repertório, tom e presença. Para cifras e letras cadastradas,
 envia um link autenticado para a escala no MusicScale. A leitura por data exige
 que o MusicScale suporte e confirme o cabeçalho `X-Connect-Schedule-Scope`.
 
+Quando o roteamento de produtos está ativo com armazenamento privado e TTL
+verificados, o Assist confirma qual consulta entendeu antes de acessar os dados.
+Um “sim” libera a consulta pendente. Um “não” ou uma frase ambígua oferece opções
+numeradas. O estado expira em 15 minutos e é gravado no armazenamento privado
+existente do roteador, com idempotência por evento de WhatsApp.
+
+A transcrição local opcional usa o download oficial da Meta e requer uma conta
+vinculada. Ela aceita áudios de voz Ogg de até 30 segundos e processa um por vez
+por instância. O texto interpretado passa pela mesma confirmação e as respostas
+continuam em texto. Ative somente em uma instância com FFmpeg, `whisper-cli` e
+modelo multilíngue disponíveis pelos caminhos absolutos em `.env.example`.
+Nenhum provedor de transcrição pago é chamado. O áudio temporário é removido
+e a transcrição bruta não é copiada ao Inbox. A imagem de produção padrão
+ainda precisa ser provisionada com esses recursos para ativação, respeitando a
+franquia de processamento já disponível.
+
 No primeiro atendimento de dados privados, a pessoa confirma sua conta e escolhe
 a organização no fluxo existente de vinculação. “Trocar igreja” abre o mesmo
 fluxo. O Hub autoriza cada consulta, o MusicScale revalida o acesso e o primeiro

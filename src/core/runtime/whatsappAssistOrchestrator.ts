@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { WhatsAppMusicDialogueStore } from './whatsappMusicDialogue';
 import { understandConnectQuestion, questionGuidance, musicScheduleShortcut, normalizeQuestion, resolveConnectSongRequest, requestsWhatsAppLink } from './connectQuestionUnderstanding';
 import {
   buildWhatsAppChannelLinkUrl,
@@ -27,6 +28,8 @@ import {
   HubChannelGrantError,
   type HubChannelGrantHttpClient,
 } from './hubChannelGrantHttpClient';
+
+type InboundMessage = Extract<WhatsAppNormalizedEvent, { kind: 'message' }>;
 
 type SupportedLocale = 'pt-BR' | 'en-US' | 'es-ES';
 
@@ -255,6 +258,8 @@ export class WhatsAppAssistOrchestrator {
     linkRootSecret: string;
     publicOrigin: string;
     now?: () => Date;
+    musicDialogue?: WhatsAppMusicDialogueStore;
+    voice?: { download: (phoneNumberId: string, mediaId: string) => Promise<Buffer>; transcribe: (audio: Buffer) => Promise<string> };
     responseGuard?: (event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>) => Promise<boolean>;
     resumeGuard?: (event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>) => Promise<boolean>;
     logger?: {
@@ -266,9 +271,54 @@ export class WhatsAppAssistOrchestrator {
     this.now = options.now ?? (() => new Date());
   }
 
+  async prepareVoiceEvents(events: WhatsAppNormalizedEvent[]): Promise<WhatsAppNormalizedEvent[]> {
+    const { voice, musicDialogue } = this.options;
+    if (!voice || !musicDialogue) return events;
+    const prepared: WhatsAppNormalizedEvent[] = [];
+    for (const event of events) {
+      if (event.kind !== 'message' || event.messageType !== 'audio' || !event.audioMediaId) {
+        prepared.push(event);
+        continue;
+      }
+      const evidence = await this.verifyMessage(event);
+      if (!evidence) continue;
+      const { connection, conversationId } = evidence;
+      const scoped = { organizationId: connection.organizationId, conversationId, eventId: digest(event.providerMessageId) };
+      const channelIdentityRef = this.channelIdentity(event);
+      if (await musicDialogue.readMusicAction(scoped, this.now().getTime())) continue;
+      const binding = await this.options.bindingStore.get({ channelOrganizationId: connection.organizationId, channelIdentityRef });
+      if (!binding || binding.expiresAtMs <= this.now().getTime()) {
+        if (!await musicDialogue.hasMusicScaleContext(scoped)) {
+          prepared.push(event);
+          continue;
+        }
+        await this.sendLinkPrompt({
+          event, channelOrganizationId: connection.organizationId, conversationId, channelIdentityRef,
+          locale: 'pt-BR', voiceSetup: true,
+        });
+        continue;
+      }
+
+      let text: string;
+      try {
+        text = await voice.transcribe(await voice.download(event.phoneNumberId, event.audioMediaId));
+      } catch {
+        await this.options.replyService.send({
+          ...scoped, requestId: requestId('answer', event.providerMessageId), phoneNumberId: event.phoneNumberId,
+          recipientPhone: event.from, text: 'Não consegui entender o áudio. Pode escrever sua pergunta ou enviar um áudio de até 30 segundos?',
+        });
+        continue;
+      }
+      // Keep the original media envelope as evidence. Only trusted server-side
+      // transcription supplies text, which is never added to Inbox history.
+      prepared.push({ ...event, text });
+    }
+    return prepared;
+  }
+
   async afterIngest(events: WhatsAppNormalizedEvent[]): Promise<void> {
     for (const event of events) {
-      if (event.kind !== 'message' || event.messageType !== 'text' || !event.text?.trim()) continue;
+      if (event.kind !== 'message' || (event.messageType !== 'text' && !(this.options.voice && event.messageType === 'audio')) || !event.text?.trim()) continue;
       await this.processMessage(event);
     }
   }
@@ -314,7 +364,25 @@ export class WhatsAppAssistOrchestrator {
     });
 
     let answerTriggered = false;
-    if (
+    const dialogue = this.options.musicDialogue;
+    if (dialogue && original.senderRef && original.recipientRef) {
+      const action = await dialogue.readMusicAction({
+        organizationId: original.organizationId, conversationId: original.conversationId,
+        eventId: digest(original.providerMessageId),
+      }, this.now().getTime());
+      if (action?.kind === 'query') {
+        const event = {
+          kind: 'message' as const, providerMessageId: original.providerMessageId,
+          from: original.senderRef, phoneNumberId: original.recipientRef,
+          timestamp: String(Math.floor(Date.parse(original.occurredAt) / 1000)),
+          messageType: original.messageType, text: original.body ?? action.question,
+        };
+        if (!this.options.resumeGuard || await this.options.resumeGuard(event)) {
+          await this.processMessage(event, action);
+          answerTriggered = true;
+        }
+      }
+    } else if (
       original.senderRef &&
       original.recipientRef &&
       original.messageType === 'text' &&
@@ -363,17 +431,18 @@ export class WhatsAppAssistOrchestrator {
     return identityRef === payload.channelIdentityRef;
   }
 
-  private async processMessage(
-    event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>,
-  ): Promise<void> {
-    const connection = this.options.registry.resolve(event.phoneNumberId);
-    if (!connection || !event.text) return;
+  private channelIdentity(event: InboundMessage): string {
+    return deriveWhatsAppChannelIdentityRef({
+      providerUserId: event.from, phoneNumberId: event.phoneNumberId, rootSecret: this.options.linkRootSecret,
+    });
+  }
 
+  private async verifyMessage(event: InboundMessage) {
+    const connection = this.options.registry.resolve(event.phoneNumberId);
+    if (!connection) return null;
     const conversationId = createConversationIdFromChannelIdentity({
-      organizationId: connection.organizationId,
-      channel: 'whatsapp',
-      connectionRef: connection.connectionRef,
-      channelUserId: event.from,
+      organizationId: connection.organizationId, channel: 'whatsapp',
+      connectionRef: connection.connectionRef, channelUserId: event.from,
     });
     const original = await this.options.messageStore.getByProviderMessageId({
       channel: 'whatsapp', providerMessageId: event.providerMessageId,
@@ -382,16 +451,43 @@ export class WhatsAppAssistOrchestrator {
     if (!original || original.organizationId !== connection.organizationId ||
         original.conversationId !== conversationId || original.direction !== 'inbound' ||
         original.senderRef !== event.from || original.recipientRef !== event.phoneNumberId ||
-        !Number.isFinite(age) || age < -30_000 || age >= 24 * 3600_000) return;
-    if (this.options.responseGuard && !await this.options.responseGuard(event)) return;
-    const locale = localeFromText(event.text);
-    const question = musicScheduleShortcut(event.text);
-    const channelIdentityRef = deriveWhatsAppChannelIdentityRef({
-      providerUserId: event.from, phoneNumberId: event.phoneNumberId, rootSecret: this.options.linkRootSecret,
-    });
-    if (requestsWhatsAppLink(question)) {
+        !Number.isFinite(age) || age < -30_000 || age >= 24 * 3600_000) return null;
+    if (this.options.responseGuard && !await this.options.responseGuard(event)) return null;
+    return { connection, conversationId, original };
+  }
+
+  private async processMessage(event: InboundMessage, confirmed?: { question: string; locale: SupportedLocale }): Promise<void> {
+    if (!event.text) return;
+    const evidence = await this.verifyMessage(event);
+    if (!evidence) return;
+    const { connection, conversationId, original } = evidence;
+    let locale = confirmed?.locale ?? localeFromText(event.text);
+    let question = confirmed?.question ?? musicScheduleShortcut(event.text);
+    const channelIdentityRef = this.channelIdentity(event);
+    if (!this.options.musicDialogue && requestsWhatsAppLink(question)) {
       await this.sendLinkPrompt({ event, channelOrganizationId: connection.organizationId, conversationId, channelIdentityRef, locale });
       return;
+    }
+    if (this.options.musicDialogue && !confirmed) {
+      const action = await this.options.musicDialogue.advanceMusicDialogue({
+        organizationId: connection.organizationId, conversationId, eventId: digest(event.providerMessageId),
+        occurredAt: original.occurredAt, question: event.text, locale,
+      }, this.now().getTime());
+      if (!action) return;
+      if (action.kind === 'link') {
+        await this.sendLinkPrompt({ event, channelOrganizationId: connection.organizationId, conversationId, channelIdentityRef, locale: action.locale });
+        return;
+      }
+      if (action.kind === 'prompt') {
+        await this.options.replyService.send({
+          organizationId: connection.organizationId, conversationId,
+          requestId: requestId('answer', event.providerMessageId), phoneNumberId: event.phoneNumberId,
+          recipientPhone: event.from, text: action.text,
+        });
+        return;
+      }
+      question = action.question;
+      locale = action.locale;
     }
     const understanding = understandConnectQuestion(question, true);
     if (!supportedForWhatsApp(understanding.intent)) {
@@ -465,6 +561,7 @@ export class WhatsAppAssistOrchestrator {
     conversationId: string;
     channelIdentityRef: string;
     locale: SupportedLocale;
+    voiceSetup?: boolean;
   }) {
     const token = createWhatsAppChannelLinkToken({
       channelIdentityRef: input.channelIdentityRef,
@@ -482,7 +579,9 @@ export class WhatsAppAssistOrchestrator {
       requestId: requestId('link', input.event.providerMessageId),
       phoneNumberId: input.event.phoneNumberId,
       recipientPhone: input.event.from,
-      text: linkPrompt(input.locale, link),
+      text: input.voiceSetup
+        ? 'Para consultar o MusicScale por áudio, primeiro vincule sua conta. Entre no link, escolha a organização e depois envie seu áudio de novo.\n\n' + link
+        : linkPrompt(input.locale, link),
     });
 
     this.options.logger?.info('CONNECT_WHATSAPP_ASSIST_LINK_REQUIRED', {
