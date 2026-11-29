@@ -149,6 +149,19 @@ const store = new FirestoreProductRouteStore('test-project', async (resource, in
   return previous ? Response.json(previous) : new Response(null, { status: 404 });
 }, { getAccessToken: async () => 'fake' });
 
+const voicePool = { organizationId: 'voice-test-org', phoneNumberId: '550000', eventId: 'first' };
+assert.equal(await store.reserveMusicVoice(voicePool, nowMs), 'reserved');
+assert.equal(await store.reserveMusicVoice(voicePool, nowMs), 'duplicate');
+for (let n = 1; n < 59; n++) {
+  assert.equal(await store.reserveMusicVoice({ ...voicePool, eventId: `earlier-${n}` }, nowMs), 'reserved');
+}
+const lastVoiceSlots = await Promise.all([
+  store.reserveMusicVoice({ ...voicePool, eventId: 'race-a' }, nowMs),
+  store.reserveMusicVoice({ ...voicePool, eventId: 'race-b' }, nowMs),
+]);
+assert.deepEqual(lastVoiceSlots.sort(), ['limit', 'reserved']);
+assert.equal(await store.reserveMusicVoice({ ...voicePool, eventId: 'next-period' }, nowMs + 32 * 86_400_000), 'reserved');
+
 const replies: string[] = [];
 let toolCalls = 0;
 let transcriptions = 0;

@@ -207,3 +207,16 @@ abrange textos do roteador e da vinculação. Atendimento humano e outros
 remetentes no mesmo número têm consumo próprio. Para manter custo zero no
 número, a conta de mensagens deve permanecer sem forma de pagamento, ou com
 bloqueio de cobrança verificado no Billing Hub.
+
+### Imagem opcional para mensagens de voz
+
+A imagem de voz usa `Dockerfile.voice` e recebe em `CONNECT_BASE_IMAGE` o digest
+imutável da versão do Connect já validada. A imagem inclui FFmpeg, Whisper CPU
+e o modelo multilíngue quantizado com checksum verificado. A configuração
+`CONNECT_WHATSAPP_LOCAL_AUDIO_ENABLED=true` é separada da construção da imagem,
+para que aprovação da publicação por texto não habilite processamento de áudio.
+
+A transcrição admite até 60 áudios por número comercial em 32 dias, incluindo
+falhas de processamento, com reserva idempotente antes do download. O limite
+mantém o consumo adicional previsível. A conta Cloud precisa ter margem para a
+imagem e processamento dentro da franquia antes do piloto no Cloud Run.

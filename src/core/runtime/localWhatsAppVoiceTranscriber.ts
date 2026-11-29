@@ -44,7 +44,7 @@ export function createLocalWhatsAppVoiceTranscriber(env: NodeJS.ProcessEnv) {
       if ((await stat(wav)).size > MAX_SECONDS * 32_000 + 1024) throw new Error('WHATSAPP_AUDIO_TOO_LONG');
 
       await exec(paths.whisper, [
-        '-m', paths.model, '-f', wav, '-l', 'auto', '-t', '2',
+        '-m', paths.model, '-f', wav, '-l', 'auto', '-t', '1',
         '-nt', '-np', '-otxt', '-of', output,
       ], { ...execOptions, cwd: directory, timeout: 16_000 });
       const transcript = (await readFile(output + '.txt', 'utf8')).replace(/\s+/g, ' ').trim();
