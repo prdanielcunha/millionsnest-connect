@@ -1,0 +1,218 @@
+import { normalizeQuestion, musicScheduleShortcut, resolveConnectSongRequest, understandConnectQuestion, requestsWhatsAppLink } from './connectQuestionUnderstanding';
+
+export type MusicDialogueLocale = 'pt-BR' | 'en-US' | 'es-ES';
+type SongField = 'tom' | 'cifra' | 'letra';
+export type MusicDialogueAction =
+  | { kind: 'prompt'; text: string }
+  | { kind: 'query'; question: string; locale: MusicDialogueLocale }
+  | { kind: 'link'; locale: MusicDialogueLocale };
+
+type Pending =
+  | { kind: 'confirmation'; question: string }
+  | { kind: 'menu' | 'date' }
+  | { kind: 'song'; field: SongField };
+
+export type MusicDialogueInput = {
+  organizationId: string;
+  conversationId: string;
+  eventId: string;
+  occurredAt: string;
+  question: string;
+  locale: MusicDialogueLocale;
+};
+export type MusicDialogueState = {
+  organizationId: string;
+  conversationId: string;
+  occurredAt: string;
+  expiresAt: number;
+  locale: MusicDialogueLocale;
+  pending: Pending | null;
+  actions: Record<string, MusicDialogueAction>;
+};
+export interface WhatsAppMusicDialogueStore {
+  advanceMusicDialogue(input: MusicDialogueInput, nowMs: number): Promise<MusicDialogueAction | null>;
+  reserveMusicVoice(input: { organizationId: string; phoneNumberId: string; eventId: string }, nowMs: number): Promise<'reserved' | 'duplicate' | 'limit'>;
+  hasMusicScaleContext(input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId'>): Promise<boolean>;
+  readMusicAction(input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId' | 'eventId'>, nowMs: number): Promise<MusicDialogueAction | null>;
+}
+
+const repl: Record<string, string> = {
+  q: 'que', ql: 'qual', qal: 'qual', qnd: 'quando', hj: 'hoje', hje: 'hoje', agr: 'agora',
+  amn: 'amanhã', amanhaa: 'amanhã', prox: 'próxima', prx: 'próxima', proximaa: 'próxima',
+  proixma: 'próxima', pxma: 'próxima', esc: 'escala', ecsala: 'escala', escla: 'escala',
+  eskala: 'escala', excala: 'escala', escal: 'escala', escaala: 'escala', eskalado: 'escalado',
+  esclado: 'escalado', repert: 'repertório', repertoro: 'repertório', reppertorio: 'repertório',
+  repertori: 'repertório', cifr: 'cifra', sifra: 'cifra', cifa: 'cifra', letr: 'letra',
+  ltera: 'letra', presenca: 'presença', precensa: 'presença', prezença: 'presença',
+  cm: 'como', vc: 'você', pfv: '', pf: '',
+};
+
+function grammar(word: string): string {
+  return Object.hasOwn(repl, word) ? repl[word] : word;
+}
+
+/** Correct conversational words while retaining the spelling and case of song titles. */
+export function normalizeMusicQuestionForWhatsApp(text: string): string {
+  const message = text.slice(0, 1000).trim().replace(/\bpor favor[,!.]?\s*$/i, '').trim();
+  const song = /\b(tom|tono|key|tommm?|cifra|sifra|cifa|cifr|letra|ltera|letr|acordes|chart|chords|lyrics)\s+(?:(?:d[aeou]|for|of|pra)\s+(?:(?:m[uú]sica|can[cç][aã]o|louvor|song|canci[oó]n)\s+)?)?(.+)/iu.exec(message);
+  if (song && song[2].trim() && !/^(?:da |do |de )?(?:proxima |hoje\b|amanh[aã]\b|escala\b|repert[oó]rio\b)/iu.test(song[2])) {
+    const term = grammar(normalizeQuestion(song[1])).replace(/^tom+$/u, 'tom');
+    return `${message.slice(0, song.index)}${term} de ${song[2].replace(/\s+(?:pfv|pf)$/i, '')}`.trim();
+  }
+  const q = normalizeQuestion(normalizeQuestion(message).replace(/^[.?!]+|[.?!]+$/g, '').trim().split(/\s+/).map(grammar).join(' '));
+  if (/\b(passad[oa]|ontem|semana|outra|outro|cancelar|cancel|trocar)\b/.test(q)) return q;
+  const makesRequest = /\b(vou|toco|canto|ministro|eu|to|ta|estou|sirvo|quando|qual|quais|bora|tem|tenho)\b/.test(q);
+  const performs = /\b(toco|canto|tocar|cantar|ministrar|ministro|sirvo|servir|louvor|escalad[oa])\b/.test(q);
+  const date = /\b(hoje|amanha|amanhã|domingo|segunda|terca|quarta|quinta|sexta|sabado)\b|\b\d{1,2}\/\d{1,2}(?:\/\d{4})?\b/.exec(q)?.[0];
+  if (/\b(?:lista (?:de |dos |das )?(?:louvores|can[cç][oõ]es|musicas)|set list|quais louvores|o que (?:a gente |n[oó]s )?vai (?:tocar|cantar)|o que vamos (?:tocar|cantar))\b/.test(q)) {
+    return date ? `repertório ${date}` : 'repertório';
+  }
+  if (date && !/\b(escala|repert[oó]rio|musicas|presen[cç]a|cifra|letra)\b/.test(q) && makesRequest && performs) {
+    return `minha escala de ${date}`;
+  }
+  if (/\b(?:quando|que dia)\b.*\b(?:minha vez|vez do meu grupo)\b/.test(q)) return 'minha próxima escala';
+  if (/\b(que dia|quando)\b.*\b(toco|canto|tocar|cantar|servir|sirvo|ministrar|ministro|escalad[oa])\b/.test(q) ||
+      /\b(?:to|tou|estou|fui) (?:na escala|escalad[oa])\b/.test(q) && !date) return 'minha próxima escala';
+  if (/\b(?:meu aceite|minha resposta|ja dei (?:meu )?ok|ja confirmei|ja respondi|ja aceitei)\b/.test(q)) {
+    return date ? `minha presença ${date}` : 'minha presença';
+  }
+  return q.replace(/\b(?:que vem|vai vir|vem depois|seguinte)\b/, 'próxima');
+}
+
+const alternatives = {
+  'pt-BR': {
+    choices: 'Sobre o que você quer perguntar?\n1. Escala de hoje\n2. Próxima escala\n3. Escala de outra data\n4. Repertório\n5. Tom\n6. Cifra\n7. Letra\n8. Minha presença\n9. Outro assunto\nDigite o número ou escreva sua pergunta.',
+    rejected: 'Certo, vamos de novo. ', unknown: 'Ainda não consegui entender. ', other: 'Pode escrever sua pergunta do seu jeito. Se quiser falar com a equipe, digite “atendente”.',
+    date: 'Que dia você quer consultar? Envie a data completa, por exemplo 06/12/2026.',
+    song: 'Qual é o nome da música?', confirm: 'Você quer consultar {topic}? Responda Sim ou Não.',
+    next: 'sua próxima escala', today: 'sua escala de hoje', tomorrow: 'sua escala de amanhã',
+    repertoire: 'o repertório da escala', presence: 'o status da sua presença na escala',
+    fields: { tom: 'o tom', letra: 'a letra', cifra: 'a cifra' }, in: 'na escala de', of: 'de',
+  },
+  'en-US': {
+    choices: 'What would you like to ask about?\n1. Today’s schedule\n2. Next schedule\n3. Another date\n4. Setlist\n5. Key\n6. Chords\n7. Lyrics\n8. My attendance\n9. Something else\nReply with the number or ask in your own words.',
+    rejected: 'Okay, let’s try again. ', unknown: 'I haven’t understood yet. ', other: 'Tell me in your own words. To contact the team, write “human”.',
+    date: 'What date should I look up? Use YYYY-MM-DD, for example 2026-12-06.',
+    song: 'What is the song title?', confirm: 'Would you like me to check {topic}? Reply Yes or No.',
+    next: 'your next schedule', today: 'your schedule today', tomorrow: 'your schedule tomorrow',
+    repertoire: 'the setlist for your schedule', presence: 'your attendance status',
+    fields: { tom: 'the key', letra: 'the lyrics', cifra: 'the chart' }, in: 'on the schedule for', of: 'of',
+  },
+  'es-ES': {
+    choices: '¿Sobre qué quieres preguntar?\n1. Turno de hoy\n2. Próximo turno\n3. Otro día\n4. Repertorio\n5. Tono\n6. Acordes\n7. Letra\n8. Mi asistencia\n9. Otro tema\nResponde con el número o escribe tu pregunta.',
+    rejected: 'De acuerdo, intentémoslo otra vez. ', unknown: 'Todavía no te entendí. ', other: 'Escribe tu pregunta con tus propias palabras. Para hablar con el equipo, escribe “persona”.',
+    date: '¿Qué fecha quieres consultar? Escribe la fecha completa, por ejemplo 06/12/2026.',
+    song: '¿Cómo se llama la canción?', confirm: '¿Quieres consultar {topic}? Responde Sí o No.',
+    next: 'tu próximo turno', today: 'tu turno de hoy', tomorrow: 'tu turno de mañana',
+    repertoire: 'el repertorio del turno', presence: 'el estado de tu asistencia',
+    fields: { tom: 'el tono', letra: 'la letra', cifra: 'los acordes' }, in: 'en el turno del', of: 'de',
+  },
+} as const;
+
+const yes = /^(?:sim|s|ss|simm|sim pode|sim obrigado|positivo|isso|isso mesmo|exato|correto|pode|pode sim|pode consultar|e isso|uhum|yes|y|yeah|si|sip|claro)[ .!]*$/;
+const no = /^(?:nao|n|nn|naoo|negativo|nao e isso|nao obrigado|outro|outra|outro assunto|no|nope|otra cosa)[ .!]*$/;
+
+function topicFor(question: string, locale: MusicDialogueLocale, understanding: ReturnType<typeof understandConnectQuestion>): string {
+  const copy = alternatives[locale];
+  const song = resolveConnectSongRequest(question);
+  const scope = understanding.scheduleScope;
+  let day = '';
+  if (scope === 'today' || scope === 'tomorrow') {
+    day = { 'pt-BR': ['hoje', 'amanhã'], 'en-US': ['today', 'tomorrow'], 'es-ES': ['hoy', 'mañana'] }[locale][scope === 'today' ? 0 : 1];
+  } else if (scope?.startsWith('weekday:')) {
+    const date = new Date(Date.UTC(2026, 10, 29 + Number(scope.slice(-1))));
+    day = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(date);
+  } else if (scope) {
+    day = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeZone: 'UTC' }).format(new Date(scope + 'T00:00:00Z'));
+  }
+  if (song) {
+    const field = song.view === 'key' ? 'tom' : song.view === 'lyrics' ? 'letra' : 'cifra';
+    return `${copy.fields[field]} ${copy.of} “${song.title.slice(0, 180)}”${day ? ` ${copy.in} ${day}` : ''}`;
+  }
+  if (understanding.intent === 'get_next_schedule_repertoire' || understanding.intent === 'get_next_schedule_presence') {
+    const label = understanding.intent === 'get_next_schedule_presence' ? copy.presence : copy.repertoire;
+    return day ? `${label} ${copy.of} ${day}` : label;
+  }
+  if (scope === 'today') return copy.today;
+  if (scope === 'tomorrow') return copy.tomorrow;
+  if (day) return { 'pt-BR': `sua escala de ${day}`, 'en-US': `your schedule for ${day}`, 'es-ES': `tu turno del ${day}` }[locale];
+  return copy.next;
+}
+
+const weekdays = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+function confirmedQuery(question: string, understanding: ReturnType<typeof understandConnectQuestion>): string {
+  const scope = understanding.scheduleScope;
+  let day = '';
+  if (scope === 'today') day = 'hoje';
+  else if (scope === 'tomorrow') day = 'amanhã';
+  else if (scope?.startsWith('weekday:')) day = weekdays[Number(scope.slice(-1))];
+  else if (scope) day = scope;
+
+  const song = resolveConnectSongRequest(question);
+  if (song) {
+    const field = song.view === 'key' ? 'tom' : song.view === 'lyrics' ? 'letra' : 'cifra';
+    return `${field} de ${song.title.slice(0, 180)}${day ? ` na escala de ${day}` : ''}`;
+  }
+  if (understanding.intent === 'get_next_schedule_presence') return day ? `minha presença ${day}` : 'minha presença';
+  if (understanding.intent === 'get_next_schedule_repertoire') return day ? `repertório ${day}` : 'repertório';
+  return day ? `minha escala de ${day}` : 'minha próxima escala';
+}
+
+function respond(question: string, pending: Pending | null, locale: MusicDialogueLocale): { action: MusicDialogueAction; pending: Pending | null } {
+  const copy = alternatives[locale];
+  const clean = normalizeQuestion(question);
+  const prompt = (text: string, next: Pending | null) => ({ action: { kind: 'prompt' as const, text }, pending: next });
+  const menu = (intro = '') => prompt(intro + copy.choices, { kind: 'menu' });
+  if (requestsWhatsAppLink(question)) return { action: { kind: 'link', locale }, pending: null };
+  if (pending?.kind === 'confirmation' && yes.test(clean)) {
+    return { action: { kind: 'query', question: pending.question, locale }, pending: null };
+  }
+  if (no.test(clean)) return menu(copy.rejected);
+  if (yes.test(clean)) return pending ? menu() : menu(copy.unknown);
+
+  const number = pending ? /^([1-9])[.)]?$/u.exec(clean)?.[1] : undefined;
+  if (number === '9') return prompt(copy.other, null);
+  if (number === '3') return prompt(copy.date, { kind: 'date' });
+  if (number === '5' || number === '6' || number === '7') {
+    return prompt(copy.song, { kind: 'song', field: number === '5' ? 'tom' : number === '6' ? 'cifra' : 'letra' });
+  }
+  const direct = normalizeMusicQuestionForWhatsApp(question);
+  let query = number === '4' ? 'repertório' : number === '8' ? 'minha presença' : musicScheduleShortcut(number ?? direct);
+  const field = /^(?:(?:qual|me (?:manda|envia)|manda|envia|quero|ver) (?:e )?(?:o |a )?)?(tom|cifra|letra)[ .!?]*$/u.exec(direct)?.[1] as SongField | undefined;
+  if (field) return prompt(copy.song, { kind: 'song', field });
+  let understanding = understandConnectQuestion(query, true);
+  if (pending?.kind === 'song' && understanding.intent === 'unknown' && !understanding.clarification && direct) {
+    query = `${pending.field} de ${question.trim().slice(0, 180)}`;
+    understanding = understandConnectQuestion(query, true);
+  }
+  if (understanding.clarification === 'date_prompt' || pending?.kind === 'date' && understanding.intent === 'unknown') {
+    return prompt(copy.date, { kind: 'date' });
+  }
+  if (understanding.intent === 'unknown') {
+    return menu(understanding.clarification === 'schedule_choice' ? '' : copy.unknown);
+  }
+  if (understanding.intent === 'get_next_schedule_chart' && !resolveConnectSongRequest(query)) {
+    return prompt(copy.song, { kind: 'song', field: 'cifra' });
+  }
+  return prompt(copy.confirm.replace('{topic}', topicFor(query, locale, understanding)), { kind: 'confirmation', question: confirmedQuery(query, understanding) });
+}
+
+export function applyMusicDialogue(previous: MusicDialogueState | null, input: MusicDialogueInput, nowMs: number) {
+  if (previous && (previous.organizationId !== input.organizationId || previous.conversationId !== input.conversationId)) {
+    throw new Error('MUSIC_DIALOGUE_SCOPE_MISMATCH');
+  }
+  const current = previous && previous.expiresAt > nowMs ? previous : null;
+  if (current && Object.hasOwn(current.actions, input.eventId)) {
+    return { state: current, decision: current.actions[input.eventId], duplicate: true };
+  }
+  if (current && input.occurredAt < current.occurredAt) return { state: current, decision: null, duplicate: true };
+  const locale = current?.pending ? current.locale : input.locale;
+  const { action, pending } = respond(input.question, current?.pending ?? null, locale);
+  const actions = Object.fromEntries([...Object.entries(current?.actions ?? {}).slice(-19), [input.eventId, action]]);
+  return { state: {
+    organizationId: input.organizationId, conversationId: input.conversationId,
+    occurredAt: input.occurredAt, expiresAt: nowMs + 15 * 60_000,
+    locale, pending, actions,
+  }, decision: action, duplicate: false };
+}

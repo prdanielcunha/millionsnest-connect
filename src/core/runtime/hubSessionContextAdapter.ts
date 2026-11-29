@@ -5,6 +5,7 @@ import {
 
 export interface HubConnectSessionUser {
   uid: string;
+  displayName?: string;
   systemRole: string | null;
   capabilities: string[];
 }
@@ -109,8 +110,11 @@ export function mapHubConnectSessionContext(
       return { status: 'denied', reason: 'O contexto do aplicativo não corresponde à organização ativa.' };
     }
   }
+  const firstName = typeof payload.user.displayName === 'string'
+    ? payload.user.displayName.trim().split(/\s+/, 1)[0] : '';
   const context: CanonicalCoreContext = {
     actorUid: payload.user.uid,
+    ...(/^[\p{L}\p{M}’-]{1,32}$/u.test(firstName) ? { actorFirstName: firstName } : {}),
     systemRole: payload.user.systemRole ?? null,
     globalAccess: payload.globalAccess === true,
     organizationId: activeOrganizationId,

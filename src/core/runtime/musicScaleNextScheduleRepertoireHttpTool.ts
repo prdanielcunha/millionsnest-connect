@@ -34,6 +34,7 @@ type MusicScaleRepertoirePayload = {
   code?: string;
   auditId?: string;
   organizationId?: string;
+  scope?: string;
   schedule?: null | {
     id?: string;
     organizationId?: string;
@@ -119,6 +120,7 @@ export class MusicScaleNextScheduleRepertoireHttpTool {
           Authorization: authorization,
           'X-Connect-User-Authorization': authorization,
           'X-Organization-Id': input.organizationId,
+          ...(input.scheduleScope ? { 'X-Connect-Schedule-Scope': input.scheduleScope } : {}),
           'X-Request-Id': input.requestId,
           'X-Correlation-Id': input.correlationId,
           'Accept-Language': input.locale || 'pt-BR',
@@ -170,6 +172,16 @@ export class MusicScaleNextScheduleRepertoireHttpTool {
           status: 'failed',
           humanSummary: 'O MusicScale respondeu em um formato inesperado.',
           retryable: false,
+        };
+      }
+
+      if (input.scheduleScope && payload.scope !== input.scheduleScope) {
+        return {
+          status: 'failed',
+          humanSummary: input.locale.startsWith('en') ? 'I could not check that date right now.'
+            : input.locale.startsWith('es') ? 'No pude consultar esa fecha ahora.'
+            : 'Não consegui consultar essa data agora.',
+          retryable: true,
         };
       }
 

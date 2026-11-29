@@ -83,6 +83,7 @@ import {
   FirebaseCustomTokenExchanger,
   HubChannelGrantHttpClient,
 } from '../core/runtime/hubChannelGrantHttpClient';
+import { createLocalWhatsAppVoiceTranscriber } from '../core/runtime/localWhatsAppVoiceTranscriber';
 import { WhatsAppAssistOrchestrator } from '../core/runtime/whatsappAssistOrchestrator';
 import { createConnectChannelLinkConfirmHttpHandler } from '../core/runtime/connectChannelLinkHttpHandler';
 import { FirestorePersonalVault } from '../personal/storage/firestorePersonalVault';
@@ -464,6 +465,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                 provider: officialWhatsAppProvider,
               });
 
+              let musicDialogue: FirestoreProductRouteStore | undefined;
               if (env.CONNECT_PRODUCT_ROUTING_ENABLED === 'true' && env.CONNECT_PRODUCT_ROUTING_STORAGE_PRIVATE_CONFIRMED === 'true' && env.CONNECT_PRODUCT_ROUTING_TTL_CONFIRMED === 'true') {
                 if (!env.CONNECT_SUPPORT_ORIGIN_SECRET || env.CONNECT_SUPPORT_ORIGIN_SECRET.length < 32) throw new Error('PRODUCT_ROUTING_ORIGIN_SECRET_REQUIRED');
                 const owners = parseProductSupportOwners(env.CONNECT_PRODUCT_SUPPORT_OWNERS_JSON);
@@ -474,8 +476,9 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                   settingsEditable: env.CONNECT_PRODUCT_AGENT_SETTINGS_EDITING_ENABLED === 'true' };
                 productAgentProfilesHandler = createProductAgentProfilesHandler(agentOptions);
                 productAgentSettingsHandler = createProductAgentSettingsHandler(agentOptions);
+                musicDialogue = new FirestoreProductRouteStore(projectId, options.fetchImpl);
                 productRouting = new WhatsAppProductRouting({
-                  registry, routes: new FirestoreProductRouteStore(projectId, options.fetchImpl),
+                  registry, routes: musicDialogue, musicDialogueEnabled: true,
                   messages: messageStore, threads: gatedStore, replies: assistReplyService,
                   directory: operatorDirectory, owners, settingsStore, originSecret: env.CONNECT_SUPPORT_ORIGIN_SECRET,
                 });
@@ -484,8 +487,14 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                 }
               }
 
+              const transcribeVoice = musicDialogue ? createLocalWhatsAppVoiceTranscriber(env) : undefined;
               whatsappAssistOrchestrator = new WhatsAppAssistOrchestrator({
                 registry,
+                musicDialogue,
+                voice: transcribeVoice ? {
+                  download: (phoneNumberId, mediaId) => officialWhatsAppProvider.downloadVoiceMessage(phoneNumberId, mediaId),
+                  transcribe: transcribeVoice,
+                } : undefined,
                 bindingStore: new FirestoreWhatsAppChannelIdentityBindingStore({
                   projectId,
                   encryptionRootSecret: linkRootSecret,
@@ -574,7 +583,8 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
               // Assist runs first so a resolved conversation never produces a stale alert.
               if (whatsappAssistOrchestrator) {
                 try {
-                  const routed = productRouting ? await productRouting.route(events) : events;
+                  const prepared = await whatsappAssistOrchestrator.prepareVoiceEvents(events);
+                  const routed = productRouting ? await productRouting.route(prepared) : prepared;
                   await whatsappAssistOrchestrator.afterIngest(routed);
                 }
                 catch { logger.warn?.('CONNECT_WHATSAPP_ASSIST_POST_INGEST_FAILED'); }

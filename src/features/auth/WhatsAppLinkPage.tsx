@@ -9,6 +9,7 @@ const COPY: Record<LanguageCode, Record<string, string>> = {
     title: 'Vincule com segurança',
     subtitle: 'Confirme qual organização o Connect pode consultar quando você falar com o MusicScale pelo WhatsApp.',
     organization: 'Organização',
+    account: 'Conta do MusicScale',
     security: 'Seu telefone não vira uma credencial. O Hub continua validando identidade, organização e permissões em cada consulta.',
     action: 'Vincular e continuar no WhatsApp',
     linking: 'Vinculando…',
@@ -22,6 +23,7 @@ const COPY: Record<LanguageCode, Record<string, string>> = {
     title: 'Link securely',
     subtitle: 'Confirm which organization Connect may consult when you use MusicScale through WhatsApp.',
     organization: 'Organization',
+    account: 'MusicScale account',
     security: 'Your phone never becomes a credential. Hub keeps validating identity, organization and permissions for every request.',
     action: 'Link and continue in WhatsApp',
     linking: 'Linking…',
@@ -35,6 +37,7 @@ const COPY: Record<LanguageCode, Record<string, string>> = {
     title: 'Vincula de forma segura',
     subtitle: 'Confirma qué organización puede consultar Connect cuando uses MusicScale por WhatsApp.',
     organization: 'Organización',
+    account: 'Cuenta de MusicScale',
     security: 'Tu teléfono nunca se convierte en una credencial. Hub sigue validando identidad, organización y permisos en cada consulta.',
     action: 'Vincular y continuar en WhatsApp',
     linking: 'Vinculando…',
@@ -127,6 +130,10 @@ export function WhatsAppLinkPage({
             </div>
           ) : (
             <>
+              <div className="mb-4">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">{copy.account}</div>
+                <p className="mt-1 text-sm font-medium text-slate-100">{session.context.user.name}</p>
+              </div>
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-600">{copy.organization}</div>
                 <div className="mt-3 space-y-2">

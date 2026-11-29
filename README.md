@@ -169,3 +169,54 @@ The separately reviewed `meta-hub-support-template-review.yml` correction is lim
 ### Official public support intake
 
 `GET /api/core/support/contact` prepares a manual official WhatsApp draft with product/source/subject labels, without login or automatic sends. Signed inbound messages are classified in the existing private human Inbox queue. See [the contract and release order](docs/OFFICIAL_SUPPORT_INTAKE_20261023.md).
+
+### Consultas do MusicScale pelo WhatsApp
+
+O Assist entende consultas pessoais à próxima escala, por dia ou por data. Um
+pedido aberto como “qual é a escala?” oferece três respostas por número. O mesmo
+fluxo consulta repertório, tom e presença. Para cifras e letras cadastradas,
+envia um link autenticado para a escala no MusicScale. A leitura por data exige
+que o MusicScale suporte e confirme o cabeçalho `X-Connect-Schedule-Scope`.
+
+Quando o roteamento de produtos está ativo com armazenamento privado e TTL
+verificados, o Assist confirma qual consulta entendeu antes de acessar os dados.
+Um “sim” libera a consulta pendente. Um “não” ou uma frase ambígua oferece opções
+numeradas. O estado expira em 15 minutos e é gravado no armazenamento privado
+existente do roteador, com idempotência por evento de WhatsApp.
+
+A transcrição local opcional usa o download oficial da Meta e requer uma conta
+vinculada. Ela aceita áudios de voz Ogg de até 30 segundos e processa um por vez
+por instância. O texto interpretado passa pela mesma confirmação e as respostas
+continuam em texto. Ative somente em uma instância com FFmpeg, `whisper-cli` e
+modelo multilíngue disponíveis pelos caminhos absolutos em `.env.example`.
+Nenhum provedor de transcrição pago é chamado. O áudio temporário é removido
+e a transcrição bruta não é copiada ao Inbox. A imagem de produção padrão
+ainda precisa ser provisionada com esses recursos para ativação, respeitando a
+franquia de processamento já disponível.
+
+No primeiro atendimento de dados privados, a pessoa confirma sua conta e escolhe
+a organização no fluxo existente de vinculação. “Trocar igreja” abre o mesmo
+fluxo. O Hub autoriza cada consulta, o MusicScale revalida o acesso e o primeiro
+nome do perfil canônico só é usado após uma consulta autorizada. A posse do
+WhatsApp e um nome ou e-mail digitado no chat não concedem associação.
+
+O Assist usa interpretação local e reserva no Firestore, de forma atômica com a
+idempotência de envio, até 900 tentativas em 32 dias de calendário UTC para cada
+número na sua conexão. O limite conservador deixa espaço na franquia da Meta e
+abrange textos do roteador e da vinculação. Atendimento humano e outros
+remetentes no mesmo número têm consumo próprio. Para manter custo zero no
+número, a conta de mensagens deve permanecer sem forma de pagamento, ou com
+bloqueio de cobrança verificado no Billing Hub.
+
+### Imagem opcional para mensagens de voz
+
+A imagem de voz usa `Dockerfile.voice` e recebe em `CONNECT_BASE_IMAGE` o digest
+imutável da versão do Connect já validada. A imagem inclui FFmpeg, Whisper CPU
+e o modelo multilíngue quantizado com checksum verificado. A configuração
+`CONNECT_WHATSAPP_LOCAL_AUDIO_ENABLED=true` é separada da construção da imagem,
+para que aprovação da publicação por texto não habilite processamento de áudio.
+
+A transcrição admite até 60 áudios por número comercial em 32 dias, incluindo
+falhas de processamento, com reserva idempotente antes do download. O limite
+mantém o consumo adicional previsível. A conta Cloud precisa ter margem para a
+imagem e processamento dentro da franquia antes do piloto no Cloud Run.
