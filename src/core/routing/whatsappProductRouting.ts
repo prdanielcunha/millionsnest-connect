@@ -6,6 +6,7 @@ import type { ConnectThreadStore } from '../inbox/threadStore';
 import { ConnectThreadCommandService } from '../inbox/threadService';
 import type { ConnectInboxOperatorDirectory } from '../inbox/hubFirestoreInboxOperatorDirectory';
 import { localeFromText } from '../runtime/whatsappAssistOrchestrator';
+import { requestsScaleHistory } from '../runtime/whatsappScaleHistory';
 import { understandConnectQuestion, questionGuidance, musicScheduleShortcut, requestsWhatsAppLink } from '../runtime/connectQuestionUnderstanding';
 import { CONNECT_PRODUCTS, routingId, type ConnectProduct, type ProductRouteStore } from './productRouting';
 import { publicProductSupportReply } from '../agents/productAgentProfiles';
@@ -72,7 +73,7 @@ export class WhatsAppProductRouting {
         continue;
       }
       if (settings?.enabled && decision.kind === 'route' && product === 'musicscale' &&
-          (understanding.intent !== 'unknown' || requestsWhatsAppLink(clean))) {
+          (understanding.intent !== 'unknown' || requestsWhatsAppLink(clean) || this.options.musicDialogueEnabled && requestsScaleHistory(clean))) {
         pass.push({ ...event, text: clean });
         continue;
       }

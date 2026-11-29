@@ -172,6 +172,16 @@ The separately reviewed `meta-hub-support-template-review.yml` correction is lim
 
 ### Consultas do MusicScale pelo WhatsApp
 
+“Escalas passadas” lista as seis escalas anteriores mais recentes da organização
+vinculada. Uma data na pergunta filtra o histórico. A escolha por número abre o
+fluxo de cópia, que pergunta data, horário e se deve copiar a equipe. A confirmação
+cria um rascunho e entrega o link de revisão. O MusicScale revalida as permissões
+de liderança a cada consulta e gravação. Reentregas do mesmo evento usam a mesma
+chave de idempotência. O fluxo usa a janela de atendimento existente do WhatsApp.
+Publique primeiro a versão da API MusicScale que fornece os endpoints
+`next-schedule/history` e `next-schedule/clone-draft`.
+
+
 O Assist entende consultas pessoais à próxima escala, por dia ou por data. Um
 pedido aberto como “qual é a escala?” oferece três respostas por número. O mesmo
 fluxo consulta repertório, tom e presença. Para cifras e letras cadastradas,
