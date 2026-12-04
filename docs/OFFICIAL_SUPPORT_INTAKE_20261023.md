@@ -26,3 +26,14 @@ Production must publish Connect first, then verify the public selector, redirect
 - https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages
 - https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages
 - https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/non-template-messages
+
+## Lumévia Studio commercial intake
+
+The Lumévia website passes an editable quote summary marked `lumevia:website:sales`
+to the existing official WhatsApp number. A direct text explicitly mentioning
+Lumévia is also categorized on the single-number deployment. The existing Inbox
+retains those conversations and adds the Lumévia label, source and subject.
+The official provider and support-draft switch enable one topic-specific reply
+as an unassigned conversation enters the human queue. Follow-up texts stay with
+the team. Provider dispatch retains its existing idempotency and service-window
+checks. No new provider credentials, datastore or access rules are needed.
