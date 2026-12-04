@@ -1,3 +1,5 @@
+import { lumeviaSalesReply, lumeviaSupportContext } from '../routing/lumeviaSales';
+import type { WhatsAppAssistReplyService } from './whatsappAssistReplyService';
 import { parseSupportContext } from '../routing/supportIntake';
 import { createHash } from 'node:crypto';
 import type {
@@ -58,6 +60,10 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     threadStore: ConnectThreadStore,
     private readonly now: () => Date = () => new Date(),
     private readonly contactProfiles?: InboxContactProfileStore,
+    private readonly lumevia?: {
+      replies: Pick<WhatsAppAssistReplyService, 'send'>;
+      onFailure: () => void;
+    },
   ) {
     this.threadService = new ConnectThreadCommandService(threadStore, now);
   }
@@ -139,15 +145,19 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       });
     }
 
-    const supportContext = event.messageType === 'text' ? parseSupportContext(event.text ?? '') : null;
-    const supportRequested = !!supportContext || /\[mn-support:|\b(?:preciso de (?:suporte|atendimento)|falar com (?:um |uma )?(?:atendente|pessoa)|need (?:support|human support)|necesito (?:soporte|ayuda humana))\b/i.test(event.text ?? '');
+    const body = event.text ?? '';
+    const salesContext = event.messageType === 'text' && this.registry.size === 1 ? lumeviaSupportContext(body) : null;
+    const markedContext = event.messageType === 'text' ? parseSupportContext(body) : null;
+    const supportContext = markedContext ?? (current?.supportContext?.product === 'lumevia' ? null : salesContext);
+    const supportRequested = !!(supportContext || salesContext) || /\[mn-support:|\b(?:preciso de (?:suporte|atendimento)|falar com (?:um |uma )?(?:atendente|pessoa)|need (?:support|human support)|necesito (?:soporte|ayuda humana))\b/i.test(event.text ?? '');
     if (supportRequested && current?.status === 'resolved') {
       await this.threadService.reopen({ ...scope, requestId: requestKey('wa-01-reopen', event.providerMessageId), evidenceRef, occurredAt: new Date(occurredAt) });
     }
     if (supportContext) {
       await this.threadService.recordSupportContext({ ...scope, requestId: requestKey('wa-05-support', event.providerMessageId), evidenceRef, occurredAt: new Date(occurredAt), supportContext });
     }
-    if (supportRequested && current?.mode !== 'human') {
+    const queueSalesInquiry = !!salesContext && !current?.assignedTo && current?.status === 'resolved';
+    if (supportRequested && (current?.mode !== 'human' || queueSalesInquiry) && current?.status !== 'archived') {
       // Use the existing human queue. Never grant tools or interrupt an assigned operator.
       await this.threadService.requestHumanReview({ ...scope, requestId: requestKey('wa-15-support', event.providerMessageId), evidenceRef, occurredAt: new Date(occurredAt), reasonCode: supportContext ? `support_${supportContext.product}_${supportContext.topic}` : 'support_context_needs_clarification' });
     }
@@ -159,6 +169,26 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       evidenceRef,
       occurredAt: new Date(occurredAt),
     });
+
+    // The queue owns this inquiry. Send at most one automated reply before
+    // an operator continues; provider retries share the durable dispatch key.
+    if (this.lumevia && salesContext && !current?.assignedTo &&
+        (current?.mode !== 'human' || queueSalesInquiry)) {
+      const seconds = Number(event.timestamp);
+      const age = this.now().getTime() - seconds * 1000;
+      if (!Number.isFinite(age) || age < -30_000 || age >= 24 * 3600_000) return;
+      try {
+        const thread = await this.threadService.getThread(scope);
+        if (thread?.status !== 'waiting_team' || thread.assignedTo || thread.lastEvidenceRef !== evidenceRef) return;
+        await this.lumevia.replies.send({
+          ...scope, requestId: requestKey('lumevia-sales', event.providerMessageId),
+          phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
+          text: lumeviaSalesReply(body, salesContext),
+        });
+      } catch {
+        this.lumevia.onFailure();
+      }
+    }
   }
 
   private async ingestStatus(
