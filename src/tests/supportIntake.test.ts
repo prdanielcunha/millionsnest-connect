@@ -55,4 +55,37 @@ await ingest.ingest([{ ...event, providerMessageId: 'support-2', timestamp: Stri
 thread = await threads.load(scope); assert.equal(thread?.assignedTo?.ref, 'existing-operator'); assert.equal(thread?.supportContext?.product, 'musicscale'); assert.equal(thread?.mode, 'human');
 assert.equal((await threads.load({ ...scope, organizationId: 'another-org' })), null);
 assert(!(await threads.readEvents(scope)).some(e => JSON.stringify(e).includes('synthetic-caller')), 'no contact PII in routing events');
-console.log('Support intake passed: six products, six topics, three locales, public fixed-provider redirect, injection/ambiguity rejection, cached GET-only metadata, durable human queue, retries, existing assignee and tenant isolation. No outbound API exists in this flow.');
+console.log('Support intake passed: seven products, six topics, three locales, public fixed-provider redirect, injection/ambiguity rejection, cached GET-only metadata, durable human queue, retries, existing assignee and tenant isolation.');
+
+const salesCaller = 'sales-test-caller';
+const salesScope = { ...scope, conversationId: createConversationIdFromChannelIdentity({ organizationId: scope.organizationId, connectionRef: 'official', channel: 'whatsapp', channelUserId: salesCaller }) };
+const replies: { text: string; requestId: string }[] = [];
+const salesIngest = new WhatsAppInboxIngestor(registry, store, threads, () => now, undefined, {
+  replies: { async send(input) {
+    assert.equal(input.organizationId, scope.organizationId);
+    assert.equal(input.recipientPhone, salesCaller);
+    replies.push(input);
+    return { kind: 'sent', providerMessageId: 'sales-reply', messageId: 'sales-reply' };
+  } },
+  onFailure() { assert.fail('unexpected reply failure'); },
+});
+const quote = { ...event, from: salesCaller, providerMessageId: 'sales-1', text: 'Oi! Tema: Trenzinho\n' + supportMarker({ product: 'lumevia', source: 'website', topic: 'sales' }) };
+await salesIngest.ingest([quote]);
+await salesIngest.ingest([quote]);
+await salesIngest.ingest([{ ...quote, providerMessageId: 'sales-2', text: 'Lumévia, quanto vai custar?' }]);
+assert.equal(replies.length, 1, 'only the first inquiry gets an automated reply');
+assert.match(replies[0].text, /Recebemos seu pedido de orçamento/);
+assert.equal((await threads.load(salesScope))?.status, 'waiting_team');
+assert.equal((await threads.load(salesScope))?.supportContext?.product, 'lumevia');
+const direct = { ...event, from: 'direct-sales-caller', providerMessageId: 'sales-direct', text: 'Lumévia, pode me mostrar exemplos de convites em vídeo?' };
+const directIngest = new WhatsAppInboxIngestor(registry, store, threads, () => now, undefined, {
+  replies: { async send(input) {
+    replies.push(input);
+    return { kind: 'sent', providerMessageId: 'direct-reply', messageId: 'direct-reply' };
+  } },
+  onFailure() { assert.fail('unexpected direct reply failure'); },
+});
+await directIngest.ingest([direct]);
+assert.match(replies[1].text, /MP4.*link/);
+await directIngest.ingest([{ ...direct, from: 'stale-sales-caller', providerMessageId: 'sales-stale', timestamp: String(+now / 1000 - 86400) }]);
+assert.equal(replies.length, 2, 'expired inbound events do not cause outbound messages');

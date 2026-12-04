@@ -368,6 +368,17 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
           }
         }
 
+        const officialWhatsAppProvider =
+          registry && registry.size > 0 && isWhatsAppHumanReplyConfigured(env)
+            ? createMetaWhatsAppProviderFromEnv(env, options.fetchImpl)
+            : null;
+
+        const assistReplyService = officialWhatsAppProvider ? new WhatsAppAssistReplyService({
+          messageStore,
+          dispatchStore: new FirestoreAssistReplyDispatchStore({ projectId, fetchImpl: options.fetchImpl }),
+          provider: officialWhatsAppProvider,
+        }) : null;
+
         if (registry && whatsappIngestionEnabled) {
           if (registry.size > 0) {
             whatsappIngestor = new WhatsAppInboxIngestor(
@@ -376,16 +387,15 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
               gatedStore,
               undefined,
               contactProfileStore,
+              assistReplyService && env.CONNECT_SUPPORT_DRAFT_ENABLED === 'true' ? {
+                replies: assistReplyService,
+                onFailure: () => logger.warn?.('CONNECT_LUMEVIA_SALES_REPLY_FAILED'),
+              } : undefined,
             );
           } else {
             logger.warn?.('CONNECT_WHATSAPP_INGESTION_BINDING_MISSING');
           }
         }
-
-        const officialWhatsAppProvider =
-          registry && registry.size > 0 && isWhatsAppHumanReplyConfigured(env)
-            ? createMetaWhatsAppProviderFromEnv(env, options.fetchImpl)
-            : null;
 
         if(hubOrigin && registry && registry.size>0 && inboxContextProvider
           && isJourneyTemplateDispatchConfigured(env)){
@@ -431,7 +441,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
           });
         }
 
-        if (whatsappAssistEnabled && registry && registry.size > 0 && officialWhatsAppProvider) {
+        if (whatsappAssistEnabled && registry && registry.size > 0 && officialWhatsAppProvider && assistReplyService) {
           const firebaseApiKey = env.CONNECT_FIREBASE_API_KEY?.trim();
           // The Meta webhook verify token is an operator-chosen challenge value and
           // is not guaranteed to have cryptographic length/entropy. Use the Meta
@@ -456,15 +466,6 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                 });
                 handler = createConnectCoreHttpHandler(core);
               }
-
-              const assistReplyService = new WhatsAppAssistReplyService({
-                messageStore,
-                dispatchStore: new FirestoreAssistReplyDispatchStore({
-                  projectId,
-                  fetchImpl: options.fetchImpl,
-                }),
-                provider: officialWhatsAppProvider,
-              });
 
               let musicDialogue: FirestoreProductRouteStore | undefined;
               if (env.CONNECT_PRODUCT_ROUTING_ENABLED === 'true' && env.CONNECT_PRODUCT_ROUTING_STORAGE_PRIVATE_CONFIRMED === 'true' && env.CONNECT_PRODUCT_ROUTING_TTL_CONFIRMED === 'true') {
