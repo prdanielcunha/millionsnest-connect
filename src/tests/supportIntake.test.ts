@@ -101,6 +101,8 @@ await directIngest.ingest([direct]);
 assert.match(replies[1].text, /MP4.*link/);
 await directIngest.ingest([{ ...direct, from: 'stale-sales-caller', providerMessageId: 'sales-stale', timestamp: String(+now / 1000 - 86400) }]);
 assert.equal(replies.length, 2, 'expired inbound events do not cause outbound messages');
+await directIngest.ingest([{ ...direct, from: 'first-price-caller', providerMessageId: 'sales-first-price', text: 'Lumévia, quanto custa um convite?' }]);
+assert.ok(replies.at(-1)!.text.includes('R$ 179,90'), 'first direct price inquiry receives actual prices');
 
 const option = (providerMessageId: string, text: string) => ({ ...quote, providerMessageId, text });
 await salesIngest.ingest([option('sales-new-quote', quote.text)]);
