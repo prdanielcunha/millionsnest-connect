@@ -1,3 +1,4 @@
+import { LUMEVIA_WEBSITE_QUOTE_GREETING } from './lumeviaSales';
 import type express from 'express';
 import type { WhatsAppConnectionBinding } from '../channels/whatsappConnectionRegistry';
 import { SUPPORT_COPY, SUPPORT_PRODUCTS, SUPPORT_TOPICS, supportMarker, validSupportContext, type SupportLocale } from './supportIntake';
@@ -38,7 +39,8 @@ export function createPublicSupportContactHttpHandler(options: {
     if (q.open === '1') {
       try {
         const url = new URL(`https://wa.me/${await number()}`);
-        url.searchParams.set('text', `${copy.greeting} ${SUPPORT_PRODUCTS[context.product]}.\n${copy.topics[context.topic]} · ${copy.sources[context.source]}\n${supportMarker(context)}`);
+        const lumeviaWebsiteQuote = context.product === 'lumevia' && context.source === 'website' && context.topic === 'sales' && locale === 'pt-BR';
+        url.searchParams.set('text', lumeviaWebsiteQuote ? LUMEVIA_WEBSITE_QUOTE_GREETING : `${copy.greeting} ${SUPPORT_PRODUCTS[context.product]}.\n${copy.topics[context.topic]} · ${copy.sources[context.source]}\n${supportMarker(context)}`);
         return res.redirect(302, url.toString());
       } catch { return res.status(503).type('text/plain').send(copy.unavailable); }
     }
