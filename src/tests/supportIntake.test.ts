@@ -79,11 +79,12 @@ const salesIngest = new WhatsAppInboxIngestor(registry, store, threads, () => no
   } },
   onFailure() { assert.fail('unexpected reply failure'); },
 });
-const quote = { ...event, from: salesCaller, providerMessageId: 'sales-1', text: LUMEVIA_WEBSITE_QUOTE_GREETING + '\n\n*Formato:* Filme de Convite\n*Tema:* Trem' };
+const quote = { ...event, from: salesCaller, providerMessageId: 'sales-1', text: LUMEVIA_WEBSITE_QUOTE_GREETING + '\n\n*Nome:* Daniel Barbosa\n*Formato:* Filme de Convite\n*Tema:* Trem' };
 await salesIngest.ingest([quote]);
 await salesIngest.ingest([quote]);
 await salesIngest.ingest([{ ...quote, providerMessageId: 'sales-2', text: 'Lumévia, obrigado pelas informações!' }]);
 assert.equal(replies.length, 1, 'only the first inquiry gets an automated reply');
+assert.match(replies[0].text, /^Oi, Daniel!/);
 assert.match(replies[0].text, /Preços e formatos[\s\S]+Falar com a equipe/);
 assert.equal((await threads.load(salesScope))?.status, 'waiting_team');
 assert.deepEqual(lumeviaSupportContext(quote.text), { product: 'lumevia', source: 'website', topic: 'sales' });
@@ -115,7 +116,7 @@ assert.ok(replies.at(-3)!.text.includes('R$ 179,90'));
 assert.ok(replies.at(-3)!.text.includes('R$ 349,90'));
 assert.match(replies.at(-2)!.text, /#trabalhos/);
 assert.match(replies.at(-1)!.text, /prazo depende/);
-await salesIngest.ingest([option('sales-natural-price', 'Quanto vai custar o convite?')]);
+await salesIngest.ingest([option('sales-natural-price', 'Preços?')]);
 assert.ok(replies.at(-1)!.text.includes('R$ 179,90'));
 await salesIngest.ingest([option('sales-extra', 'Quanto custa uma cena adicional?')]);
 assert.ok(replies.at(-1)!.text.includes('R$ 39,90'));
@@ -130,6 +131,14 @@ assert.equal((await threads.load(salesScope))?.status, 'waiting_team');
 const beforeStop = replies.length;
 await salesIngest.ingest([option('sales-after-human', 'menu')]);
 assert.equal(replies.length, beforeStop, 'explicit human handoff stops the menu');
+
+const previouslyQueued = { ...direct, from: 'previously-queued-caller', providerMessageId: 'sales-prior-support',
+  text: supportMarker({ product: 'hub', source: 'website', topic: 'help' }) };
+await directIngest.ingest([previouslyQueued]);
+const priorReplies = replies.length;
+await directIngest.ingest([{ ...previouslyQueued, providerMessageId: 'sales-prior-support-quote', text: quote.text }]);
+assert.equal(replies.length, priorReplies + 1, 'a website quote receives an acknowledgement in an unassigned support conversation');
+assert.match(replies.at(-1)!.text, /^Oi, Daniel!/);
 
 const pricingSource = JSON.parse(readFileSync(new URL('../../config/lumevia-pricing.v1.json', import.meta.url), 'utf8'));
 assert.equal(pricingSource.version, LUMEVIA_PRICING_VERSION);

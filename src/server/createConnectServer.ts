@@ -411,6 +411,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                 replies: assistReplyService,
                 onFailure: reason => logger.warn?.('CONNECT_LUMEVIA_SALES_REPLY_FAILED', { reason }),
                 onSent: () => logger.info('CONNECT_LUMEVIA_SALES_REPLY_SENT'),
+                onSkipped: reason => logger.info('CONNECT_LUMEVIA_SALES_REPLY_SKIPPED', { reason }),
                 ...(lumeviaPricingStore ? {readPricing: async () => {
                   await lumeviaPricingBoot;
                   try { const catalog = await lumeviaPricingStore!.readVerified(); lumeviaPricingStatus = 'verified'; return catalog; }
