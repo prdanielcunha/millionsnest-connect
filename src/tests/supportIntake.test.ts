@@ -132,6 +132,13 @@ const beforeStop = replies.length;
 await salesIngest.ingest([option('sales-after-human', 'menu')]);
 assert.equal(replies.length, beforeStop, 'explicit human handoff stops the menu');
 
+const later = { ...quote, timestamp: String(+now / 1000 + 1) };
+await salesIngest.ingest([{ ...later, providerMessageId: 'sales-quote-after-old-handoff' }]);
+assert.equal(replies.length, beforeStop + 1, 'a new quote resets an older handoff');
+assert.match(replies.at(-1)!.text, /^Oi, Daniel!/);
+await salesIngest.ingest([{ ...later, providerMessageId: 'sales-price-after-new-quote', text: 'Preços?' }]);
+assert.ok(replies.at(-1)!.text.includes('R$ 179,90'));
+
 const previouslyQueued = { ...direct, from: 'previously-queued-caller', providerMessageId: 'sales-prior-support',
   text: supportMarker({ product: 'hub', source: 'website', topic: 'help' }) };
 await directIngest.ingest([previouslyQueued]);
