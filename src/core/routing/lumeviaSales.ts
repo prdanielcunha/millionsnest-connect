@@ -1,3 +1,4 @@
+import { lumeviaPrice } from './lumeviaPricing';
 import { parseSupportContext, type SupportContext } from './supportIntake';
 
 function normalize(text: string) {
@@ -38,6 +39,7 @@ const menu = [
 export function lumeviaMenuChoice(text: string) {
   const clean = normalize(text).trim();
   if (/^(?:1[.)]?|precos?|valores?|quanto custa\??|precos e formatos)$/.test(clean)) return 'prices';
+  if (!/\b(meu pedido|minha encomenda|ja paguei|cancel\w*|reembolso|atendente|falar com|human[oa])\b/.test(clean) && /\b(quanto (?:custa|vai custar|fica|e|sai)|qual (?:e )?o (?:preco|valor)|(?:quero|gostaria de saber) (?:o |os )?(?:precos?|valores?)|tabela de precos)\b/.test(clean)) return 'prices';
   if (/^(?:2[.)]?|(?:ver )?exemplos|portfolio)$/.test(clean)) return 'examples';
   if (/^(?:3[.)]?|prazos?|personalizacao|prazo e personalizacao)$/.test(clean)) return 'deadline';
   if (/^(?:0[.)]?|4[.)]?|atendente|human[oa]|falar com (?:a equipe|(?:um |uma )?atendente|uma pessoa))$/.test(clean)) return 'human';
@@ -47,7 +49,7 @@ export function lumeviaMenuChoice(text: string) {
 
 export function lumeviaSalesReply(text: string, context: SupportContext, choice = lumeviaMenuChoice(text)) {
   if (choice === 'prices') {
-    return '*Filme de Convite* · vídeo personalizado em MP4.\n*Filme + Convite Interativo* · filme e link com a revelação no celular.\n*Revelação avulsa* · experiência interativa por link.\n\nA equipe confirma o valor com base no formato e na personalização. Responda *4* para pedir um orçamento, ou *menu* para voltar.';
+    return `Claro! Trabalhamos com convites feitos para o tema da sua celebração. Estes são nossos valores iniciais de lançamento:\n\n• *Filme de Convite:* a partir de ${lumeviaPrice('cinema')} — MP4 de modelo personalizável.\n• *Filme + Convite Interativo:* a partir de ${lumeviaPrice('cinema-experience')} — filme e link com revelação pelo toque.\n• *Revelação sem filme:* a partir de ${lumeviaPrice('magic')}.\n• *Digital com botões:* a partir de ${lumeviaPrice('digital')}.\n\nProjetos exclusivos partem de ${lumeviaPrice('signature')} (filme) ou ${lumeviaPrice('signature-experience')} (filme + interação). O valor final e a disponibilidade dependem da personalização. Responda *4* para a equipe preparar a proposta, ou *menu* para voltar.`;
   }
   if (choice === 'examples') return 'Veja os convites em ação no nosso portfólio: https://lumevia.millionsnest.com/#trabalhos\n\nResponda *4* se quiser conversar sobre uma dessas ideias, ou *menu* para voltar.';
   if (choice === 'deadline') return 'O prazo depende da data do evento e da personalização. Podemos conversar sobre tema, história e o jeito de revelar o convite. Responda *4* para a equipe conferir a disponibilidade, ou *menu* para voltar.';
@@ -64,7 +66,7 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   const handoff = 'A equipe pode continuar a conversa por aqui.';
   if (context.topic === 'error') return intro + 'Vamos olhar isso com você. Pode dizer o que acontece ao abrir o convite e em qual celular ou navegador? ' + handoff;
   if (context.topic === 'access') return intro + 'Posso encaminhar seu pedido para a equipe. Se tiver a referência da encomenda, mande por aqui e diga se é sobre a prévia, um ajuste ou a entrega. ' + handoff;
-  if (context.topic === 'billing') return intro + 'A equipe confirma as condições de pagamento na proposta. Você está pedindo um orçamento ou já tem uma encomenda com a gente? ' + handoff;
+  if (context.topic === 'billing') return intro + 'Nossa referência é 50% na encomenda e 50% após aprovação, antes da entrega. A equipe confirma as condições de pagamento na proposta. Você está pedindo um orçamento ou já tem uma encomenda com a gente? ' + handoff;
   if (/\b(prazo|urgente|demora|fica pronto)\b/.test(clean)) return intro + 'O prazo depende do formato e da personalização. Qual é a data do evento e até quando você gostaria de enviar o convite? ' + handoff;
   if (/\b(confirm\w*|rsvp|mapa|presentes|localizacao)\b/.test(clean)) return intro + 'O convite interativo pode ter ações como mapa e lista de presentes. Se você precisa de confirmação de presença, conta como gostaria de receber as respostas. A equipe confirma os recursos na proposta.';
   if (/\b(tema|personaliz\w*|personag\w*|sob medida)\b/.test(clean) && context.topic !== 'sales') return intro + 'Podemos conversar sobre o tema e o que você imagina para a história. Você tem uma ideia em mente ou prefere ver exemplos primeiro? ' + handoff;
