@@ -37,7 +37,7 @@ const menu = [
 ].join('\n');
 
 export function lumeviaMenuChoice(text: string) {
-  const clean = normalize(text).trim();
+  const clean = normalize(text).trim().replace(/[!?]+$/, '').trim();
   if (clean.split(/\r?\n/,1)[0].trim() === normalize(LUMEVIA_WEBSITE_QUOTE_GREETING)) return null;
   const existingOrder = /\b(meu pedido|minha encomenda|ja paguei|cancel\w*|reembolso|atendente|falar com|human[oa]|nao abre|nao funciona|erro|problema)\b/.test(clean);
   if (!existingOrder) {
@@ -98,7 +98,9 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   if (choice === 'human') return 'Combinado! A equipe da Lumévia Studio vai continuar com você por aqui. Se quiser, pode mandar mais detalhes da sua ideia na mesma conversa.';
   if (choice === 'menu') return 'Como podemos ajudar? Responda com o número da opção.\n\n' + menu;
   if (context.source === 'website' && context.topic === 'sales') {
-    return 'Oi! Aqui é o atendimento automático da Lumévia Studio. Recebemos seu pedido da vitrine. Enquanto a equipe confere os detalhes, escolha uma opção respondendo com o número.\n\n' + menu;
+    const firstName = text.match(/^[ \t]*(?:\*Nome:\*|Nome:)[ \t]+([\p{L}][\p{L}\p{M}’'-]{0,39})(?=[ \t]|$)/imu)?.[1];
+    const greeting = firstName ? `Oi, ${firstName}!` : 'Oi!';
+    return greeting + ' Aqui é o atendimento automático da Lumévia Studio. Recebemos seu pedido de orçamento. Enquanto a equipe confere os detalhes, responda com o número da opção que quiser.\n\n' + menu;
   }
   const clean = normalize(text.split('[mn-support:')[0]);
   if (/\b(human[oa]|atendente|falar com (a equipe|alguem|uma pessoa)|cancel\w*|pare|parar)\b/.test(clean)) {
