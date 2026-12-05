@@ -65,6 +65,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       replies: Pick<WhatsAppAssistReplyService, 'send'>;
       onFailure: (reason: string) => void;
       onSent?: () => void;
+      onSkipped?: (reason: 'human_owner' | 'human_requested' | 'thread_status' | 'service_window') => void;
       readPricing?: () => Promise<LumeviaCatalog | null>;
     },
   ) {
@@ -151,18 +152,24 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const body = event.text ?? '';
     const salesContext = event.messageType === 'text' && this.registry.size === 1 ? lumeviaSupportContext(body) : null;
     const markedContext = event.messageType === 'text' ? parseSupportContext(body) : null;
+    const newQuote = salesContext?.source === 'website' && salesContext.topic === 'sales';
     const supportContext = markedContext ?? (current?.supportContext?.product === 'lumevia' ? null : salesContext);
     const supportRequested = !!(supportContext || salesContext) || /\[mn-support:|\b(?:preciso de (?:suporte|atendimento)|falar com (?:um |uma )?(?:atendente|pessoa)|need (?:support|human support)|necesito (?:soporte|ayuda humana))\b/i.test(event.text ?? '');
     if (supportRequested && current?.status === 'resolved') {
       await this.threadService.reopen({ ...scope, requestId: requestKey('wa-01-reopen', event.providerMessageId), evidenceRef, occurredAt: new Date(occurredAt) });
     }
+    const queuedLumevia = current?.status === 'waiting_team' && current.supportContext?.product === 'lumevia';
+    const unownedQuote = newQuote && !current?.assignedTo && current?.status !== 'archived' &&
+      current?.status !== 'waiting_person';
+    const choice = event.messageType === 'text' && queuedLumevia && !markedContext ? lumeviaMenuChoice(body) : null;
+    const canCheckHandoff = (unownedQuote || choice) && current?.mode === 'human' && current.status !== 'resolved';
+    const humanRequested = canCheckHandoff && await this.humanReviewActive(scope, current?.supportContext?.product === 'lumevia');
     if (supportContext) {
       await this.threadService.recordSupportContext({ ...scope, requestId: requestKey('wa-05-support', event.providerMessageId), evidenceRef, occurredAt: new Date(occurredAt), supportContext });
     }
     const queueSalesInquiry = !!salesContext && !current?.assignedTo && current?.status === 'resolved';
-    const queuedLumevia = current?.status === 'waiting_team' && current.supportContext?.product === 'lumevia';
-    const choice = event.messageType === 'text' && queuedLumevia && !markedContext ? lumeviaMenuChoice(body) : null;
-    if (supportRequested && (current?.mode !== 'human' || queueSalesInquiry) && current?.status !== 'archived') {
+    const queueWebsiteQuote = unownedQuote && !queuedLumevia && !humanRequested;
+    if (supportRequested && (current?.mode !== 'human' || queueSalesInquiry || queueWebsiteQuote) && current?.status !== 'archived') {
       // Use the existing human queue. Never grant tools or interrupt an assigned operator.
       await this.threadService.requestHumanReview({ ...scope, requestId: requestKey('wa-15-support', event.providerMessageId), evidenceRef, occurredAt: new Date(occurredAt), reasonCode: supportContext ? `support_${supportContext.product}_${supportContext.topic}` : 'support_context_needs_clarification' });
     }
@@ -176,22 +183,18 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     });
 
     const replyContext = choice ? current?.supportContext : salesContext;
-    const newQuote = salesContext?.source === 'website' && salesContext.topic === 'sales';
-    if (!this.lumevia || !replyContext || current?.assignedTo ||
-        !(current?.mode !== 'human' || queueSalesInquiry || queuedLumevia && (choice || newQuote))) return;
+    if (!this.lumevia || !replyContext) return;
+    if (current?.assignedTo) return this.lumevia.onSkipped?.('human_owner');
+    if (humanRequested) return this.lumevia.onSkipped?.('human_requested');
+    if (!(current?.mode !== 'human' || queueSalesInquiry || queueWebsiteQuote || queuedLumevia && (choice || newQuote))) {
+      return this.lumevia.onSkipped?.('thread_status');
+    }
     const age = this.now().getTime() - Number(event.timestamp) * 1000;
-    if (!Number.isFinite(age) || age < -30_000 || age >= 24 * 3600_000) return;
+    if (!Number.isFinite(age) || age < -30_000 || age >= 24 * 3600_000) return this.lumevia.onSkipped?.('service_window');
 
     try {
-      if (queuedLumevia) {
-        const history = await this.threadStore.readEvents(scope);
-        const lastReopen = history.filter(entry => entry.eventType === 'THREAD_REOPENED')
-          .map(entry => entry.occurredAt).sort().at(-1) ?? '';
-        if (history.some(entry => entry.payload.reasonCode === LUMEVIA_HUMAN_REVIEW_REASON &&
-            entry.occurredAt >= lastReopen)) return;
-      }
       const thread = await this.threadService.getThread(scope);
-      if (thread?.status !== 'waiting_team' || thread.assignedTo) return;
+      if (thread?.status !== 'waiting_team' || thread.assignedTo) return this.lumevia.onSkipped?.('thread_status');
 
       if (choice === 'human') {
         await this.threadService.requestHumanReview({ ...scope, requestId: requestKey('wa-15-lumevia-human', event.providerMessageId),
@@ -201,7 +204,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       const catalog = needsPricing && this.lumevia.readPricing ? await this.lumevia.readPricing() : LUMEVIA_CATALOG;
       // Recheck human ownership after I/O; do not interrupt an operator.
       const latest = await this.threadService.getThread(scope);
-      if (latest?.status !== 'waiting_team' || latest.assignedTo) return;
+      if (latest?.status !== 'waiting_team' || latest.assignedTo) return this.lumevia.onSkipped?.('thread_status');
       const delivery = await this.lumevia.replies.send({
         ...scope, requestId: requestKey('lumevia-sales', event.providerMessageId),
         phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
@@ -212,6 +215,16 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       const reason = error instanceof Error && /^[A-Z0-9_]{1,100}$/.test(error.message) ? error.message : 'UNKNOWN';
       this.lumevia.onFailure(reason);
     }
+  }
+
+  private async humanReviewActive(scope: {organizationId: string; conversationId: string}, sameProduct: boolean) {
+    const history = await this.threadStore.readEvents(scope);
+    const lastReopen = history.filter(entry => entry.eventType === 'THREAD_REOPENED')
+      .map(entry => entry.occurredAt).sort().at(-1) ?? '';
+    return history.some(entry => entry.occurredAt >= lastReopen &&
+      (entry.eventType === 'HUMAN_REPLY_SENT' ||
+        entry.payload.reasonCode === LUMEVIA_HUMAN_REVIEW_REASON ||
+        !sameProduct && entry.eventType === 'HANDOFF_CREATED'));
   }
 
   private async ingestStatus(
