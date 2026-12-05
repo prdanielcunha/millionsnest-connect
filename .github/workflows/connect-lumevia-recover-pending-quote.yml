@@ -13,7 +13,7 @@ jobs:
   recover:
     if: github.ref == 'refs/heads/production'
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 10
     steps:
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
         with:
@@ -31,7 +31,7 @@ jobs:
 
           PUBLIC = 'https://connect.millionsnest.com'
           BASE = 'https://firestore.googleapis.com/v1/projects/millionsnest/databases/(default)/documents'
-          RELEASE = '8a9d3cb84844703226e52827963d2ccfda6c2626'
+          RELEASE = '980320ceedb878f68fadde6b62d1802a7d7bac2d'
           START = '2026-12-05T22:33:00.000Z'
           END = '2026-12-05T22:34:00.000Z'
 
@@ -78,7 +78,13 @@ jobs:
               org, phone, secret = (os.getenv(k,'') for k in ('OFFICIAL_ORG','OFFICIAL_PHONE_ID','META_APP_SECRET'))
               if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,180}', org) or not re.fullmatch(r'[0-9]{5,30}', phone) or not secret:
                   stop('MISSING_OFFICIAL_CONFIGURATION')
-              if read(PUBLIC+'/api/health').get('releaseSha') != RELEASE:
+              for _ in range(33):
+                  health = read(PUBLIC+'/api/health')
+                  if health.get('releaseSha') == RELEASE:
+                      print('CATALOG_HEALTH='+health.get('lumeviaPricing',{}).get('state','unknown'))
+                      break
+                  time.sleep(12)
+              else:
                   stop('EXPECTED_REVISION_NOT_SERVING')
               start_unix = int(datetime.fromisoformat(START).timestamp())
               if not 0 <= time.time()-start_unix < 23.5*3600:
@@ -86,6 +92,16 @@ jobs:
               gcp_token = subprocess.check_output(['gcloud','auth','print-access-token'],
                   text=True, stderr=subprocess.DEVNULL).strip()
               headers = {'Authorization':'Bearer '+gcp_token,'Content-Type':'application/json'}
+              try:
+                  pricing = lookup(path('organizations',org,'connectLumeviaKnowledge','pricing'))
+                  version = field(pricing,'version') if pricing else None
+                  raw_price = field(pricing,'recordJson') if pricing else None
+                  if version and re.fullmatch(r'[0-9.-]{1,25}',version):
+                      print('CATALOG_VERSION='+version)
+                  print('CATALOG_MATCHES_RELEASE='+str(bool(raw_price) and hashlib.sha256(raw_price.encode()).hexdigest()
+                      =='23476544835d01b7616afa03c75659c6f4b38dfbf21318717be2f2f8bd6119f6').lower())
+              except Exception:
+                  print('CATALOG_READ_UNAVAILABLE=true')
               rows = query(path('connectOrganizations',org),'inboxThreads','updatedAt',START,END,['projectionJson'])
               candidates = []
               for row in rows:
