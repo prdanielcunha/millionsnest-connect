@@ -26,9 +26,35 @@ export function lumeviaSupportContext(text: string): SupportContext | null {
   return { product: 'lumevia', source: 'whatsapp', topic: topic(text) };
 }
 
-export function lumeviaSalesReply(text: string, context: SupportContext) {
+export const LUMEVIA_HUMAN_REVIEW_REASON = 'lumevia_human_requested';
+
+const menu = [
+  '*1* · Preços e formatos',
+  '*2* · Ver exemplos',
+  '*3* · Prazo e personalização',
+  '*4* · Falar com a equipe'
+].join('\n');
+
+export function lumeviaMenuChoice(text: string) {
+  const clean = normalize(text).trim();
+  if (/^(?:1[.)]?|precos?|valores?|quanto custa\??|precos e formatos)$/.test(clean)) return 'prices';
+  if (/^(?:2[.)]?|(?:ver )?exemplos|portfolio)$/.test(clean)) return 'examples';
+  if (/^(?:3[.)]?|prazos?|personalizacao|prazo e personalizacao)$/.test(clean)) return 'deadline';
+  if (/^(?:0[.)]?|4[.)]?|atendente|human[oa]|falar com (?:a equipe|(?:um |uma )?atendente|uma pessoa))$/.test(clean)) return 'human';
+  if (/^(?:menu|opcoes)$/.test(clean)) return 'menu';
+  return null;
+}
+
+export function lumeviaSalesReply(text: string, context: SupportContext, choice = lumeviaMenuChoice(text)) {
+  if (choice === 'prices') {
+    return '*Filme de Convite* · vídeo personalizado em MP4.\n*Filme + Convite Interativo* · filme e link com a revelação no celular.\n*Revelação avulsa* · experiência interativa por link.\n\nA equipe confirma o valor com base no formato e na personalização. Responda *4* para pedir um orçamento, ou *menu* para voltar.';
+  }
+  if (choice === 'examples') return 'Veja os convites em ação no nosso portfólio: https://lumevia.millionsnest.com/#trabalhos\n\nResponda *4* se quiser conversar sobre uma dessas ideias, ou *menu* para voltar.';
+  if (choice === 'deadline') return 'O prazo depende da data do evento e da personalização. Podemos conversar sobre tema, história e o jeito de revelar o convite. Responda *4* para a equipe conferir a disponibilidade, ou *menu* para voltar.';
+  if (choice === 'human') return 'Combinado! A equipe da Lumévia Studio vai continuar com você por aqui. Se quiser, pode mandar mais detalhes da sua ideia na mesma conversa.';
+  if (choice === 'menu') return 'Como podemos ajudar? Responda com o número da opção.\n\n' + menu;
   if (context.source === 'website' && context.topic === 'sales') {
-    return 'Oi! Que bom receber seu pedido. A equipe da Lumévia Studio vai ler o que você enviou e te chamar por aqui para conversar sobre as opções e o orçamento.';
+    return 'Oi! Aqui é o atendimento automático da Lumévia Studio. Recebemos seu pedido da vitrine. Enquanto a equipe confere os detalhes, escolha uma opção respondendo com o número.\n\n' + menu;
   }
   const clean = normalize(text.split('[mn-support:')[0]);
   if (/\b(human[oa]|atendente|falar com (a equipe|alguem|uma pessoa)|cancel\w*|pare|parar)\b/.test(clean)) {
@@ -43,5 +69,5 @@ export function lumeviaSalesReply(text: string, context: SupportContext) {
   if (/\b(confirm\w*|rsvp|mapa|presentes|localizacao)\b/.test(clean)) return intro + 'O convite interativo pode ter ações como mapa e lista de presentes. Se você precisa de confirmação de presença, conta como gostaria de receber as respostas. A equipe confirma os recursos na proposta.';
   if (/\b(tema|personaliz\w*|personag\w*|sob medida)\b/.test(clean) && context.topic !== 'sales') return intro + 'Podemos conversar sobre o tema e o que você imagina para a história. Você tem uma ideia em mente ou prefere ver exemplos primeiro? ' + handoff;
   if (/\b(demo\w*|exempl\w*|modelos?|portfolio|aplicativo|baixar|mp4|interativ\w*|link|video)\b/.test(clean) && context.topic !== 'sales') return intro + 'O filme é entregue em MP4. No formato interativo, o convite abre por um link no navegador e os convidados podem revelar os detalhes sem instalar aplicativo. Você pode ver exemplos em https://lumevia.millionsnest.com/#trabalhos. ' + handoff;
-  return intro + 'Quer me contar a ocasião, o tema e a data da celebração? Se já tiver escolhido entre filme e convite interativo, pode mandar junto. A equipe confirma o formato, a disponibilidade e o valor por aqui.';
+  return intro + 'Como podemos ajudar? Responda com o número da opção.\n\n' + menu;
 }

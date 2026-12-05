@@ -389,7 +389,8 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
               contactProfileStore,
               assistReplyService && env.CONNECT_SUPPORT_DRAFT_ENABLED === 'true' ? {
                 replies: assistReplyService,
-                onFailure: () => logger.warn?.('CONNECT_LUMEVIA_SALES_REPLY_FAILED'),
+                onFailure: reason => logger.warn?.('CONNECT_LUMEVIA_SALES_REPLY_FAILED', { reason }),
+                onSent: () => logger.info('CONNECT_LUMEVIA_SALES_REPLY_SENT'),
               } : undefined,
             );
           } else {
