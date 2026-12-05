@@ -38,6 +38,13 @@ const menu = [
 
 export function lumeviaMenuChoice(text: string) {
   const clean = normalize(text).trim();
+  if (clean.split(/\r?\n/,1)[0].trim() === normalize(LUMEVIA_WEBSITE_QUOTE_GREETING)) return null;
+  const existingOrder = /\b(meu pedido|minha encomenda|ja paguei|cancel\w*|reembolso|atendente|falar com|human[oa]|nao abre|nao funciona|erro|problema)\b/.test(clean);
+  if (!existingOrder) {
+    if (/\b(cena adicional|cenas extras?|mascote|save the date|lembrete|agradecimento|telao|retrospectiva|identidade visual|efeito exclusivo|adicionais|extras?)\b/.test(clean)) return 'extras';
+    if (/\b(como (?:funciona o pagamento|pagar)|(?:forma|formas|condicoes) de pagamento|entrada|parcel\w*|pix|cartao|sinal)\b/.test(clean)) return 'payment';
+    if (/\b(quantas revisoes|quantos ajustes|revisoes incluidas|ajustes incluidos|alteracao adicional|entrega urgente|taxa de urgencia)\b/.test(clean)) return 'policy';
+  }
   if (/^(?:1[.)]?|precos?|valores?|quanto custa\??|precos e formatos)$/.test(clean)) return 'prices';
   if (!/\b(meu pedido|minha encomenda|ja paguei|cancel\w*|reembolso|atendente|falar com|human[oa])\b/.test(clean) && /\b(quanto (?:custa|vai custar|fica|e|sai)|qual (?:e )?o (?:preco|valor)|(?:quero|gostaria de saber) (?:o |os )?(?:precos?|valores?)|tabela de precos)\b/.test(clean)) return 'prices';
   if (/^(?:2[.)]?|(?:ver )?exemplos|portfolio)$/.test(clean)) return 'examples';
@@ -47,7 +54,40 @@ export function lumeviaMenuChoice(text: string) {
   return null;
 }
 
+export function lumeviaNeedsPricing(text: string, context: SupportContext, choice = lumeviaMenuChoice(text)) {
+  return context.topic === 'billing' || ['prices','extras','payment','policy'].includes(choice ?? '') || ['prices','extras','payment','policy'].includes(lumeviaMenuChoice(text) ?? '');
+}
 export function lumeviaSalesReply(text: string, context: SupportContext, choice = lumeviaMenuChoice(text), catalog: LumeviaCatalog | null = LUMEVIA_CATALOG) {
+  const natural = context.source !== 'website' && !['error','access'].includes(context.topic) ? lumeviaMenuChoice(text) : null;
+  const commercial = choice ?? natural;
+  const fallback = 'Claro! Aqui é o atendimento automático da Lumévia Studio. A equipe vai conferir os valores e condições atualizados e preparar sua proposta por aqui. Responda *4* para falar com a equipe.';
+  const money = (cents:number) => 'R$ ' + (cents/100).toFixed(2).replace('.', ',');
+  if (commercial === 'extras') {
+    if (!catalog) return fallback;
+    const clean=normalize(text);
+    const aliases: Record<string,RegExp> = {
+      'Cena adicional': /cena adicional|cenas extras?/,
+      'Mascote personalizado': /mascote/,
+      'Save the date animado': /save the date/,
+      'Lembrete animado': /lembrete/,
+      'Vídeo de agradecimento': /agradecimento/,
+      'Abertura para telão': /telao/,
+      'Retrospectiva': /retrospectiva/,
+      'Identidade visual': /identidade visual/,
+      'Novo efeito exclusivo': /efeito exclusivo/
+    };
+    const selected=catalog.extras.filter(e=>aliases[e.name]?.test(clean));
+    const extras=selected.length?selected:catalog.extras;
+    return 'Claro! Aqui é o atendimento automático da Lumévia. Temos estes adicionais como referência de lançamento:\n\n'+extras.map(e=>'• *'+e.name+'*: '+money(e.minCents)+('maxCents' in e?' a '+money(e.maxCents):'')).join('\n')+'\n\nA equipe confirma o valor conforme seu projeto e a disponibilidade. Responda *4* para conversar com a gente.';
+  }
+  if (commercial === 'payment') {
+    if (!catalog) return fallback;
+    return 'Aqui é o atendimento automático da Lumévia. Nossa condição de referência é '+catalog.policy.depositPercent+'% na encomenda e '+catalog.policy.approvalBalancePercent+'% após aprovação, antes da entrega. A equipe confirma a forma de pagamento e as condições na proposta. Responda *4* para falar com a gente.';
+  }
+  if (commercial === 'policy') {
+    if (!catalog) return fallback;
+    return 'Aqui é o atendimento automático da Lumévia. Nossa referência inclui '+catalog.policy.minorRevisionRounds+' rodadas de pequenos ajustes; corrigimos erros nossos sem cobrança. Mudanças de escopo são orçadas à parte. Entrega urgente tem acréscimo de '+catalog.policy.urgentSurchargePercent+'%, quando disponível. Prazo, validade e recursos ficam definidos na proposta. Responda *4* para falar com a equipe.';
+  }
   // The inbox explicitly passes null on a first contact; handle direct price questions.
   if (choice === 'prices' || (choice === null && context.source !== 'website' && !['error', 'access', 'billing'].includes(context.topic) && lumeviaMenuChoice(text) === 'prices')) {
     if (!catalog) return 'Claro! Aqui é o atendimento automático da Lumévia Studio. A equipe vai conferir os valores atualizados e preparar sua proposta por aqui. Responda *4* para falar com a equipe.';
@@ -68,7 +108,7 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   const handoff = 'A equipe pode continuar a conversa por aqui.';
   if (context.topic === 'error') return intro + 'Vamos olhar isso com você. Pode dizer o que acontece ao abrir o convite e em qual celular ou navegador? ' + handoff;
   if (context.topic === 'access') return intro + 'Posso encaminhar seu pedido para a equipe. Se tiver a referência da encomenda, mande por aqui e diga se é sobre a prévia, um ajuste ou a entrega. ' + handoff;
-  if (context.topic === 'billing') return intro + 'Nossa referência é 50% na encomenda e 50% após aprovação, antes da entrega. A equipe confirma as condições de pagamento na proposta. Você está pedindo um orçamento ou já tem uma encomenda com a gente? ' + handoff;
+  if (context.topic === 'billing') return catalog ? intro + 'Nossa referência é '+catalog.policy.depositPercent+'% na encomenda e '+catalog.policy.approvalBalancePercent+'% após aprovação, antes da entrega. A equipe confirma as condições na proposta. Você está pedindo um orçamento ou já tem uma encomenda com a gente? ' + handoff : fallback;
   if (/\b(prazo|urgente|demora|fica pronto)\b/.test(clean)) return intro + 'O prazo depende do formato e da personalização. Qual é a data do evento e até quando você gostaria de enviar o convite? ' + handoff;
   if (/\b(confirm\w*|rsvp|mapa|presentes|localizacao)\b/.test(clean)) return intro + 'O convite interativo pode ter ações como mapa e lista de presentes. Se você precisa de confirmação de presença, conta como gostaria de receber as respostas. A equipe confirma os recursos na proposta.';
   if (/\b(tema|personaliz\w*|personag\w*|sob medida)\b/.test(clean) && context.topic !== 'sales') return intro + 'Podemos conversar sobre o tema e o que você imagina para a história. Você tem uma ideia em mente ou prefere ver exemplos primeiro? ' + handoff;
