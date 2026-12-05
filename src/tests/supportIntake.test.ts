@@ -68,6 +68,9 @@ const salesIngest = new WhatsAppInboxIngestor(registry, store, threads, () => no
   replies: { async send(input) {
     assert.equal(input.organizationId, scope.organizationId);
     assert.equal(input.recipientPhone, salesCaller);
+    if (replies.some(reply => reply.requestId === input.requestId)) {
+      return { kind: 'duplicate', providerMessageId: 'sales-reply', messageId: 'sales-reply' };
+    }
     replies.push(input);
     return { kind: 'sent', providerMessageId: 'sales-reply', messageId: 'sales-reply' };
   } },
@@ -78,7 +81,7 @@ await salesIngest.ingest([quote]);
 await salesIngest.ingest([quote]);
 await salesIngest.ingest([{ ...quote, providerMessageId: 'sales-2', text: 'Lumévia, quanto vai custar?' }]);
 assert.equal(replies.length, 1, 'only the first inquiry gets an automated reply');
-assert.match(replies[0].text, /Que bom receber seu pedido/);
+assert.match(replies[0].text, /Preços e formatos[\s\S]+Falar com a equipe/);
 assert.equal((await threads.load(salesScope))?.status, 'waiting_team');
 assert.deepEqual(lumeviaSupportContext(quote.text), { product: 'lumevia', source: 'website', topic: 'sales' });
 assert.deepEqual(lumeviaSupportContext(supportMarker({ product: 'lumevia', source: 'website', topic: 'sales' })), { product: 'lumevia', source: 'website', topic: 'sales' });
@@ -96,3 +99,17 @@ await directIngest.ingest([direct]);
 assert.match(replies[1].text, /MP4.*link/);
 await directIngest.ingest([{ ...direct, from: 'stale-sales-caller', providerMessageId: 'sales-stale', timestamp: String(+now / 1000 - 86400) }]);
 assert.equal(replies.length, 2, 'expired inbound events do not cause outbound messages');
+
+const option = (providerMessageId: string, text: string) => ({ ...quote, providerMessageId, text });
+await salesIngest.ingest([option('sales-new-quote', quote.text)]);
+assert.match(replies.at(-1)!.text, /Recebemos seu pedido/);
+await salesIngest.ingest([option('sales-prices', '1'), option('sales-portfolio', '2'), option('sales-deadline', '3')]);
+assert.match(replies.at(-3)!.text, /Filme de Convite/);
+assert.match(replies.at(-2)!.text, /#trabalhos/);
+assert.match(replies.at(-1)!.text, /prazo depende/);
+await salesIngest.ingest([option('sales-human', '4')]);
+assert.match(replies.at(-1)!.text, /equipe da Lumévia Studio vai continuar/);
+assert.equal((await threads.load(salesScope))?.status, 'waiting_team');
+const beforeStop = replies.length;
+await salesIngest.ingest([option('sales-after-human', 'menu')]);
+assert.equal(replies.length, beforeStop, 'explicit human handoff stops the menu');
