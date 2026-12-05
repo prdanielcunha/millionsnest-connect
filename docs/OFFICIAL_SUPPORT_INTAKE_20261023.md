@@ -29,8 +29,9 @@ Production must publish Connect first, then verify the public selector, redirect
 
 ## Lumévia Studio commercial intake
 
-The Lumévia website passes an editable quote summary marked `lumevia:website:sales`
-to the existing official WhatsApp number. A direct text explicitly mentioning
+The Lumévia website passes an editable quote summary to the existing official WhatsApp number.
+The greeting identifies a self-reported website quote without a technical marker.
+Previously generated drafts with the legacy marker still work. A direct text explicitly mentioning
 Lumévia is also categorized on the single-number deployment. The existing Inbox
 retains those conversations and adds the Lumévia label, source and subject.
 The official provider and support-draft switch enable one topic-specific reply

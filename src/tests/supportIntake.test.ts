@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import express from 'express';
+import { LUMEVIA_WEBSITE_QUOTE_GREETING, lumeviaSupportContext } from '../core/routing/lumeviaSales';
 import { SUPPORT_PRODUCTS, SUPPORT_TOPICS, parseSupportContext, supportMarker } from '../core/routing/supportIntake';
 import { createPublicSupportContactHttpHandler } from '../core/routing/publicSupportContactHttpHandler';
 import { WhatsAppInboxIngestor } from '../core/inbox/whatsappInboxIngestor';
@@ -31,6 +32,9 @@ try {
     const url = new URL(r.headers.get('location')!); assert.equal(url.origin, 'https://wa.me'); assert.equal(url.pathname, '/16505550100');
     assert.deepEqual(parseSupportContext(url.searchParams.get('text')!), { product: 'musicscale', source: 'app', topic: 'error' });
   }
+  const quoteResponse = await fetch(origin + '/contact?product=lumevia&source=website&topic=sales&open=1', { redirect: 'manual' });
+  assert.equal(quoteResponse.status, 302);
+  assert.equal(new URL(quoteResponse.headers.get('location')!).searchParams.get('text'), LUMEVIA_WEBSITE_QUOTE_GREETING);
   assert.equal(providerReads, 1, 'bounded cache avoids a provider lookup on every click');
   for (const query of ['product=__proto__', 'product=<script>', 'phone=16505550199', 'organizationId=other-org', 'topic=help&topic=error', 'source=https://evil.test', 'open=https://evil.test']) assert.equal((await fetch(origin + '/contact?' + query)).status, 400, query);
   assert.equal((await fetch(origin + '/ambiguous?open=1')).status, 503);
@@ -69,13 +73,16 @@ const salesIngest = new WhatsAppInboxIngestor(registry, store, threads, () => no
   } },
   onFailure() { assert.fail('unexpected reply failure'); },
 });
-const quote = { ...event, from: salesCaller, providerMessageId: 'sales-1', text: 'Oi! Tema: Trenzinho\n' + supportMarker({ product: 'lumevia', source: 'website', topic: 'sales' }) };
+const quote = { ...event, from: salesCaller, providerMessageId: 'sales-1', text: LUMEVIA_WEBSITE_QUOTE_GREETING + '\n\n*Formato:* Filme de Convite\n*Tema:* Trem' };
 await salesIngest.ingest([quote]);
 await salesIngest.ingest([quote]);
 await salesIngest.ingest([{ ...quote, providerMessageId: 'sales-2', text: 'Lumévia, quanto vai custar?' }]);
 assert.equal(replies.length, 1, 'only the first inquiry gets an automated reply');
-assert.match(replies[0].text, /Recebemos seu pedido de orçamento/);
+assert.match(replies[0].text, /Que bom receber seu pedido/);
 assert.equal((await threads.load(salesScope))?.status, 'waiting_team');
+assert.deepEqual(lumeviaSupportContext(quote.text), { product: 'lumevia', source: 'website', topic: 'sales' });
+assert.deepEqual(lumeviaSupportContext(supportMarker({ product: 'lumevia', source: 'website', topic: 'sales' })), { product: 'lumevia', source: 'website', topic: 'sales' });
+assert.deepEqual(lumeviaSupportContext('Oi, Lumévia! Gostaria de pedir um orçamento.'), { product: 'lumevia', source: 'whatsapp', topic: 'sales' });
 assert.equal((await threads.load(salesScope))?.supportContext?.product, 'lumevia');
 const direct = { ...event, from: 'direct-sales-caller', providerMessageId: 'sales-direct', text: 'Lumévia, pode me mostrar exemplos de convites em vídeo?' };
 const directIngest = new WhatsAppInboxIngestor(registry, store, threads, () => now, undefined, {
