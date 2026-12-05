@@ -38,7 +38,8 @@ const menu = [
 
 export function lumeviaMenuChoice(text: string) {
   const clean = normalize(text).trim();
-  const existingOrder = /\b(meu pedido|minha encomenda|ja paguei|cancel\w*|reembolso|atendente|falar com|human[oa])\b/.test(clean);
+  if (clean.split(/\r?\n/,1)[0].trim() === normalize(LUMEVIA_WEBSITE_QUOTE_GREETING)) return null;
+  const existingOrder = /\b(meu pedido|minha encomenda|ja paguei|cancel\w*|reembolso|atendente|falar com|human[oa]|nao abre|nao funciona|erro|problema)\b/.test(clean);
   if (!existingOrder) {
     if (/\b(cena adicional|cenas extras?|mascote|save the date|lembrete|agradecimento|telao|retrospectiva|identidade visual|efeito exclusivo|adicionais|extras?)\b/.test(clean)) return 'extras';
     if (/\b(como (?:funciona o pagamento|pagar)|(?:forma|formas|condicoes) de pagamento|entrada|parcel\w*|pix|cartao|sinal)\b/.test(clean)) return 'payment';
