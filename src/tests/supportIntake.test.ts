@@ -1,5 +1,6 @@
+import { testLumeviaPricingStore } from './lumeviaPricingStore.test';
 import { readFileSync } from 'node:fs';
-import { LUMEVIA_PRICES, LUMEVIA_PRICING_VERSION } from '../core/routing/lumeviaPricing';
+import { LUMEVIA_PRICES, LUMEVIA_PRICING_VERSION, LUMEVIA_CATALOG, LUMEVIA_REFERENCE } from '../core/routing/lumeviaPricing';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { LUMEVIA_WEBSITE_QUOTE_GREETING, lumeviaSupportContext } from '../core/routing/lumeviaSales';
@@ -126,3 +127,7 @@ assert.equal(replies.length, beforeStop, 'explicit human handoff stops the menu'
 const pricingSource = JSON.parse(readFileSync(new URL('../../config/lumevia-pricing.v1.json', import.meta.url), 'utf8'));
 assert.equal(pricingSource.version, LUMEVIA_PRICING_VERSION);
 assert.deepEqual(pricingSource.products, LUMEVIA_PRICES);
+
+assert.deepEqual(pricingSource,LUMEVIA_CATALOG);
+assert.equal(readFileSync(new URL('../../docs/LUMEVIA_PRICING.md',import.meta.url),'utf8'),LUMEVIA_REFERENCE);
+await testLumeviaPricingStore();

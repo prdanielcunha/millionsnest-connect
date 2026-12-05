@@ -91,6 +91,10 @@ export class WhatsAppConnectionRegistry {
     return active.length===1 ? active[0] : null;
   }
 
+  singleActiveBinding(): WhatsAppConnectionBinding | null {
+    return this.byPhoneNumberId.size === 1 ? [...this.byPhoneNumberId.values()][0] : null;
+  }
+
   get size(): number {
     return this.byPhoneNumberId.size;
   }
