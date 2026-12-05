@@ -1,4 +1,5 @@
 import { LUMEVIA_HUMAN_REVIEW_REASON, lumeviaMenuChoice, lumeviaSalesReply, lumeviaSupportContext } from '../routing/lumeviaSales';
+import { LUMEVIA_CATALOG, type LumeviaCatalog } from '../routing/lumeviaPricing';
 import type { WhatsAppAssistReplyService } from './whatsappAssistReplyService';
 import { parseSupportContext } from '../routing/supportIntake';
 import { createHash } from 'node:crypto';
@@ -64,6 +65,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       replies: Pick<WhatsAppAssistReplyService, 'send'>;
       onFailure: (reason: string) => void;
       onSent?: () => void;
+      readPricing?: () => Promise<LumeviaCatalog | null>;
     },
   ) {
     this.threadService = new ConnectThreadCommandService(threadStore, now);
@@ -195,10 +197,15 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
         await this.threadService.requestHumanReview({ ...scope, requestId: requestKey('wa-15-lumevia-human', event.providerMessageId),
           evidenceRef, occurredAt: new Date(occurredAt), reasonCode: LUMEVIA_HUMAN_REVIEW_REASON });
       }
+      const needsPricing = choice === 'prices' || lumeviaMenuChoice(body) === 'prices';
+      const catalog = needsPricing && this.lumevia.readPricing ? await this.lumevia.readPricing() : LUMEVIA_CATALOG;
+      // Recheck human ownership after I/O; do not interrupt an operator.
+      const latest = await this.threadService.getThread(scope);
+      if (latest?.status !== 'waiting_team' || latest.assignedTo) return;
       const delivery = await this.lumevia.replies.send({
         ...scope, requestId: requestKey('lumevia-sales', event.providerMessageId),
         phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
-        text: lumeviaSalesReply(body, replyContext, choice),
+        text: lumeviaSalesReply(body, replyContext, choice, catalog),
       });
       if (delivery.kind === 'sent') this.lumevia.onSent?.();
     } catch (error) {

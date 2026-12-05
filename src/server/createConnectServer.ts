@@ -1,3 +1,5 @@
+import { FirestoreLumeviaPricingStore } from '../core/routing/firestoreLumeviaPricingStore';
+import { LUMEVIA_PRICING_VERSION, type LumeviaCatalog } from '../core/routing/lumeviaPricing';
 import { createPublicSupportContactHttpHandler } from '../core/routing/publicSupportContactHttpHandler';
 import { resolveExecutionSecretBundle } from './executionSecretBundle';
 import { createNestFinancePendingDocumentsHttpHandler, createNestFinanceEntitiesHttpHandler } from '../core/runtime/nestFinancePendingDocumentsHttpHandler';
@@ -154,6 +156,9 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   const whatsappWebhookVerificationHandler = createWhatsAppWebhookVerificationHandler({ env, logger });
   let whatsappWebhookIngressHandler = createWhatsAppWebhookIngressHandler({ env, logger });
   let whatsappIngestor: WhatsAppInboxIngestor | null = null;
+  let lumeviaPricingStatus: 'disabled' | 'pending' | 'verified' | 'unavailable' = 'disabled';
+  let lumeviaPricingStore: FirestoreLumeviaPricingStore | null = null;
+  let lumeviaPricingBoot: Promise<LumeviaCatalog | null> | null = null;
   let inboxPush: InboxPushService | null = null;
   let productRouting: WhatsAppProductRouting | null = null;
   let productAgentProfilesHandler: ReturnType<typeof createProductAgentProfilesHandler> | null = null;
@@ -381,6 +386,21 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
 
         if (registry && whatsappIngestionEnabled) {
           if (registry.size > 0) {
+            // Only the already-authorized, unambiguous official channel scope.
+            const binding = registry.singleActiveBinding();
+            if (binding && assistReplyService && env.CONNECT_SUPPORT_DRAFT_ENABLED === 'true' && env.NODE_ENV === 'production' && env.CONNECT_HOMOLOGATION_READ_ONLY !== 'true' && releaseSha) {
+              lumeviaPricingStore = new FirestoreLumeviaPricingStore(projectId, binding.organizationId, options.fetchImpl);
+              lumeviaPricingStatus = 'pending';
+              lumeviaPricingBoot = lumeviaPricingStore.initialize().then(catalog => {
+                lumeviaPricingStatus = 'verified';
+                logger.info('CONNECT_LUMEVIA_PRICING_FIRESTORE_VERIFIED', { version: LUMEVIA_PRICING_VERSION });
+                return catalog;
+              }).catch(() => {
+                lumeviaPricingStatus = 'unavailable';
+                logger.warn?.('CONNECT_LUMEVIA_PRICING_FIRESTORE_UNAVAILABLE');
+                return null;
+              });
+            }
             whatsappIngestor = new WhatsAppInboxIngestor(
               registry,
               messageStore,
@@ -391,6 +411,11 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                 replies: assistReplyService,
                 onFailure: reason => logger.warn?.('CONNECT_LUMEVIA_SALES_REPLY_FAILED', { reason }),
                 onSent: () => logger.info('CONNECT_LUMEVIA_SALES_REPLY_SENT'),
+                ...(lumeviaPricingStore ? {readPricing: async () => {
+                  await lumeviaPricingBoot;
+                  try { const catalog = await lumeviaPricingStore!.readVerified(); lumeviaPricingStatus = 'verified'; return catalog; }
+                  catch { lumeviaPricingStatus = 'unavailable'; logger.warn?.('CONNECT_LUMEVIA_PRICING_READ_UNAVAILABLE'); return null; }
+                }} : {}),
               } : undefined,
             );
           } else {
@@ -733,6 +758,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
       service: 'millionsnest-connect-core',
       protocolVersion: '1.0.0',
       releaseSha: releaseSha || undefined,
+      lumeviaPricing: {state: lumeviaPricingStatus, ...(lumeviaPricingStatus === 'verified' ? {version:LUMEVIA_PRICING_VERSION}: {})},
       productRouting: {
         requested: env.CONNECT_PRODUCT_ROUTING_ENABLED === 'true',
         mounted: productRouting !== null,
