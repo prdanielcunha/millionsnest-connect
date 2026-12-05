@@ -34,7 +34,10 @@ The greeting identifies a self-reported website quote without a technical marker
 Previously generated drafts with the legacy marker still work. A direct text explicitly mentioning
 Lumévia is also categorized on the single-number deployment. The existing Inbox
 retains those conversations and adds the Lumévia label, source and subject.
-The official provider and support-draft switch enable one topic-specific reply
-as an unassigned conversation enters the human queue. Follow-up texts stay with
-the team. Provider dispatch retains its existing idempotency and service-window
-checks. No new provider credentials, datastore or access rules are needed.
+The official provider and support-draft switch enable numbered replies for prices and
+formats, examples, deadlines, and human support. The thread stays visible to the
+team throughout. An operator assignment or a request to speak with the team
+stops automatic replies. A new website quote can show the menu again while an
+unassigned conversation is still waiting for the team and no explicit handoff
+was requested. Provider dispatch retains its durable deduplication, daily
+budget and service-window checks.
