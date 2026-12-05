@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { LUMEVIA_PRICES, LUMEVIA_PRICING_VERSION } from '../core/routing/lumeviaPricing';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { LUMEVIA_WEBSITE_QUOTE_GREETING, lumeviaSupportContext } from '../core/routing/lumeviaSales';
@@ -79,7 +81,7 @@ const salesIngest = new WhatsAppInboxIngestor(registry, store, threads, () => no
 const quote = { ...event, from: salesCaller, providerMessageId: 'sales-1', text: LUMEVIA_WEBSITE_QUOTE_GREETING + '\n\n*Formato:* Filme de Convite\n*Tema:* Trem' };
 await salesIngest.ingest([quote]);
 await salesIngest.ingest([quote]);
-await salesIngest.ingest([{ ...quote, providerMessageId: 'sales-2', text: 'Lumévia, quanto vai custar?' }]);
+await salesIngest.ingest([{ ...quote, providerMessageId: 'sales-2', text: 'Lumévia, obrigado pelas informações!' }]);
 assert.equal(replies.length, 1, 'only the first inquiry gets an automated reply');
 assert.match(replies[0].text, /Preços e formatos[\s\S]+Falar com a equipe/);
 assert.equal((await threads.load(salesScope))?.status, 'waiting_team');
@@ -99,17 +101,28 @@ await directIngest.ingest([direct]);
 assert.match(replies[1].text, /MP4.*link/);
 await directIngest.ingest([{ ...direct, from: 'stale-sales-caller', providerMessageId: 'sales-stale', timestamp: String(+now / 1000 - 86400) }]);
 assert.equal(replies.length, 2, 'expired inbound events do not cause outbound messages');
+await directIngest.ingest([{ ...direct, from: 'first-price-caller', providerMessageId: 'sales-first-price', text: 'Lumévia, quanto custa um convite?' }]);
+assert.ok(replies.at(-1)!.text.includes('R$ 179,90'), 'first direct price inquiry receives actual prices');
 
 const option = (providerMessageId: string, text: string) => ({ ...quote, providerMessageId, text });
 await salesIngest.ingest([option('sales-new-quote', quote.text)]);
 assert.match(replies.at(-1)!.text, /Recebemos seu pedido/);
 await salesIngest.ingest([option('sales-prices', '1'), option('sales-portfolio', '2'), option('sales-deadline', '3')]);
 assert.match(replies.at(-3)!.text, /Filme de Convite/);
+assert.ok(replies.at(-3)!.text.includes('R$ 119,90'));
+assert.ok(replies.at(-3)!.text.includes('R$ 179,90'));
+assert.ok(replies.at(-3)!.text.includes('R$ 349,90'));
 assert.match(replies.at(-2)!.text, /#trabalhos/);
 assert.match(replies.at(-1)!.text, /prazo depende/);
+await salesIngest.ingest([option('sales-natural-price', 'Quanto vai custar o convite?')]);
+assert.ok(replies.at(-1)!.text.includes('R$ 179,90'));
 await salesIngest.ingest([option('sales-human', '4')]);
 assert.match(replies.at(-1)!.text, /equipe da Lumévia Studio vai continuar/);
 assert.equal((await threads.load(salesScope))?.status, 'waiting_team');
 const beforeStop = replies.length;
 await salesIngest.ingest([option('sales-after-human', 'menu')]);
 assert.equal(replies.length, beforeStop, 'explicit human handoff stops the menu');
+
+const pricingSource = JSON.parse(readFileSync(new URL('../../config/lumevia-pricing.v1.json', import.meta.url), 'utf8'));
+assert.equal(pricingSource.version, LUMEVIA_PRICING_VERSION);
+assert.deepEqual(pricingSource.products, LUMEVIA_PRICES);
