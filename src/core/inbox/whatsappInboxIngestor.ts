@@ -1,4 +1,4 @@
-import { LUMEVIA_HUMAN_REVIEW_REASON, lumeviaMenuChoice, lumeviaSalesReply, lumeviaSupportContext } from '../routing/lumeviaSales';
+import { LUMEVIA_HUMAN_REVIEW_REASON, lumeviaMenuChoice, lumeviaNeedsPricing, lumeviaSalesReply, lumeviaSupportContext } from '../routing/lumeviaSales';
 import { LUMEVIA_CATALOG, type LumeviaCatalog } from '../routing/lumeviaPricing';
 import type { WhatsAppAssistReplyService } from './whatsappAssistReplyService';
 import { parseSupportContext } from '../routing/supportIntake';
@@ -197,7 +197,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
         await this.threadService.requestHumanReview({ ...scope, requestId: requestKey('wa-15-lumevia-human', event.providerMessageId),
           evidenceRef, occurredAt: new Date(occurredAt), reasonCode: LUMEVIA_HUMAN_REVIEW_REASON });
       }
-      const needsPricing = choice === 'prices' || lumeviaMenuChoice(body) === 'prices';
+      const needsPricing = lumeviaNeedsPricing(body, replyContext, choice);
       const catalog = needsPricing && this.lumevia.readPricing ? await this.lumevia.readPricing() : LUMEVIA_CATALOG;
       // Recheck human ownership after I/O; do not interrupt an operator.
       const latest = await this.threadService.getThread(scope);
