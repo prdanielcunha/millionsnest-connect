@@ -1,0 +1,149 @@
+name: Recover the pending Lumévia quote
+on:
+  push:
+    branches: [production]
+    paths: ['.github/workflows/connect-lumevia-recover-pending-quote.yml']
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: connect-lumevia-one-quote-20261205
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: projects/555464791734/locations/global/workloadIdentityPools/mn-prod-github/providers/github
+          service_account: mn-web-deployer@millionsnest.iam.gserviceaccount.com
+      - name: Recover an exact, already received request using the existing dispatch guard
+        env:
+          OFFICIAL_ORG: ${{ vars.CONNECT_WHATSAPP_ORGANIZATION_ID }}
+          OFFICIAL_PHONE_ID: ${{ vars.CONNECT_WHATSAPP_PHONE_NUMBER_ID }}
+          META_APP_SECRET: ${{ secrets.CONNECT_WHATSAPP_APP_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, hmac, json, os, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+          from datetime import datetime, timezone
+
+          PUBLIC = 'https://connect.millionsnest.com'
+          BASE = 'https://firestore.googleapis.com/v1/projects/millionsnest/databases/(default)/documents'
+          RELEASE = '8a9d3cb84844703226e52827963d2ccfda6c2626'
+          START = '2026-12-05T22:33:00.000Z'
+          END = '2026-12-05T22:34:00.000Z'
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+
+          fetch = urllib.request.build_opener(NoRedirect)
+          def read(url, headers=None, payload=None):
+              req = urllib.request.Request(url, headers=headers or {}, data=payload)
+              with fetch.open(req, timeout=15) as response:
+                  return json.load(response)
+
+          def stop(code):
+              print('RECOVERY_OUTCOME=' + code)
+              sys.exit(1)
+
+          def field(document, name):
+              return document.get('fields', {}).get(name, {}).get('stringValue')
+
+          def path(*parts):
+              return BASE + '/' + '/'.join(urllib.parse.quote(s, safe='') for s in parts)
+
+          def lookup(url):
+              try:
+                  return read(url, headers)
+              except urllib.error.HTTPError as error:
+                  if error.code == 404: return None
+                  raise
+
+          def query(parent, collection, field_name, start, before=None, select=None):
+              constraints = [{'fieldFilter': {'field': {'fieldPath':field_name},
+                  'op':'GREATER_THAN_OR_EQUAL','value':{'stringValue': start}}}]
+              if before:
+                  constraints.append({'fieldFilter': {'field': {'fieldPath':field_name},
+                      'op':'LESS_THAN','value':{'stringValue': before}}})
+              selector = constraints[0] if len(constraints) == 1 else {'compositeFilter': {'op':'AND','filters':constraints}}
+              body = {'from':[{'collectionId':collection}], 'where':selector, 'limit':10}
+              if select: body['select'] = {'fields':[{'fieldPath': f} for f in select]}
+              items = read(parent+':runQuery', headers, json.dumps({'structuredQuery':body}).encode())
+              return [row['document'] for row in items if 'document' in row]
+
+          try:
+              org, phone, secret = (os.getenv(k,'') for k in ('OFFICIAL_ORG','OFFICIAL_PHONE_ID','META_APP_SECRET'))
+              if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,180}', org) or not re.fullmatch(r'[0-9]{5,30}', phone) or not secret:
+                  stop('MISSING_OFFICIAL_CONFIGURATION')
+              if read(PUBLIC+'/api/health').get('releaseSha') != RELEASE:
+                  stop('EXPECTED_REVISION_NOT_SERVING')
+              start_unix = int(datetime.fromisoformat(START).timestamp())
+              if not 0 <= time.time()-start_unix < 23.5*3600:
+                  stop('RECOVERY_WINDOW_CLOSED')
+              gcp_token = subprocess.check_output(['gcloud','auth','print-access-token'],
+                  text=True, stderr=subprocess.DEVNULL).strip()
+              headers = {'Authorization':'Bearer '+gcp_token,'Content-Type':'application/json'}
+              rows = query(path('connectOrganizations',org),'inboxThreads','updatedAt',START,END,['projectionJson'])
+              candidates = []
+              for row in rows:
+                  projection = json.loads(field(row,'projectionJson'))
+                  if projection.get('organizationId') == org and projection.get('supportContext',{}).get('product') == 'lumevia':
+                      candidates.append(projection)
+              if len(candidates) != 1: stop('QUOTE_THREAD_NOT_UNIQUE_OR_MOVED')
+              thread = candidates[0]
+              if thread.get('assignedTo') or thread.get('status') != 'in_progress': stop('THREAD_STATE_CHANGED')
+              conversation = thread['conversationId']
+              parent = path('connectSensitiveOrganizations',org,'inboxMessageContent',conversation)
+              records = [json.loads(field(d,'recordJson')) for d in query(parent,'messages','occurredAt',START,None,['recordJson'])]
+              inbound = [r for r in records if r.get('direction') == 'inbound'
+                  and START <= r.get('occurredAt','') < END and r.get('evidenceRef') == thread.get('lastEvidenceRef')
+                  and r.get('channel') == 'whatsapp' and r.get('recipientRef') == phone
+                  and r.get('messageType') == 'text' and r.get('organizationId') == org
+                  and r.get('conversationId') == conversation
+                  and r.get('body','').startswith('Oi, Lumévia! Vim pelo site e gostaria de pedir um orçamento.')
+                  and 'Experiência cinematográfica exclusiva' in r.get('body','')]
+              if len(inbound) != 1 or len(records) != 1: stop('QUOTE_MESSAGE_NOT_UNIQUE_OR_NEW_MESSAGES')
+              target = inbound[0]
+              sender, provider_id = target['senderRef'], target['providerMessageId']
+              if not re.fullmatch(r'[0-9]{8,20}',sender) or not provider_id.startswith('wamid.'):
+                  stop('INBOUND_IDENTITY_INVALID')
+              request_id = 'lumevia-sales-'+hashlib.sha256(provider_id.encode()).hexdigest()[:32]
+              key = hashlib.sha256('\x1f'.join([org,conversation,request_id]).encode()).hexdigest()[:48]
+              dispatch_path = path('connectSensitiveOrganizations',org,'assistReplyDispatches',key)
+              if lookup(dispatch_path) is not None: stop('REPLY_ALREADY_RESERVED')
+              timestamp = str(int(datetime.fromisoformat(target['occurredAt']).timestamp()))
+              original = {'id':provider_id,'from':sender,'type':'text','timestamp':timestamp,'text':{'body':target['body']}}
+              envelope = {'object':'whatsapp_business_account','entry':[{'changes':[{'field':'messages','value':{
+                  'metadata':{'phone_number_id':phone},'messages':[original]}}]}]}
+              data = json.dumps(envelope,ensure_ascii=False).encode()
+              signature = 'sha256='+hmac.new(secret.encode(),data,hashlib.sha256).hexdigest()
+              result = read(PUBLIC+'/api/channels/whatsapp/webhook',{'Content-Type':'application/json',
+                  'X-Hub-Signature-256':signature},data)
+              if result.get('accepted') != 1: stop('WEBHOOK_DID_NOT_ACCEPT')
+              dispatch = lookup(dispatch_path)
+              state = field(dispatch,'status') if dispatch else None
+              if state != 'sent':
+                  safe = state if state in {'failed','dispatching','ambiguous_after_provider_accept'} else 'missing'
+                  reason = field(dispatch,'errorCode') if dispatch else None
+                  if reason and re.fullmatch(r'[A-Z0-9_:-]{1,100}',reason):
+                      print('DISPATCH_ERROR_CODE='+reason)
+                  stop('DISPATCH_'+safe.upper())
+              print('RECOVERY_OUTCOME=META_ACCEPTED')
+              outbound_id = field(dispatch,'providerMessageId')
+              if not outbound_id: stop('OUTBOUND_INDEX_MISSING')
+              message_id = 'whatsapp:'+hashlib.sha256(outbound_id.encode()).hexdigest()[:48]
+              for _ in range(8):
+                  outbound = lookup(parent+'/messages/'+urllib.parse.quote(message_id,safe=''))
+                  state = field(outbound,'deliveryStatus') if outbound else None
+                  if state in {'delivered','read','failed'}: break
+                  time.sleep(5)
+              print('DELIVERY_STATUS='+(state if state in {'sent','delivered','read','failed'} else 'unknown'))
+              if state == 'failed': sys.exit(1)
+          except urllib.error.HTTPError as error:
+              stop('HTTP_'+str(error.code))
+          except Exception:
+              stop('RECOVERY_ERROR')
+          PY
