@@ -1,4 +1,4 @@
-import { lumeviaPrice } from './lumeviaPricing';
+import { lumeviaPrice, LUMEVIA_CATALOG, type LumeviaCatalog } from './lumeviaPricing';
 import { parseSupportContext, type SupportContext } from './supportIntake';
 
 function normalize(text: string) {
@@ -47,10 +47,11 @@ export function lumeviaMenuChoice(text: string) {
   return null;
 }
 
-export function lumeviaSalesReply(text: string, context: SupportContext, choice = lumeviaMenuChoice(text)) {
+export function lumeviaSalesReply(text: string, context: SupportContext, choice = lumeviaMenuChoice(text), catalog: LumeviaCatalog | null = LUMEVIA_CATALOG) {
   // The inbox explicitly passes null on a first contact; handle direct price questions.
   if (choice === 'prices' || (choice === null && context.source !== 'website' && !['error', 'access', 'billing'].includes(context.topic) && lumeviaMenuChoice(text) === 'prices')) {
-    return `Claro! Aqui é o atendimento automático da Lumévia Studio. Trabalhamos com convites feitos para o tema da sua celebração. Estes são nossos valores iniciais de lançamento:\n\n• *Filme de Convite:* a partir de ${lumeviaPrice('cinema')} — MP4 de modelo personalizável.\n• *Filme + Convite Interativo:* a partir de ${lumeviaPrice('cinema-experience')} — filme e link com revelação pelo toque.\n• *Revelação sem filme:* a partir de ${lumeviaPrice('magic')}.\n• *Digital com botões:* a partir de ${lumeviaPrice('digital')}.\n\nProjetos exclusivos partem de ${lumeviaPrice('signature')} (filme) ou ${lumeviaPrice('signature-experience')} (filme + interação). O valor final e a disponibilidade dependem da personalização. Responda *4* para a equipe preparar a proposta, ou *menu* para voltar.`;
+    if (!catalog) return 'Claro! Aqui é o atendimento automático da Lumévia Studio. A equipe vai conferir os valores atualizados e preparar sua proposta por aqui. Responda *4* para falar com a equipe.';
+    return `Claro! Aqui é o atendimento automático da Lumévia Studio. Trabalhamos com convites feitos para o tema da sua celebração. Estes são nossos valores iniciais de lançamento:\n\n• *Filme de Convite:* a partir de ${lumeviaPrice('cinema', catalog)} — MP4 de modelo personalizável.\n• *Filme + Convite Interativo:* a partir de ${lumeviaPrice('cinema-experience', catalog)} — filme e link com revelação pelo toque.\n• *Revelação sem filme:* a partir de ${lumeviaPrice('magic', catalog)}.\n• *Digital com botões:* a partir de ${lumeviaPrice('digital', catalog)}.\n\nProjetos exclusivos partem de ${lumeviaPrice('signature', catalog)} (filme) ou ${lumeviaPrice('signature-experience', catalog)} (filme + interação). O valor final e a disponibilidade dependem da personalização. Responda *4* para a equipe preparar a proposta, ou *menu* para voltar.`;
   }
   if (choice === 'examples') return 'Veja os convites em ação no nosso portfólio: https://lumevia.millionsnest.com/#trabalhos\n\nResponda *4* se quiser conversar sobre uma dessas ideias, ou *menu* para voltar.';
   if (choice === 'deadline') return 'O prazo depende da data do evento e da personalização. Podemos conversar sobre tema, história e o jeito de revelar o convite. Responda *4* para a equipe conferir a disponibilidade, ou *menu* para voltar.';
