@@ -17,12 +17,12 @@ function topic(text: string): SupportContext['topic'] {
 }
 
 export function lumeviaSupportContext(text: string): SupportContext | null {
-  const marked = parseSupportContext(text);
-  if (marked || text.includes('[mn-support:')) return marked?.product === 'lumevia' ? marked : null;
   const firstLine = text.trimStart().split(/\r?\n/, 1)[0].trim();
   if (normalize(firstLine) === normalize(LUMEVIA_WEBSITE_QUOTE_GREETING)) {
     return { product: 'lumevia', source: 'website', topic: 'sales' };
   }
+  const marked = parseSupportContext(text);
+  if (marked || text.includes('[mn-support:')) return marked?.product === 'lumevia' ? marked : null;
   if (!/\blumevia\b/.test(normalize(text))) return null;
   return { product: 'lumevia', source: 'whatsapp', topic: topic(text) };
 }
@@ -36,20 +36,35 @@ const menu = [
   '*4* · Falar com a equipe'
 ].join('\n');
 
+const formats = [
+  { id: 'signature-experience', label: 'Experiência cinematográfica exclusiva', terms: /experiencia cinematografica exclusiva|signature experience/ },
+  { id: 'signature', label: 'Filme cinematográfico exclusivo', terms: /filme cinematografico exclusivo|\bsignature\b/ },
+  { id: 'magic', label: 'Revelação interativa sem filme', terms: /revelacao (?:interativa |avulsa )?sem filme|\brevelacao avulsa\b|\bmagic\b/ },
+  { id: 'cinema-experience', label: 'Filme + Convite Interativo', terms: /convite interativo|filme (?:mais |\+ )?interativ[oa]|cinema experience/ },
+  { id: 'cinema', label: 'Filme de Convite', terms: /filme de convite|convite em (?:video|mp4)|\bmp4\b|\bcinema\b/ },
+  { id: 'digital', label: 'Convite digital com botões', terms: /digital com botoes|convite com botoes/ },
+] as const;
+
+function matchingFormat(text: string) {
+  const clean = normalize(text);
+  return formats.find(format => format.terms.test(clean));
+}
+
 export function lumeviaMenuChoice(text: string) {
   const clean = normalize(text).trim().replace(/[!?]+$/, '').trim();
   if (clean.split(/\r?\n/,1)[0].trim() === normalize(LUMEVIA_WEBSITE_QUOTE_GREETING)) return null;
-  const existingOrder = /\b(meu pedido|minha encomenda|ja paguei|cancel\w*|reembolso|atendente|falar com|human[oa]|nao abre|nao funciona|erro|problema)\b/.test(clean);
-  if (!existingOrder) {
-    if (/\b(cena adicional|cenas extras?|mascote|save the date|lembrete|agradecimento|telao|retrospectiva|identidade visual|efeito exclusivo|adicionais|extras?)\b/.test(clean)) return 'extras';
-    if (/\b(como (?:funciona o pagamento|pagar)|(?:forma|formas|condicoes) de pagamento|entrada|parcel\w*|pix|cartao|sinal)\b/.test(clean)) return 'payment';
-    if (/\b(quantas revisoes|quantos ajustes|revisoes incluidas|ajustes incluidos|alteracao adicional|entrega urgente|taxa de urgencia)\b/.test(clean)) return 'policy';
-  }
-  if (/^(?:1[.)]?|precos?|valores?|quanto custa\??|precos e formatos)$/.test(clean)) return 'prices';
-  if (!/\b(meu pedido|minha encomenda|ja paguei|cancel\w*|reembolso|atendente|falar com|human[oa])\b/.test(clean) && /\b(quanto (?:custa|vai custar|fica|e|sai)|qual (?:e )?o (?:preco|valor)|(?:quero|gostaria de saber) (?:o |os )?(?:precos?|valores?)|tabela de precos)\b/.test(clean)) return 'prices';
+  if (/^(?:0[.)]?|4[.)]?|atendente|human[oa])$/.test(clean) ||
+      /\b(?:falar com (?:a equipe|a lumevia|alguem|(?:um |uma )?atendente|uma pessoa)|(?:quero|gostaria de) (?:fechar|contratar|encomendar)|pare de responder)\b/.test(clean)) return 'human';
+  if (/\b(meu pedido|minha encomenda|ja paguei|cancel\w*|reembolso|nao abre|nao funciona|link quebrado)\b/.test(clean)) return 'order';
+  if (/\b(cena adicional|cenas extras?|mascote|save the date|lembrete|agradecimento|telao|retrospectiva|identidade visual|efeito exclusivo|adicionais|extras?)\b/.test(clean)) return 'extras';
+  if (/\b(como (?:funciona o pagamento|pagar)|(?:forma|formas|condicoes) de pagamento|entrada|parcel\w*|pix|cartao|sinal)\b/.test(clean)) return 'payment';
+  if (/\b(quantas revisoes|quantos ajustes|revisoes incluidas|ajustes incluidos|alteracao adicional|entrega urgente|taxa de urgencia)\b/.test(clean)) return 'policy';
+  if (/^(?:1[.)]?|precos?|valores?|quanto custa|precos e formatos)$/.test(clean) ||
+      /\b(quanto (?:custa|vai custar|fica|e|sai)|qual (?:e )?o (?:preco|valor)|(?:quero|gostaria de saber) (?:o |os )?(?:precos?|valores?)|tabela de precos|(?:preco|valor) (?:d[aeo]|para))\b/.test(clean)) return 'prices';
+  if (/\b(como (?:recebo|compartilho|envio|entrega)|preciso instalar|precisa instalar|como abre|como funciona (?:o )?(?:link|convite interativo))\b/.test(clean)) return 'delivery';
+  if (/\b(quanto tempo|fica pronto|disponibilidade|da tempo|consegue entregar|prazo de entrega)\b/.test(clean)) return 'deadline';
   if (/^(?:2[.)]?|(?:ver )?exemplos|portfolio)$/.test(clean)) return 'examples';
   if (/^(?:3[.)]?|prazos?|personalizacao|prazo e personalizacao)$/.test(clean)) return 'deadline';
-  if (/^(?:0[.)]?|4[.)]?|atendente|human[oa]|falar com (?:a equipe|(?:um |uma )?atendente|uma pessoa))$/.test(clean)) return 'human';
   if (/^(?:menu|opcoes)$/.test(clean)) return 'menu';
   return null;
 }
@@ -88,19 +103,30 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
     if (!catalog) return fallback;
     return 'Aqui é o atendimento automático da Lumévia. Nossa referência inclui '+catalog.policy.minorRevisionRounds+' rodadas de pequenos ajustes; corrigimos erros nossos sem cobrança. Mudanças de escopo são orçadas à parte. Entrega urgente tem acréscimo de '+catalog.policy.urgentSurchargePercent+'%, quando disponível. Prazo, validade e recursos ficam definidos na proposta. Responda *4* para falar com a equipe.';
   }
-  // The inbox explicitly passes null on a first contact; handle direct price questions.
-  if (choice === 'prices' || (choice === null && context.source !== 'website' && !['error', 'access', 'billing'].includes(context.topic) && lumeviaMenuChoice(text) === 'prices')) {
+  if (commercial === 'prices') {
     if (!catalog) return 'Claro! Aqui é o atendimento automático da Lumévia Studio. A equipe vai conferir os valores atualizados e preparar sua proposta por aqui. Responda *4* para falar com a equipe.';
+    const format = matchingFormat(text);
+    const product = format && catalog.products.find(item => item.id === format.id);
+    if (format && product) {
+      return `*${format.label}* começa em ${lumeviaPrice(format.id, catalog)} no lançamento. ${product.scope} A equipe confirma o valor e a disponibilidade na proposta. Responda *4* para conversar com a gente ou *menu* para voltar.`;
+    }
     return `Claro! Aqui é o atendimento automático da Lumévia Studio. Trabalhamos com convites feitos para o tema da sua celebração. Estes são nossos valores iniciais de lançamento:\n\n• *Filme de Convite:* a partir de ${lumeviaPrice('cinema', catalog)} — MP4 de modelo personalizável.\n• *Filme + Convite Interativo:* a partir de ${lumeviaPrice('cinema-experience', catalog)} — filme e link com revelação pelo toque.\n• *Revelação sem filme:* a partir de ${lumeviaPrice('magic', catalog)}.\n• *Digital com botões:* a partir de ${lumeviaPrice('digital', catalog)}.\n\nProjetos exclusivos partem de ${lumeviaPrice('signature', catalog)} (filme) ou ${lumeviaPrice('signature-experience', catalog)} (filme + interação). O valor final e a disponibilidade dependem da personalização. Responda *4* para a equipe preparar a proposta, ou *menu* para voltar.`;
   }
-  if (choice === 'examples') return 'Veja os convites em ação no nosso portfólio: https://lumevia.millionsnest.com/#trabalhos\n\nResponda *4* se quiser conversar sobre uma dessas ideias, ou *menu* para voltar.';
-  if (choice === 'deadline') return 'O prazo depende da data do evento e da personalização. Podemos conversar sobre tema, história e o jeito de revelar o convite. Responda *4* para a equipe conferir a disponibilidade, ou *menu* para voltar.';
-  if (choice === 'human') return 'Combinado! A equipe da Lumévia Studio vai continuar com você por aqui. Se quiser, pode mandar mais detalhes da sua ideia na mesma conversa.';
-  if (choice === 'menu') return 'Como podemos ajudar? Responda com o número da opção.\n\n' + menu;
+  if (commercial === 'examples') return 'Veja os convites em ação no nosso portfólio: https://lumevia.millionsnest.com/#trabalhos\n\nResponda *4* se quiser conversar sobre uma dessas ideias, ou *menu* para voltar.';
+  if (commercial === 'deadline') return 'O prazo depende da data do evento e da personalização. Podemos conversar sobre tema, história e o jeito de revelar o convite. Responda *4* para a equipe conferir a disponibilidade, ou *menu* para voltar.';
+  if (commercial === 'delivery') return 'O filme chega em MP4 para compartilhar pelo WhatsApp. Se você escolher o convite interativo, também recebe um link que abre no navegador do celular. Responda *4* se quiser conversar com a equipe.';
+  if (commercial === 'order') return 'Vou deixar sua mensagem para a equipe acompanhar por aqui. Se tiver a referência da encomenda à mão, pode mandar na mesma conversa.';
+  if (commercial === 'human') return 'Combinado! A equipe da Lumévia Studio vai continuar com você por aqui. Se quiser, pode mandar mais detalhes da sua ideia na mesma conversa.';
+  if (commercial === 'menu') return 'Como podemos ajudar? Responda com o número da opção.\n\n' + menu;
   if (context.source === 'website' && context.topic === 'sales') {
     const firstName = text.match(/^[ \t]*(?:\*Nome:\*|Nome:)[ \t]+([\p{L}][\p{L}\p{M}’'-]{0,39})(?=[ \t]|$)/imu)?.[1];
     const greeting = firstName ? `Oi, ${firstName}!` : 'Oi!';
-    return greeting + ' Aqui é o atendimento automático da Lumévia Studio. Recebemos seu pedido de orçamento. Enquanto a equipe confere os detalhes, responda com o número da opção que quiser.\n\n' + menu;
+    const formatLine = text.match(/^[ \t]*(?:\*Formato:\*|Formato:)[ \t]+([^\r\n]+)$/imu)?.[1];
+    const selected = formats.find(format => normalize(format.label) === normalize(formatLine?.trim() ?? ''));
+    const eventDate = text.match(/^[ \t]*(?:\*Data (?:do evento|aproximada):\*|Data (?:do evento|aproximada):)[ \t]+(\d{2}\/\d{2}\/\d{4})[ \t]*$/imu)?.[1];
+    const details = [selected?.label, eventDate && `evento em ${eventDate}`].filter(Boolean).join(' · ');
+    const receipt = details ? `Recebemos seu pedido (${details}).` : 'Recebemos seu pedido de orçamento.';
+    return `${greeting} Aqui é o atendimento automático da Lumévia Studio. ${receipt} Enquanto a equipe confere os detalhes, responda com o número da opção que quiser.\n\n${menu}`;
   }
   const clean = normalize(text.split('[mn-support:')[0]);
   if (/\b(human[oa]|atendente|falar com (a equipe|alguem|uma pessoa)|cancel\w*|pare|parar)\b/.test(clean)) {
