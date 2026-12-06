@@ -125,6 +125,13 @@ await salesIngest.ingest([option('sales-payment', 'Como funciona o pagamento?')]
 assert.match(replies.at(-1)!.text,/50% na encomenda/);
 await salesIngest.ingest([option('sales-policy', 'Quantos ajustes estão incluídos?')]);
 assert.match(replies.at(-1)!.text,/2 rodadas/);
+await salesIngest.ingest([option('sales-specific-price', 'Qual o preço do convite interativo?')]);
+assert.match(replies.at(-1)!.text, /Filme \+ Convite Interativo[\s\S]*R\$ 179,90/);
+assert.doesNotMatch(replies.at(-1)!.text, /R\$ 119,90/);
+await salesIngest.ingest([option('sales-delivery', 'Como recebo o convite?')]);
+assert.match(replies.at(-1)!.text, /MP4[\s\S]*link/);
+await salesIngest.ingest([option('sales-deadline-natural', 'Dá tempo pra sábado?')]);
+assert.match(replies.at(-1)!.text, /conferir a disponibilidade/);
 await salesIngest.ingest([option('sales-human', '4')]);
 assert.match(replies.at(-1)!.text, /equipe da Lumévia Studio vai continuar/);
 assert.equal((await threads.load(salesScope))?.status, 'waiting_team');
@@ -146,6 +153,17 @@ const priorReplies = replies.length;
 await directIngest.ingest([{ ...previouslyQueued, providerMessageId: 'sales-prior-support-quote', text: quote.text }]);
 assert.equal(replies.length, priorReplies + 1, 'a website quote receives an acknowledgement in an unassigned support conversation');
 assert.match(replies.at(-1)!.text, /^Oi, Daniel!/);
+
+const separateBuyer = { ...quote, from: 'separate-buyer', timestamp: String(+now / 1000 + 2) };
+const fullQuote = quote.text + '\n*Data do evento:* 19/12/2026\n' +
+  supportMarker({ product: 'hub', source: 'website', topic: 'help' });
+await directIngest.ingest([{ ...separateBuyer, providerMessageId: 'new-buyer-quote', text: fullQuote }]);
+assert.match(replies.at(-1)!.text, /Filme de Convite · evento em 19\/12\/2026/);
+await directIngest.ingest([{ ...separateBuyer, providerMessageId: 'new-buyer-order', text: 'O link da minha encomenda não abre' }]);
+assert.match(replies.at(-1)!.text, /equipe acompanhar/);
+const buyerHandoffCount = replies.length;
+await directIngest.ingest([{ ...separateBuyer, providerMessageId: 'new-buyer-after-handoff', text: 'Preços?' }]);
+assert.equal(replies.length, buyerHandoffCount);
 
 const pricingSource = JSON.parse(readFileSync(new URL('../../config/lumevia-pricing.v1.json', import.meta.url), 'utf8'));
 assert.equal(pricingSource.version, LUMEVIA_PRICING_VERSION);
