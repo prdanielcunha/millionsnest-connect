@@ -53,10 +53,10 @@ export function localeFromText(text: string): SupportedLocale {
     .toLowerCase();
 
   if (
-    /\b(what|my|next|schedules?|songs|playing|confirmed|attendance|chords|chart)\b/.test(normalized)
+    /\b(hello|hi|good morning|good afternoon|what|my|next|schedules?|songs|playing|confirmed|attendance|chords|chart)\b/.test(normalized)
   ) return 'en-US';
   if (
-    /\b(cual|mi|canciones|asistencia|estoy|turnos?|necesito|puedes)\b/.test(normalized)
+    /\b(hola|buenos dias|buenas tardes|buenas noches|cual|mi|canciones|asistencia|estoy|turnos?|necesito|puedes)\b/.test(normalized)
   ) return 'es-ES';
   return 'pt-BR';
 }
