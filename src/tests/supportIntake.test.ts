@@ -4,7 +4,7 @@ import { LUMEVIA_PRICES, LUMEVIA_PRICING_VERSION, LUMEVIA_CATALOG, LUMEVIA_REFER
 import assert from 'node:assert/strict';
 import express from 'express';
 import { LUMEVIA_WEBSITE_QUOTE_GREETING, lumeviaSupportContext, lumeviaMenuChoice, lumeviaSalesReply } from '../core/routing/lumeviaSales';
-import { SUPPORT_PRODUCTS, SUPPORT_TOPICS, parseSupportContext, supportMarker } from '../core/routing/supportIntake';
+import { SUPPORT_PRODUCTS, SUPPORT_TOPICS, additionalPublicSupportContext, parseSupportContext, supportMarker, supportQueueReply } from '../core/routing/supportIntake';
 import { createPublicSupportContactHttpHandler } from '../core/routing/publicSupportContactHttpHandler';
 import { WhatsAppInboxIngestor } from '../core/inbox/whatsappInboxIngestor';
 import { WhatsAppConnectionRegistry } from '../core/channels/whatsappConnectionRegistry';
@@ -177,3 +177,24 @@ assert.equal(lumeviaMenuChoice('Qual o andamento do meu projeto?'), 'tracking');
 assert.equal(lumeviaMenuChoice('Minhas tarefas'), 'studio');
 assert.ok(lumeviaSalesReply('5', { product: 'lumevia', source: 'whatsapp', topic: 'help' }).includes('/conta/'));
 assert.ok(lumeviaSalesReply('Minhas tarefas', { product: 'lumevia', source: 'whatsapp', topic: 'help' }).includes('/studio/operations.html'));
+
+
+assert.deepEqual(additionalPublicSupportContext('Quero conhecer os planos do NestLocal'), { product: 'nestlocal', source: 'whatsapp', topic: 'sales' });
+assert.equal(additionalPublicSupportContext('NestAffiliate e MusicScale'), null);
+assert.equal(additionalPublicSupportContext('NestLocal [mn-support:invalid]'), null);
+assert.equal(additionalPublicSupportContext('MusicScale'), null);
+assert.match(supportQueueReply({ product: 'nestfinance', source: 'app', topic: 'error' }, 'Preciso de suporte', 'Ana Maria'), /^Oi, Ana![\s\S]*NestFinance[\s\S]*Em qual tela/);
+assert.match(supportQueueReply(null, 'Hello, I need help'), /^Hi!/);
+assert.match(supportQueueReply(null, 'Hola, necesito ayuda'), /^¡Hola!/);
+const supportCaller = { ...event, from: 'additional-support-caller', providerMessageId: 'additional-support-1', text: 'Quero conhecer os planos do NestLocal' };
+const beforeAdditionalSupport = replies.length;
+await directIngest.ingest([supportCaller]);
+assert.equal(replies.length, beforeAdditionalSupport + 1);
+assert.match(replies.at(-1)!.text, /NestLocal[\s\S]*registrado/);
+await directIngest.ingest([supportCaller]);
+assert.equal(replies.length, beforeAdditionalSupport + 1, 'retry must not send a second acknowledgement');
+await directIngest.ingest([{ ...event, from: 'billing-support-caller', providerMessageId: 'additional-support-billing', text: supportMarker({ product: 'musicscale', source: 'app', topic: 'billing' }) }]);
+assert.match(replies.at(-1)!.text, /MusicScale[\s\S]*assinatura ou cobrança/);
+const afterSupportAck = replies.length;
+await directIngest.ingest([{ ...supportCaller, from: 'expired-support-caller', providerMessageId: 'additional-support-expired', timestamp: String(+now / 1000 - 86400) }]);
+assert.equal(replies.length, afterSupportAck, 'expired support request cannot send an acknowledgement');
