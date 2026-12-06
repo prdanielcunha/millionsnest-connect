@@ -104,7 +104,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const current = await this.threadService.getThread(scope);
     const useMenus = this.lumevia?.interactiveMenus === true && this.registry.size === 1;
     const incomingText = event.text ?? '';
-    const selection = useMenus ? event.interactiveReply : undefined;
+    const selection = useMenus && event.interactiveReply?.id.startsWith('lum:') ? event.interactiveReply : undefined;
     const usePrevious = useMenus && current?.supportContext?.product === 'lumevia' &&
       (Boolean(selection) || event.messageType === 'text' && lumeviaContinuationAllowed(incomingText));
     const history = usePrevious ? [...await this.contentStore.listConversation({ ...scope, limit: 20 })].reverse() : [];
@@ -133,7 +133,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       senderRef: event.from,
       recipientRef: event.phoneNumberId,
       messageType: event.messageType,
-      body: action && activeMenu && selection ? lumeviaActionLabel(action, activeMenu) : event.text ?? selection?.title,
+      body: action && activeMenu && selection ? lumeviaActionLabel(action, activeMenu) : event.text ?? event.interactiveReply?.title,
       occurredAt,
       recordedAt: this.now().toISOString(),
       deliveryStatus: 'received',
