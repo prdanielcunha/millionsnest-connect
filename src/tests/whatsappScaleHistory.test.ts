@@ -42,6 +42,10 @@ async function main() {
   assert.equal(confirmed.time, '19:30');
   assert.equal(confirmed.copyBand, false);
   assert.notEqual(send('sim')?.kind, 'clone');
+  const oldConfirmation = Object.entries((state as MusicDialogueState).actions).find(([, action]) => action.kind === 'clone');
+  assert.ok(oldConfirmation);
+  const stale = applyMusicDialogue(state, { ...scope, question: 'sim', eventId: oldConfirmation[0], occurredAt: new Date(now + counter).toISOString() }, now + counter);
+  assert.equal(stale.decision, null, 'superseded clone confirmations cannot be executed again');
 
   let requests = 0;
   const tool = new MusicScaleHistoryHttpTool('https://musicscale.millionsnest.com', { resolve: async () => ({

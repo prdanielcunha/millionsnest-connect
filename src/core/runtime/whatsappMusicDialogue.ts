@@ -91,7 +91,7 @@ export function normalizeMusicQuestionForWhatsApp(text: string): string {
 const alternatives = {
   'pt-BR': {
     welcome: 'Oi! Sou o atendimento do MusicScale. Posso ajudar com sua escala, o repertório e as músicas. ',
-    choices: 'Sobre o que você quer perguntar?\n1. Escala de hoje\n2. Próxima escala\n3. Escala de outra data\n4. Repertório\n5. Tom\n6. Cifra\n7. Letra\n8. Minha presença\n9. Outro assunto\nDigite o número ou escreva sua pergunta. Para registrar presença, escreva “responder à escala”. Para ver o histórico de liderança, escreva “escalas passadas”.',
+    choices: 'Sobre o que você quer perguntar?\n1. Escala de hoje\n2. Próxima escala\n3. Escala de outra data\n4. Repertório\n5. Tom\n6. Cifra\n7. Letra\n8. Minha presença\n9. Outro assunto\n10. Ver escalas anteriores ou clonar (liderança)\n11. Registrar minha presença\nDigite o número ou escreva sua pergunta. Para voltar ao início, escreva “menu”.',
     rejected: 'Certo, vamos de novo. ', unknown: 'Ainda não consegui entender. ', other: 'Pode escrever sua pergunta do seu jeito. Se quiser falar com a equipe, digite “atendente”.',
     date: 'Que dia você quer consultar? Envie a data completa, por exemplo 06/12/2026.',
     song: 'Qual é o nome da música?', confirm: 'Você quer consultar {topic}? Responda Sim ou Não.',
@@ -101,7 +101,7 @@ const alternatives = {
   },
   'en-US': {
     welcome: 'Hi! I can help you with your MusicScale schedules and songs. ',
-    choices: 'What would you like to ask about?\n1. Today’s schedule\n2. Next schedule\n3. Another date\n4. Setlist\n5. Key\n6. Chords\n7. Lyrics\n8. My attendance\n9. Something else\nReply with the number or ask in your own words.',
+    choices: 'What would you like to ask about?\n1. Today’s schedule\n2. Next schedule\n3. Another date\n4. Setlist\n5. Key\n6. Chords\n7. Lyrics\n8. My attendance\n9. Something else\n10. Browse or copy past schedules (leaders)\n11. Respond to my schedule\nReply with the number or ask in your own words. Type “menu” to start over.',
     rejected: 'Okay, let’s try again. ', unknown: 'I haven’t understood yet. ', other: 'Tell me in your own words. To contact the team, write “human”.',
     date: 'What date should I look up? Use YYYY-MM-DD, for example 2026-12-06.',
     song: 'What is the song title?', confirm: 'Would you like me to check {topic}? Reply Yes or No.',
@@ -111,7 +111,7 @@ const alternatives = {
   },
   'es-ES': {
     welcome: '¡Hola! Puedo ayudarte con tus turnos y canciones de MusicScale. ',
-    choices: '¿Sobre qué quieres preguntar?\n1. Turno de hoy\n2. Próximo turno\n3. Otro día\n4. Repertorio\n5. Tono\n6. Acordes\n7. Letra\n8. Mi asistencia\n9. Otro tema\nResponde con el número o escribe tu pregunta.',
+    choices: '¿Sobre qué quieres preguntar?\n1. Turno de hoy\n2. Próximo turno\n3. Otro día\n4. Repertorio\n5. Tono\n6. Acordes\n7. Letra\n8. Mi asistencia\n9. Otro tema\n10. Ver o clonar turnos anteriores (líderes)\n11. Registrar mi asistencia\nResponde con el número o escribe tu pregunta. Escribe “menu” para volver al inicio.',
     rejected: 'De acuerdo, intentémoslo otra vez. ', unknown: 'Todavía no te entendí. ', other: 'Escribe tu pregunta con tus propias palabras. Para hablar con el equipo, escribe “persona”.',
     date: '¿Qué fecha quieres consultar? Escribe la fecha completa, por ejemplo 06/12/2026.',
     song: '¿Cómo se llama la canción?', confirm: '¿Quieres consultar {topic}? Responde Sí o No.',
@@ -177,10 +177,14 @@ function respond(question: string, pending: Pending | null, locale: MusicDialogu
   const prompt = (text: string, next: Pending | null) => ({ action: { kind: 'prompt' as const, text }, pending: next });
   const menu = (intro = '') => prompt(intro + copy.choices, { kind: 'menu' });
   if (requestsWhatsAppLink(question)) return { action: { kind: 'link', locale }, pending: null };
-  const attendance = respondToAttendance(question, pending?.kind === 'attendance-choice' || pending?.kind === 'attendance-confirm' ? pending : null, locale);
+  // A menu reset abandons pending confirmations without executing writes.
+  if (/^(?:menu|opcoes|options|opciones|inicio|start over|volver al inicio)[ .!?]*$/.test(clean)) return menu();
+  const menuNumber = pending?.kind === 'menu' ? /^(10|11|[1-9])[.)]?$/.exec(clean)?.[1] : undefined;
+  const intentQuestion = menuNumber === '10' ? 'escalas passadas' : menuNumber === '11' ? 'responder à escala' : question;
+  const attendance = respondToAttendance(intentQuestion, pending?.kind === 'attendance-choice' || pending?.kind === 'attendance-confirm' ? pending : null, locale);
   if (attendance) return attendance;
   const scalePending = pending && (pending.kind.startsWith('history-') || pending.kind.startsWith('clone-')) ? pending as ScaleHistoryPending : null;
-  const scaleHistory = respondToScaleHistory(question, scalePending, locale);
+  const scaleHistory = respondToScaleHistory(intentQuestion, scalePending, locale);
   if (scaleHistory) return scaleHistory;
   if (pending?.kind === 'confirmation' && yes.test(clean)) {
     return { action: { kind: 'query', question: pending.question, locale }, pending: null };
@@ -191,7 +195,13 @@ function respond(question: string, pending: Pending | null, locale: MusicDialogu
   if (!pending && /^(?:oi+|ola+|opa|bom dia|boa tarde|boa noite|hello|hi|hola|menu|opcoes|como voce pode me ajudar|how can you help|como puedes ayudar|(?:oi |ola )?music[ -]?scale)[ .!?]*$/.test(clean)) {
     return menu(copy.welcome);
   }
-  const number = pending ? /^([1-9])[.)]?$/u.exec(clean)?.[1] : undefined;
+  const number = menuNumber;
+  if (!number && /^(?:10|11|[1-9])[.)]?$/.test(clean)) {
+    if (pending?.kind === 'confirmation') return prompt(copy.confirm.replace('{topic}', topicFor(pending.question, locale, understandConnectQuestion(pending.question, true))), pending);
+    if (pending?.kind === 'date') return prompt(copy.date, pending);
+    if (pending?.kind === 'song') return prompt(copy.song, pending);
+    return menu();
+  }
   if (number === '9') return prompt(copy.other, null);
   if (number === '3') return prompt(copy.date, { kind: 'date' });
   if (number === '5' || number === '6' || number === '7') {
@@ -225,7 +235,7 @@ export function applyMusicDialogue(previous: MusicDialogueState | null, input: M
   const current = previous && previous.expiresAt > nowMs ? previous : null;
   if (current && Object.hasOwn(current.actions, input.eventId)) {
     const action = current.actions[input.eventId];
-    const superseded = action.kind === 'attendance-save' && Object.keys(current.actions).at(-1) !== input.eventId;
+    const superseded = (action.kind === 'attendance-save' || action.kind === 'clone') && Object.keys(current.actions).at(-1) !== input.eventId;
     return { state: current, decision: superseded ? null : action, duplicate: true };
   }
   if (current && input.occurredAt < current.occurredAt) return { state: current, decision: null, duplicate: true };
