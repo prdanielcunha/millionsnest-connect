@@ -26,9 +26,9 @@ export class FirestoreProductRouteStore implements ProductRouteStore, WhatsAppMu
     });
   }
 
-  async completeScaleHistory(
+  async completeMusicLookup(
     input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId' | 'eventId'>,
-    result: Extract<NonNullable<MusicDialogueState['pending']>, { kind: 'history-select' }> | null,
+    result: Extract<NonNullable<MusicDialogueState['pending']>, { kind: 'history-select' | 'attendance-choice' | 'attendance-confirm' }> | null,
     text: string,
     nowMs: number,
   ) {
@@ -39,7 +39,7 @@ export class FirestoreProductRouteStore implements ProductRouteStore, WhatsAppMu
       }
       const action = state.actions[input.eventId];
       if (action?.kind === 'prompt') return { state, decision: action.text, expiresAt, duplicate: true };
-      if (action?.kind !== 'history' || Object.keys(state.actions).at(-1) !== input.eventId) {
+      if ((action?.kind !== 'history' && action?.kind !== 'attendance-preview') || Object.keys(state.actions).at(-1) !== input.eventId) {
         return { state, decision: null, expiresAt, duplicate: true };
       }
       return {

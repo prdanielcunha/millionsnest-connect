@@ -172,6 +172,12 @@ The separately reviewed `meta-hub-support-template-review.yml` correction is lim
 
 ### Consultas do MusicScale pelo WhatsApp
 
+“Responder à escala” permite escolher uma resposta de presença. O Connect mostra
+a escala e pede confirmação antes de usar o comando de resposta pessoal do
+MusicScale. A permissão, as atribuições e o prazo de cinco minutos seguem as
+regras do aplicativo. A organização precisa ter `musicscale.scaleResponsesV1`
+ativo.
+
 “Escalas passadas” lista as seis escalas anteriores mais recentes da organização
 vinculada. Uma data na pergunta filtra o histórico. A escolha por número abre o
 fluxo de cópia, que pergunta data, horário e se deve copiar a equipe. A confirmação
