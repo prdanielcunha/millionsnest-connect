@@ -335,7 +335,7 @@ export class WhatsAppAssistOrchestrator {
 
   async afterIngest(events: WhatsAppNormalizedEvent[]): Promise<void> {
     for (const event of events) {
-      if (event.kind !== 'message' || (event.messageType !== 'text' && !(this.options.voice && event.messageType === 'audio')) || !event.text?.trim()) continue;
+      if (event.kind !== 'message' || (event.messageType !== 'text' && !(this.options.voice && event.messageType === 'audio') && !event.interactiveReply?.id.startsWith('ms:')) || !event.text?.trim()) continue;
       await this.processMessage(event);
     }
   }
@@ -486,9 +486,18 @@ export class WhatsAppAssistOrchestrator {
       return;
     }
     if (this.options.musicDialogue && !confirmed) {
+      let selectionId: string | undefined;
+      if (event.interactiveReply) {
+        const match = /^ms:([a-f0-9]{32}):[a-z]+$/.exec(event.interactiveReply.id);
+        if (!match) return;
+        const parent = await this.options.messageStore.getByProviderMessageId({ channel: 'whatsapp', providerMessageId: event.interactiveReply.parentMessageId });
+        const age = parent ? this.now().getTime() - Date.parse(parent.occurredAt) : NaN;
+        if (!parent || parent.organizationId !== connection.organizationId || parent.conversationId !== conversationId || parent.direction !== 'outbound' || parent.senderRef !== event.phoneNumberId || parent.recipientRef !== event.from || parent.messageType !== 'ms-menu:ms-' + match[1] || !Number.isFinite(age) || age < -30000 || age >= 15 * 60000) return;
+        selectionId = event.interactiveReply.id;
+      }
       const action = await this.options.musicDialogue.advanceMusicDialogue({
         organizationId: connection.organizationId, conversationId, eventId: digest(event.providerMessageId),
-        occurredAt: original.occurredAt, question: event.text, locale,
+        occurredAt: original.occurredAt, question: event.text, locale, ...(selectionId ? { selectionId } : {}),
       }, this.now().getTime());
       if (!action) return;
       if (action.kind === 'link') {
@@ -507,7 +516,7 @@ export class WhatsAppAssistOrchestrator {
         await this.options.replyService.send({
           organizationId: connection.organizationId, conversationId,
           requestId: requestId('answer', event.providerMessageId), phoneNumberId: event.phoneNumberId,
-          recipientPhone: event.from, text: action.text,
+          recipientPhone: event.from, text: action.text, ...(action.interactive ? { interactive: action.interactive } : {}),
         });
         return;
       }

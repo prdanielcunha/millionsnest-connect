@@ -67,17 +67,18 @@ export class WhatsAppProductRouting {
           await send(requestId, text);
         }
       };
+      const musicSelection = this.options.musicDialogueEnabled && event.interactiveReply?.id.startsWith('ms:');
       const interpretedAudio = this.options.musicDialogueEnabled && event.messageType === 'audio' && Boolean(event.text);
-      if ((event.messageType !== 'text' && !interpretedAudio) || !event.text) {
+      if (!musicSelection && ((event.messageType !== 'text' && !interpretedAudio) || !event.text)) {
         if (thread.mode !== 'human' && thread.assignedTo?.type !== 'user') {
           await this.commands.requestHumanReview({ ...scope, requestId: `wa-20-product-media-${id}`, evidenceRef, reasonCode: 'unsupported_message_human_required' });
           await acknowledgeReview(`product-media-${id}`, 'Recebi sua mensagem! Não consegui interpretar esse formato por aqui. Deixei a conversa registrada para a equipe. Se puder, escreva sua dúvida em uma frase.');
         }
         continue;
       }
-      const decision = await this.options.routes.decide({ ...scope, eventId: id, occurredAt: original.occurredAt, text: interpretedAudio ? event.text : original.body ?? '' }, now.getTime(), this.options.originSecret);
+      const decision = await this.options.routes.decide({ ...scope, eventId: id, occurredAt: original.occurredAt, text: musicSelection ? 'menu' : interpretedAudio ? event.text ?? '' : original.body ?? '' }, now.getTime(), this.options.originSecret);
       if (!decision || thread.mode === 'human' || thread.assignedTo?.type === 'user') continue;
-      const body = interpretedAudio ? event.text : original.body ?? '';
+      const body = musicSelection ? 'menu' : interpretedAudio ? event.text ?? '' : original.body ?? '';
       const rawQuestion = body.replace(/\[mn-(?:origin|support):[^\]]*\]/g, '').trim();
       const menuEntry = decision.source === 'menu_selection' || decision.source === 'support_entry' && parseSupportContext(body)?.topic === 'help';
       const locale = localeFromText(rawQuestion);
@@ -100,6 +101,10 @@ export class WhatsAppProductRouting {
           }[locale]);
           continue;
         }
+      }
+      if (musicSelection) {
+        if (settings?.enabled && decision.kind === 'route' && product === 'musicscale') pass.push({ ...event, text: 'menu' });
+        continue;
       }
       const musicQuestion = musicScheduleShortcut(clean);
       if (settings?.enabled && product === 'musicscale' && this.options.musicDialogueEnabled

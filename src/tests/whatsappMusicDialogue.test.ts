@@ -256,3 +256,34 @@ console.log(`MusicScale WhatsApp dialogue passed: ${count} question variants, co
     assert.equal(choice.decision?.kind, 'attendance-preview');
   }
 }
+
+
+// Native options are tied to a persisted dialogue event and its exact step.
+{
+  const id = (n: number) => createHash('sha256').update(String(n)).digest('hex');
+  const first = applyMusicDialogue(null, input('menu', id(101)), nowMs);
+  assert.equal(first.decision?.kind, 'prompt');
+  if (first.decision?.kind !== 'prompt') throw Error('Missing native menu');
+  assert.equal(first.decision.interactive?.rows.length, 5);
+  const pick = (previous: MusicDialogueState, n: number, selectionId: string) => applyMusicDialogue(previous, { ...input('menu', id(n)), selectionId }, nowMs);
+  const row = first.decision.interactive!.rows[1];
+  const songs = pick(first.state, 102, row.id);
+  assert.equal(songs.state.pending?.kind, 'category');
+  assert.equal(songs.decision?.kind, 'prompt');
+  if (songs.decision?.kind !== 'prompt') throw Error('Missing songs menu');
+  assert.equal(songs.decision.interactive?.rows.length, 5);
+  const key = pick(songs.state, 103, songs.decision.interactive!.rows[1].id);
+  assert.equal(key.state.pending?.kind, 'song');
+  const stale = pick(songs.state, 104, row.id);
+  assert.equal(stale.state.pending?.kind, 'menu');
+  assert.equal(stale.decision?.kind, 'prompt');
+  const attendance = pick(first.state, 105, first.decision.interactive!.rows[2].id);
+  assert.equal(attendance.state.pending?.kind, 'category');
+  const preview = applyMusicDialogue(attendance.state, input('2', id(106)), nowMs);
+  assert.equal(preview.decision?.kind, 'attendance-preview');
+  const history = pick(first.state, 107, first.decision.interactive!.rows[3].id);
+  assert.equal(history.state.pending?.kind, 'history-confirm');
+  if (history.decision?.kind !== 'prompt') throw Error('Missing history confirmation');
+  assert.equal(history.decision.interactive?.rows.length, 3);
+  assert.equal(pick(history.state, 108, history.decision.interactive!.rows[0].id).decision?.kind, 'history');
+}
