@@ -1,0 +1,64 @@
+name: Lumévia API — publicação em produção
+on:
+  push:
+    branches: [production]
+    paths: ['.github/workflows/lumevia-rsvp-api-promotion.yml']
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: lumevia-api-production
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'prdanielcunha/millionsnest-connect' && github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: prdanielcunha/lumeviastudio
+          ref: 1f05362f981af9073d302002080e1c6c994e88dd
+          persist-credentials: false
+      - run: npm test && node scripts/release-guard.mjs
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: millionsnest
+          workload_identity_provider: projects/555464791734/locations/global/workloadIdentityPools/mn-prod-github/providers/github
+          service_account: mn-web-deployer@millionsnest.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Prove the new revision before switching traffic
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1f05362f981af9073d302002080e1c6c994e88dd
+          release=1f05362f981af9073d302002080e1c6c994e88dd
+          project=millionsnest
+          region=us-central1
+          service=lumevia-api
+          image="$region-docker.pkg.dev/$project/millionsnest-web/$service:$release"
+          tag="rsvp-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          flags=(--project="$project" --region="$region" --quiet)
+          before="$(gcloud run services describe "$service" "${flags[@]}" --format=json)"
+          jq -e '.spec.template.spec.serviceAccountName == "lumevia-runtime@millionsnest.iam.gserviceaccount.com" and
+                 any(.spec.template.spec.containers[0].env[]; .name == "LUMEVIA_DATABASE_ID" and .value == "lumevia")' <<<"$before"
+          gcloud auth configure-docker "$region-docker.pkg.dev" --quiet
+          docker build -t "$image" backend
+          docker push "$image"
+          gcloud run deploy "$service" "${flags[@]}" --image="$image" --no-traffic --tag="$tag" \
+            --update-env-vars="LUMEVIA_RELEASE=$release"
+          live="$(gcloud run services describe "$service" "${flags[@]}" --format=json)"
+          url="$(jq -er --arg tag "$tag" '.status.traffic[] | select(.tag == $tag) | .url' <<<"$live")"
+          revision="$(jq -er --arg tag "$tag" '.status.traffic[] | select(.tag == $tag) | .revisionName' <<<"$live")"
+          curl --retry 3 --retry-all-errors --fail --silent --show-error "$url/api/healthz" |
+            jq -e --arg sha "$release" '.service=="lumevia-api" and .release==$sha and .guestRsvpEnabled==true'
+          status="$(curl --max-time 15 --silent --show-error -o /tmp/lumevia-rsvp-smoke.json -w '%{http_code}' \
+            -H 'Origin: https://lumevia.millionsnest.com' -H 'Content-Type: application/json' \
+            --data '{"token":"0000000000000000000000000000000000000000000000000000000000000000","name":"Teste de disponibilidade","attending":true,"partySize":1}' \
+            "$url/api/invites/00000000-0000-4000-8000-000000000000/rsvp")"
+          test "$status" = 404
+          jq -e '.error == "Convite indisponível ou expirado."' /tmp/lumevia-rsvp-smoke.json
+          gcloud run services update-traffic "$service" "${flags[@]}" --to-revisions="$revision=100"
+          url="$(jq -er '.status.url' <<<"$live")"
+          curl --retry 3 --retry-all-errors --fail --silent --show-error "$url/api/healthz" |
+            jq -e --arg sha "$release" '.release==$sha and .guestRsvpEnabled==true'
