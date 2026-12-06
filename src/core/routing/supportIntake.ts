@@ -84,5 +84,29 @@ export function supportQueueReply(context: SupportContext | null, text: string, 
       privacy: 'No envíes contraseñas, códigos de acceso ni datos de tarjetas.',
     },
   }[locale];
-  return [greeting + ' ' + copy.intro, copy.received, copy.question, copy.privacy].join('\n\n');
+  const knowledge = context && ['help', 'sales'].includes(context.topic) ? publicSupportOverview(context.product, locale) : null;
+  return [greeting + ' ' + copy.intro, copy.received, knowledge, copy.question, copy.privacy].filter(Boolean).join('\n\n');
+}
+
+
+/** Public product facts from the respective repositories' READMEs. */
+function publicSupportOverview(product: SupportContext['product'], locale: SupportLocale): string | null {
+  const facts = {
+    hub: {
+      'pt-BR': 'O MillionsNest reúne seus aplicativos, contas, organizações, permissões e assinaturas em um só lugar.',
+      'en-US': 'MillionsNest brings your apps, accounts, organizations, permissions and subscriptions together.',
+      'es-ES': 'MillionsNest reúne tus aplicaciones, cuentas, organizaciones, permisos y suscripciones.',
+    },
+    nestlocal: {
+      'pt-BR': 'O NestLocal ajuda prestadores de serviços locais a organizar pedidos, orçamentos, catálogo e acompanhamento dos clientes. Os planos e a cobrança do software ficam no MillionsNest; o preço de cada serviço depende do catálogo aprovado pelo prestador.',
+      'en-US': 'NestLocal helps local service providers organize requests, quotes, catalogs and customer follow-up. Software plans and billing are managed through MillionsNest; service prices depend on the provider’s approved catalog.',
+      'es-ES': 'NestLocal ayuda a prestadores de servicios locales a organizar pedidos, presupuestos, catálogos y seguimiento de clientes. Los planes y cobros del software se gestionan en MillionsNest; los precios de servicios dependen del catálogo aprobado por el prestador.',
+    },
+    nestaffiliate: {
+      'pt-BR': 'O NestAffiliate ajuda a descobrir oportunidades de afiliados, preparar campanhas e criativos e revisar a publicação. A aprovação humana é obrigatória; não promete vendas nem publica automaticamente sem autorização.',
+      'en-US': 'NestAffiliate helps discover affiliate opportunities, prepare campaigns and creatives, and review publishing. Human approval is required; it does not guarantee sales or publish without authorization.',
+      'es-ES': 'NestAffiliate ayuda a descubrir oportunidades de afiliados, preparar campañas y creatividades y revisar la publicación. Se exige aprobación humana; no garantiza ventas ni publica sin autorización.',
+    },
+  } as const;
+  return Object.hasOwn(facts, product) ? facts[product as keyof typeof facts][locale] : null;
 }
