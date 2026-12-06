@@ -1,7 +1,7 @@
 import { LUMEVIA_HUMAN_REVIEW_REASON, lumeviaMenuChoice, lumeviaNeedsPricing, lumeviaSalesReply, lumeviaSupportContext } from '../routing/lumeviaSales';
 import { LUMEVIA_CATALOG, type LumeviaCatalog } from '../routing/lumeviaPricing';
 import type { WhatsAppAssistReplyService } from './whatsappAssistReplyService';
-import { parseSupportContext } from '../routing/supportIntake';
+import { additionalPublicSupportContext, parseSupportContext, supportQueueReply } from '../routing/supportIntake';
 import { createHash } from 'node:crypto';
 import type {
   WhatsAppNormalizedEvent,
@@ -152,13 +152,15 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const body = event.text ?? '';
     const salesContext = event.messageType === 'text' && this.registry.size === 1 ? lumeviaSupportContext(body) : null;
     const markedContext = event.messageType === 'text' ? parseSupportContext(body) : null;
+    const additionalContext = event.messageType === 'text' && this.registry.size === 1 && !markedContext && !salesContext
+      ? additionalPublicSupportContext(body) : null;
     const age = this.now().getTime() - Number(event.timestamp) * 1000;
     const withinServiceWindow = Number.isFinite(age) && age >= -30_000 && age < 24 * 3600_000;
     const newQuote = salesContext?.source === 'website' && salesContext.topic === 'sales';
     const supportContext = current?.supportContext?.product === 'lumevia' && newQuote ? null
-      : newQuote ? salesContext : markedContext ?? (current?.supportContext?.product === 'lumevia' ? null : salesContext);
+      : newQuote ? salesContext : markedContext ?? additionalContext ?? (current?.supportContext?.product === 'lumevia' ? null : salesContext);
     const automatedEntry = !salesContext && markedContext?.topic === 'help' && ['musicscale', 'nestfinance', 'nestjourney'].includes(markedContext.product);
-    const supportRequested = !!(supportContext || salesContext) || /\[mn-support:|\b(?:preciso de (?:suporte|atendimento)|falar com (?:um |uma )?(?:atendente|pessoa)|need (?:support|human support)|necesito (?:soporte|ayuda humana))\b/i.test(event.text ?? '');
+    const supportRequested = !!(supportContext || salesContext) || /^(?:atendente|humano|humana|falar com a equipe|falar com atendente|human|human support|hablar con alguien)[.!?\s]*$/i.test(body.trim()) || /\[mn-support:|\b(?:preciso de (?:suporte|atendimento)|falar com (?:um |uma )?(?:atendente|pessoa)|need (?:support|human support)|necesito (?:soporte|ayuda humana))\b/i.test(event.text ?? '');
     if (supportRequested && current?.status === 'resolved') {
       await this.threadService.reopen({ ...scope, requestId: requestKey('wa-01-reopen', event.providerMessageId), evidenceRef, occurredAt: new Date(occurredAt) });
     }
@@ -196,6 +198,22 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       evidenceRef,
       occurredAt: new Date(occurredAt),
     });
+
+    // Acknowledge a newly queued public request, without interrupting humans.
+    if (this.lumevia && this.registry.size === 1 && event.messageType === 'text' && !salesContext && !automatedEntry && supportRequested &&
+        withinServiceWindow && current?.mode !== 'human' && !current?.assignedTo && current?.status !== 'archived') {
+      try {
+        const latest = await this.threadService.getThread(scope);
+        if (latest?.status === 'waiting_team' && !latest.assignedTo && latest.lastEvidenceRef === evidenceRef) {
+          await this.lumevia.replies.send({ ...scope, requestId: requestKey('support-ack', event.providerMessageId),
+            phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
+            text: supportQueueReply(supportContext, body, displayName ?? undefined) });
+        }
+      } catch (error) {
+        this.lumevia.onFailure(error instanceof Error && /^[A-Z0-9_]{1,100}$/.test(error.message) ? error.message : 'UNKNOWN');
+      }
+      return;
+    }
 
     const replyContext = salesContext ?? (choice ? current?.supportContext : null);
     if (!this.lumevia || !replyContext) return;
