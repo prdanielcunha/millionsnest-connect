@@ -25,7 +25,8 @@ export function lumeviaSupportContext(text: string): SupportContext | null {
   if (marked || text.includes('[mn-support:')) return marked?.product === 'lumevia' ? marked : null;
   const clean = normalize(text);
   const referencesOtherApp = /\b(?:music[ -]?scale|nest[ -]?(?:finance|journey|local|affiliate)|millionsnest)\b/.test(clean);
-  const invitation = /\b(?:convite (?:interativo|digital|em video|cinematografico)|filme de convite)\b/.test(clean);
+  const invitation = /\b(?:convite (?:interativo|digital|em video|cinematografico)|filme de convite)\b/.test(clean) ||
+    /\b(?:orcamento|quanto custa|quanto fica|preco|valor|quero|gostaria de)\b[\s\S]{0,90}\bconvite (?:de|para)(?: um| uma| meu| minha)? (?:aniversario|casamento|festa|cha de bebe|formatura)\b/.test(clean);
   if (referencesOtherApp || !invitation && !/\blumevia\b/.test(clean)) return null;
   return { product: 'lumevia', source: 'whatsapp', topic: topic(text) };
 }
@@ -71,7 +72,9 @@ export function lumeviaMenuChoice(text: string) {
   if (/\b(quanto tempo|fica pronto|disponibilidade|da tempo|consegue entregar|prazo de entrega)\b/.test(clean)) return 'deadline';
   if (/^(?:2[.)]?|(?:ver )?exemplos|portfolio)$/.test(clean)) return 'examples';
   if (/^(?:3[.)]?|prazos?|personalizacao|prazo e personalizacao)$/.test(clean)) return 'deadline';
-  if (/^(?:menu|opcoes|oi+|ola+|opa|bom dia|boa tarde|boa noite)[.!]*$/.test(clean)) return 'menu';
+  if (/\b(?:confirm\w* de presenca|rsvp|lista de presentes|mapa|localizacao|waze)\b/.test(clean)) return 'features';
+  if (/\b(?:tema|personaliz\w*|personag\w*|sob medida|aniversario|casamento|festa|cha de bebe|formatura|[0-9]{1,2} anos|data do evento)\b/.test(clean)) return 'details';
+  if (/^(?:menu|opcoes|oi+|ola+|opa|bom dia|boa tarde|boa noite|lumevia(?: studio)?)[.!]*$/.test(clean)) return 'menu';
   return null;
 }
 
@@ -125,7 +128,9 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   if (commercial === 'studio') return 'A equipe pode conferir a fila de produção, as próximas entregas e as pendências no painel do Studio. Entre com sua conta de trabalho.\n\nhttps://lumevia.millionsnest.com/studio/operations.html';
   if (commercial === 'order') return 'Vou deixar sua mensagem para a equipe acompanhar por aqui. Se tiver a referência da encomenda à mão, pode mandar na mesma conversa.';
   if (commercial === 'human') return 'Combinado! A equipe da Lumévia Studio vai continuar com você por aqui. Se quiser, pode mandar mais detalhes da sua ideia na mesma conversa.';
-  if (commercial === 'menu') return 'Como podemos ajudar? Responda com o número da opção.\n\n' + menu;
+  if (commercial === 'features') return 'O convite interativo pode incluir mapa, lista de presentes e outros botões. Se você quer confirmação de presença, conte como gostaria de receber as respostas. A equipe confirma os recursos disponíveis na proposta. Pode escrever sua dúvida ou digitar *4* para falar com a equipe.';
+  if (commercial === 'details') return 'Que legal! Podemos conversar sobre o tema, o formato e a história do seu convite. Qual é a data do evento? Se já tiver uma ideia de formato, pode me contar também. A equipe confere os detalhes e a disponibilidade antes de fechar a proposta.';
+  if (commercial === 'menu') return 'Oi! Aqui é o atendimento automático da Lumévia Studio. Como podemos ajudar? Escolha uma opção ou escreva sua pergunta do seu jeito.\n\n' + menu;
   if (context.source === 'website' && context.topic === 'sales') {
     const firstName = text.match(/^[ \t]*(?:\*Nome:\*|Nome:)[ \t]+([\p{L}][\p{L}\p{M}’'-]{0,39})(?=[ \t]|$)/imu)?.[1];
     const greeting = firstName ? `Oi, ${firstName}!` : 'Oi!';
@@ -150,4 +155,13 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   if (/\b(tema|personaliz\w*|personag\w*|sob medida)\b/.test(clean) && context.topic !== 'sales') return intro + 'Podemos conversar sobre o tema e o que você imagina para a história. Você tem uma ideia em mente ou prefere ver exemplos primeiro? ' + handoff;
   if (/\b(demo\w*|exempl\w*|modelos?|portfolio|aplicativo|baixar|mp4|interativ\w*|link|video)\b/.test(clean) && context.topic !== 'sales') return intro + 'O filme é entregue em MP4. No formato interativo, o convite abre por um link no navegador e os convidados podem revelar os detalhes sem instalar aplicativo. Você pode ver exemplos em https://lumevia.millionsnest.com/#trabalhos. ' + handoff;
   return intro + 'Como podemos ajudar? Responda com o número da opção.\n\n' + menu;
+}
+
+
+/** Never interpret an explicit other app or origin as a Lumévia menu choice. */
+export function lumeviaContinuationAllowed(text: string): boolean {
+  const clean = normalize(text).trim();
+  return !/\[mn-(?:origin|support):/i.test(text) &&
+    !/\b(?:music[ -]?scale|nest[ -]?(?:finance|journey|local|affiliate)|millionsnest)\b/.test(clean) &&
+    !/^(?:trocar (?:de )?(?:app|aplicativo)|escolher (?:outro )?aplicativo|change app|cambiar de aplicacion)\b/.test(clean);
 }

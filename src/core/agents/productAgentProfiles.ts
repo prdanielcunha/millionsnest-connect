@@ -5,9 +5,9 @@ type PublicAgentKnowledge = { overview: Record<AgentLocale, string>; intake: Rec
 export const PRODUCT_AGENT_PROFILES = {
   musicscale: { style: 'practical', url: 'https://musicscale.millionsnest.com',
     overview: {
-      'pt-BR': 'O MusicScale ajuda a organizar escalas de louvor e repertórios.',
-      'en-US': 'MusicScale helps organize worship schedules and repertoires.',
-      'es-ES': 'MusicScale ayuda a organizar turnos de alabanza y repertorios.',
+      'pt-BR': 'O MusicScale ajuda a organizar escalas de louvor, repertórios e equipes. Também reúne letras, cifras, tons e ferramentas para a preparação musical.',
+      'en-US': 'MusicScale helps organize worship schedules, repertoires and teams, with lyrics, chords, keys and rehearsal tools.',
+      'es-ES': 'MusicScale ayuda a organizar turnos de alabanza, repertorios y equipos, con letras, acordes, tonos y herramientas de preparación musical.',
     },
     intake: {
       'pt-BR': 'Você está no suporte do MusicScale. Posso orientar o acesso, explicar o aplicativo ou ajudar com sua próxima escala após validar seu acesso. Qual é sua dúvida?',
@@ -27,9 +27,9 @@ export const PRODUCT_AGENT_PROFILES = {
     } },
   nestjourney: { style: 'welcoming', url: 'https://nestjourney.millionsnest.com',
     overview: {
-      'pt-BR': 'O NestJourney apoia o acolhimento e o acompanhamento de pessoas na comunidade, preservando o acesso restrito aos registros.',
-      'en-US': 'NestJourney supports welcoming and accompanying people in the community while keeping records access restricted.',
-      'es-ES': 'NestJourney apoya la acogida y el acompañamiento de personas en la comunidad, con acceso restringido a los registros.',
+      'pt-BR': 'O NestJourney apoia o acolhimento, o acompanhamento, os pequenos grupos e o discipulado, preservando o acesso restrito aos registros.',
+      'en-US': 'NestJourney supports welcoming, follow-up, small groups and discipleship while keeping records access restricted.',
+      'es-ES': 'NestJourney apoya la acogida, el seguimiento, los pequeños grupos y el discipulado, con acceso restringido a los registros.',
     },
     intake: {
       'pt-BR': 'Seja bem-vindo ao suporte do NestJourney. Posso ajudar com o acesso e o uso geral do aplicativo ou encaminhar à equipe. Qual é sua dúvida? Registros de pessoas e cuidado pastoral devem permanecer no aplicativo.',
@@ -53,6 +53,10 @@ export function publicProductSupportReply(product: ConnectProduct, text: string,
     return answer;
   };
   if (/^(?:|oi+|ola+|opa|bom dia|boa tarde|boa noite|hello|hi|hola|menu|opcoes)$/.test(query)) return respond(profile.intake[locale]);
+  if (/^(?:obrigad[oa](?: pela ajuda)?|valeu|thanks|thank you|gracias|muchas gracias)$/.test(query)) {
+    return { 'pt-BR': 'Por nada! Se precisar de mais alguma coisa, é só escrever por aqui.', 'en-US': 'You’re welcome! Just message us here if you need anything else.', 'es-ES': '¡De nada! Si necesitas algo más, escríbenos por aquí.' }[locale];
+  }
+  if (/^(?:quais (?:sao )?(?:as )?(?:funcoes|funcionalidades|recursos)|como funciona|what (?:features|can it do)|how does it work|que funciones)$/.test(query)) return respond(profile.overview[locale] + ' ' + profile.url);
   if (/^(preciso de suporte (sobre|com)( o)?|i need support with|necesito ayuda con)$/.test(query)) return respond(profile.intake[locale]);
   if (/^(o que (e|faz)|para que serve|what is|what does|que es|para que sirve)\b/.test(query)) return respond(`${profile.overview[locale]} ${profile.url}`);
   if (/^(como (acesso|acessar|entrar|entro|abrir|abro)|onde (acesso|entro)|how (do i |can i |to )?(access|open|sign in)|como (acceder|accedo|entrar|abrir)|link (do|de|del))\b/.test(query)) {
