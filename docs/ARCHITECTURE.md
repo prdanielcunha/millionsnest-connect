@@ -172,3 +172,9 @@ The command contract accepts only stable routing/audit fields (organization, act
 
 These handlers are conformance contracts for the future durable adapter. They are not registered in `createConnectServer` yet.
 
+
+## Instagram Direct
+
+Instagram Login uses a separate signed webhook and an explicit server-side
+account-to-organization mapping. It writes into the existing private Inbox
+and reuses Hub-authorized human dispatch. See [activation and smoke tests](CONNECT_INSTAGRAM_DIRECT.md).
