@@ -56,7 +56,7 @@ export function publicProductSupportReply(product: ConnectProduct, text: string,
   if (/^(?:obrigad[oa](?: pela ajuda)?|valeu|thanks|thank you|gracias|muchas gracias)$/.test(query)) {
     return { 'pt-BR': 'Por nada! Se precisar de mais alguma coisa, é só escrever por aqui.', 'en-US': 'You’re welcome! Just message us here if you need anything else.', 'es-ES': '¡De nada! Si necesitas algo más, escríbenos por aquí.' }[locale];
   }
-  if (/^(?:quais (?:sao )?(?:as )?(?:funcoes|funcionalidades|recursos)|como funciona|what (?:features|can it do)|how does it work|que funciones)$/.test(query)) return respond(profile.overview[locale] + ' ' + profile.url);
+  if (/^(?:quais (?:sao )?(?:as )?(?:funcoes|funcionalidades|recursos)|como funciona|what (?:features|can it do)|how does it work|que funciones)(?: (?:do|da|de|del|o|a|of|the|el|la))?$/.test(query)) return respond(profile.overview[locale] + ' ' + profile.url);
   if (/^(preciso de suporte (sobre|com)( o)?|i need support with|necesito ayuda con)$/.test(query)) return respond(profile.intake[locale]);
   if (/^(o que (e|faz)|para que serve|what is|what does|que es|para que sirve)\b/.test(query)) return respond(`${profile.overview[locale]} ${profile.url}`);
   if (/^(como (acesso|acessar|entrar|entro|abrir|abro)|onde (acesso|entro)|how (do i |can i |to )?(access|open|sign in)|como (acceder|accedo|entrar|abrir)|link (do|de|del))\b/.test(query)) {
