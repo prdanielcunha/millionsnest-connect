@@ -228,3 +228,31 @@ await orchestrator.prepareVoiceEvents([unlinked]);
 assert.equal(fetchCalls.length, beforeUnlinked);
 assert.match(replies.at(-1)!, /primeiro vincule sua conta/);
 console.log(`MusicScale WhatsApp dialogue passed: ${count} question variants, confirmation, retries, expiry, tenant routing and simulated voice.`);
+
+
+// Numeric choices are scoped to the active menu; actual write workflows remain
+// protected by the existing domain authorization and explicit confirmation.
+{
+  const start = applyMusicDialogue(null, input('menu', 'real-menu'), nowMs);
+  assert.match(start.decision?.kind === 'prompt' ? start.decision.text : '', /10\. Ver escalas anteriores ou clonar[\s\S]*11\. Registrar minha presença/);
+  const history = applyMusicDialogue(start.state, input('10', 'real-history'), nowMs);
+  assert.equal(history.state.pending?.kind, 'history-confirm');
+  assert.equal(applyMusicDialogue(history.state, input('sim', 'real-history-confirm'), nowMs).decision?.kind, 'history');
+  const attendance = applyMusicDialogue(start.state, input('11', 'real-attendance'), nowMs);
+  assert.equal(attendance.decision?.kind, 'attendance-preview');
+  const song = applyMusicDialogue(start.state, input('5', 'real-song'), nowMs);
+  const wrongNumber = applyMusicDialogue(song.state, input('11', 'wrong-menu'), nowMs);
+  assert.equal(wrongNumber.state.pending?.kind, 'song');
+  assert.equal(wrongNumber.decision?.kind, 'prompt');
+  const confirmation = applyMusicDialogue(start.state, input('2', 'read-next'), nowMs);
+  const wrongConfirmation = applyMusicDialogue(confirmation.state, input('5', 'wrong-confirmation'), nowMs);
+  assert.equal(wrongConfirmation.state.pending?.kind, 'confirmation');
+  const reset = applyMusicDialogue(history.state, input('menu', 'history-reset'), nowMs);
+  assert.equal(reset.state.pending?.kind, 'menu');
+  assert.notEqual(applyMusicDialogue(reset.state, input('sim', 'old-confirm'), nowMs).decision?.kind, 'history');
+  for (const locale of ['en-US', 'es-ES'] as const) {
+    const localized = applyMusicDialogue(null, input('menu', 'localized-' + locale, locale), nowMs);
+    const choice = applyMusicDialogue(localized.state, input('11', 'localized-attendance-' + locale, locale), nowMs);
+    assert.equal(choice.decision?.kind, 'attendance-preview');
+  }
+}
