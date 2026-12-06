@@ -10,7 +10,10 @@ import { localeFromText } from '../runtime/whatsappAssistOrchestrator';
 import { requestsScaleHistory } from '../runtime/whatsappScaleHistory';
 import { understandConnectQuestion, questionGuidance, musicScheduleShortcut, requestsWhatsAppLink } from '../runtime/connectQuestionUnderstanding';
 import { CONNECT_PRODUCTS, routingId, type ConnectProduct, type ProductRouteStore } from './productRouting';
-import { parseSupportContext } from './supportIntake';
+import { parseSupportContext, supportQueueReply, type SupportContext } from './supportIntake';
+import { connectProductMenu, parseConnectMenu, connectMenuChoice, type ProductMenuChoice } from './connectProductMenu';
+import { lumeviaInteractiveReply } from './lumeviaInteractive';
+import type { WhatsAppInteractive } from '../channels/metaWhatsAppProvider';
 import { publicProductSupportReply } from '../agents/productAgentProfiles';
 import { defaultAgentSettings, type ProductAgentSettings, type ProductAgentSettingsStore } from '../agents/productAgentSettings';
 
@@ -48,9 +51,9 @@ export class WhatsAppProductRouting {
       const id = routingId(scope.organizationId, event.providerMessageId);
       // Keep the inbound visible if the official provider rejects a reply.
       // An ambiguous external delivery must not cause a second outbound attempt.
-      const send = async (requestId: string, text: string): Promise<boolean> => {
+      const send = async (requestId: string, text: string, interactive?: WhatsAppInteractive): Promise<boolean> => {
         try {
-          await this.options.replies.send({ ...scope, requestId, phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text });
+          await this.options.replies.send({ ...scope, requestId, phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text, ...(interactive ? { interactive } : {}) });
           return true;
         } catch {
           const latest = await this.options.threads.load(scope);
@@ -67,25 +70,62 @@ export class WhatsAppProductRouting {
           await send(requestId, text);
         }
       };
+      const ecosystemSelection = event.interactiveReply?.id.startsWith('cn:');
+      let selected: ProductMenuChoice | undefined;
+      let selectedLocale: ReturnType<typeof localeFromText> | undefined;
+      // A native reply is a public routing choice only. Bind it to the actual
+      // latest outbound menu, same tenant/phone, and a short validity window.
+      if ((ecosystemSelection || event.messageType === 'text' && /^[1-8][.)]?$/.test((original.body ?? '').trim())) &&
+          thread.mode !== 'human' && thread.assignedTo?.type !== 'user' && this.options.messages.listConversation) {
+        const history = await this.options.messages.listConversation({...scope,limit:20});
+        const parent = [...history].reverse().find(message => message.channel === 'whatsapp' && message.direction === 'outbound' &&
+          message.organizationId === scope.organizationId && message.conversationId === scope.conversationId &&
+          message.senderRef === event.phoneNumberId && message.recipientRef === event.from);
+        const menu = parent && parseConnectMenu(parent.messageType);
+        const menuAge = parent ? now.getTime() - Date.parse(parent.occurredAt) : NaN;
+        if (menu && Number.isFinite(menuAge) && menuAge >= -30000 && menuAge < 15*60000 &&
+          (!ecosystemSelection || event.interactiveReply?.parentMessageId === parent?.providerMessageId)) {
+          selected = connectMenuChoice(menu, ecosystemSelection ? event.interactiveReply!.id : original.body ?? '', Boolean(ecosystemSelection));
+          selectedLocale = menu.locale;
+        }
+      }
+      if (ecosystemSelection && !selected) continue;
+      if (selected && !Object.hasOwn(CONNECT_PRODUCTS, selected)) {
+        const locale = selectedLocale ?? 'pt-BR';
+        const context: SupportContext | null = selected === 'human' ? null : { product: selected as SupportContext['product'], source:'whatsapp', topic:'help' };
+        if (context) await this.commands.recordSupportContext({...scope,requestId:'wa-20-menu-context-'+id,evidenceRef,supportContext:context});
+        await this.commands.requestHumanReview({...scope,requestId:'wa-20-menu-review-'+id,evidenceRef,reasonCode:context ? 'support_'+context.product+'_help' : 'support_human_requested'});
+        const latest = await this.options.threads.load(scope);
+        if (latest?.lastEvidenceRef !== evidenceRef || latest.status !== 'waiting_team' || latest.assignedTo) continue;
+        if (context?.product === 'lumevia' && locale === 'pt-BR' && this.options.registry.size === 1) {
+          const reply = lumeviaInteractiveReply({text:'Lumévia',context,choice:'menu',stale:false,newQuote:false,catalog:null});
+          await send('product-menu-'+id,reply.text,reply.interactive);
+        } else {
+          const greeting = {'pt-BR':'Olá','en-US':'Hello','es-ES':'Hola'}[locale];
+          await send('product-menu-'+id,supportQueueReply(context,greeting));
+        }
+        continue;
+      }
       const musicSelection = this.options.musicDialogueEnabled && event.interactiveReply?.id.startsWith('ms:');
       const interpretedAudio = this.options.musicDialogueEnabled && event.messageType === 'audio' && Boolean(event.text);
-      if (!musicSelection && ((event.messageType !== 'text' && !interpretedAudio) || !event.text)) {
+      if (!selected && !musicSelection && ((event.messageType !== 'text' && !interpretedAudio) || !event.text)) {
         if (thread.mode !== 'human' && thread.assignedTo?.type !== 'user') {
           await this.commands.requestHumanReview({ ...scope, requestId: `wa-20-product-media-${id}`, evidenceRef, reasonCode: 'unsupported_message_human_required' });
           await acknowledgeReview(`product-media-${id}`, 'Recebi sua mensagem! Não consegui interpretar esse formato por aqui. Deixei a conversa registrada para a equipe. Se puder, escreva sua dúvida em uma frase.');
         }
         continue;
       }
-      const decision = await this.options.routes.decide({ ...scope, eventId: id, occurredAt: original.occurredAt, text: musicSelection ? 'menu' : interpretedAudio ? event.text ?? '' : original.body ?? '' }, now.getTime(), this.options.originSecret);
+      const decision = await this.options.routes.decide({ ...scope, eventId: id, occurredAt: original.occurredAt, text: selected ?? (musicSelection ? 'menu' : interpretedAudio ? event.text ?? '' : original.body ?? '') }, now.getTime(), this.options.originSecret);
       if (!decision || thread.mode === 'human' || thread.assignedTo?.type === 'user') continue;
-      const body = musicSelection ? 'menu' : interpretedAudio ? event.text ?? '' : original.body ?? '';
+      const body = selected ?? (musicSelection ? 'menu' : interpretedAudio ? event.text ?? '' : original.body ?? '');
       const rawQuestion = body.replace(/\[mn-(?:origin|support):[^\]]*\]/g, '').trim();
-      const menuEntry = decision.source === 'menu_selection' || decision.source === 'support_entry' && parseSupportContext(body)?.topic === 'help';
-      const locale = localeFromText(rawQuestion);
+      const menuEntry = Boolean(selected) || decision.source === 'menu_selection' || decision.source === 'support_entry' && parseSupportContext(body)?.topic === 'help';
+      const locale = selectedLocale ?? localeFromText(rawQuestion);
       const menuQuestion = { 'pt-BR': 'Como você pode me ajudar?', 'en-US': 'How can you help?', 'es-ES': '¿Cómo puedes ayudar?' };
-      const clean = menuEntry && (decision.source === 'menu_selection' || /^(?:ol[aá]! preciso de atendimento sobre|hello! i need support with|¡hola! necesito ayuda con)/i.test(rawQuestion))
+      const clean = selected ? (selected === 'musicscale' ? 'menu' : menuQuestion[locale]) : menuEntry && (decision.source === 'menu_selection' || /^(?:ol[aá]! preciso de atendimento sobre|hello! i need support with|¡hola! necesito ayuda con)/i.test(rawQuestion))
         ? menuQuestion[locale] : rawQuestion;
       const product = decision.product;
+      if (selected && product === selected) await this.commands.recordSupportContext({...scope,requestId:'wa-20-menu-context-'+id,evidenceRef,supportContext:{product,source:'whatsapp',topic:'help'}});
       let settings: ProductAgentSettings | null = null;
       if (decision.kind === 'route' && product) {
         try {
@@ -158,9 +198,9 @@ export class WhatsAppProductRouting {
         'en-US': { clarify: 'Hi! Which app can I help with?\n1. MusicScale\n2. NestFinance\n3. NestJourney\nFor invitations, type *Lumévia*.\nFor NestLocal, NestAffiliate or MillionsNest, type its name.\nSomething else? Type *human support*.', human: 'Your {product} request needs human support. It is recorded in this conversation for the team to follow up.' },
         'es-ES': { clarify: '¡Hola! ¿Con qué aplicación te ayudo?\n1. MusicScale\n2. NestFinance\n3. NestJourney\nPara invitaciones, escribe *Lumévia*.\nPara NestLocal, NestAffiliate o MillionsNest, escribe su nombre.\n¿Otro asunto? Escribe *hablar con alguien*.', human: 'Tu solicitud de {product} necesita atención humana. Está registrada en esta conversación para que el equipo la atienda.' },
       };
-      const text = decision.kind === 'clarify' ? labels[locale].clarify
-        : labels[locale].human.replace('{product}', CONNECT_PRODUCTS[product!].label);
-      const delivered = await send(`product-route-${id}`, text);
+      const menu = decision.kind === 'clarify' ? connectProductMenu(id, locale) : null;
+      const text = menu?.text ?? labels[locale].human.replace('{product}', CONNECT_PRODUCTS[product!].label);
+      const delivered = await send(`product-route-${id}`, text, menu?.interactive);
       if (delivered && decision.kind === 'clarify') {
         await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-clarify-${id}`, evidenceRef, reasonCode: 'product_clarification_required' });
       }

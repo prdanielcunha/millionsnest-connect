@@ -130,7 +130,7 @@ export class WhatsAppAssistReplyService {
         providerMessageId,
         senderRef: input.phoneNumberId,
         recipientRef: input.recipientPhone,
-        messageType: input.interactive ? `${input.interactive.menuId.startsWith('ms-') ? 'ms-menu' : 'lum-menu'}:${input.interactive.menuId}` : 'text',
+        messageType: input.interactive ? `${input.interactive.menuId.startsWith('ms-') ? 'ms-menu' : input.interactive.menuId.startsWith('cn-') ? 'cn-menu' : 'lum-menu'}:${input.interactive.menuId}` : 'text',
         body: text,
         occurredAt: sentAt,
         recordedAt: sentAt,
