@@ -227,3 +227,10 @@ via the registered official Meta number and runs FFmpeg and a multilingual
 Whisper model on the same host. Keep the text/menu fallback, the reply budget,
 the account-link precondition and server-side storage isolation. No external
 transcription provider or production runtime dependency is enabled by default.
+
+## Instagram Direct
+
+The live webhook verifies the raw Meta payload and maps only the configured
+Instagram professional account to its pinned Hub organization. Use the existing
+private Inbox and operator authorization. Verify the account and Meta
+subscription before activation. See `docs/CONNECT_INSTAGRAM_DIRECT.md`.
