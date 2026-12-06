@@ -97,7 +97,7 @@ const routes: ProductRouteStore = { async decide(i, at, key) {
   const scope = routingId(i.organizationId, i.conversationId), next = applyProductRoute(states.get(scope) ?? null, i, at, key);
   states.set(scope, next.state); return next.decision;
 } };
-let stored: any; const sent = new Map<string, string>(); let forged = false, authorizedOwner = false, directoryUnavailable = false;
+let stored: any; let deliveryUnavailable = false; const sent = new Map<string, string>(); let forged = false, authorizedOwner = false, directoryUnavailable = false;
 let settingsMode: 'default' | 'custom' | 'disabled' | 'unavailable' = 'default';
 const routing = new WhatsAppProductRouting({ registry, routes, threads, now: () => clock,
   settingsStore: { async read(scope) {
@@ -110,7 +110,7 @@ const routing = new WhatsAppProductRouting({ registry, routes, threads, now: () 
     return reviseAgentSettings(null, { ...scope, actorUid: 'synthetic-manager', requestId: 'synthetic_settings_0001', expectedVersion: 0, settings }, now).record;
   }, async save() { throw new Error('router must never write settings'); } },
   messages: { async getByProviderMessageId() { return forged ? { ...stored, organizationId: 'org-b' } : stored; } } as unknown as ConnectMessageContentStore,
-  replies: { async send(i) { sent.set(i.requestId, i.text); return { kind: 'sent', providerMessageId: 'accepted', messageId: 'id' }; } },
+  replies: { async send(i) { if (deliveryUnavailable) throw new Error('PRIVATE_DELIVERY_FAILURE'); sent.set(i.requestId, i.text); return { kind: 'sent', providerMessageId: 'accepted', messageId: 'id' }; } },
   directory: { async list() { return []; }, async verify() { if (directoryUnavailable) throw new Error('PRIVATE directory failure'); return authorizedOwner; } }, owners: { nestfinance: 'verified-operator' },
 });
 async function receive(text: string, index: number, occurredAt?: Date, from = 'private-phone') {
@@ -158,7 +158,9 @@ current = await receive('synthetic-sensitive-caption', 12, undefined, 'synthetic
 const beforeMedia = sent.size;
 await routing.route([{ ...current.event, messageType: 'audio' }]);
 assert.equal((await threads.load(current.scope))?.status, 'waiting_team', 'unsupported media enters actual human review');
-assert.equal(sent.size, beforeMedia, 'unsupported media does not send or echo sensitive content');
+assert.equal(sent.size, beforeMedia + 1, 'unsupported media receives a neutral acknowledgement');
+assert.match([...sent.values()].at(-1)!, /Não consegui interpretar/);
+assert.doesNotMatch([...sent.values()].at(-1)!, /synthetic-sensitive-caption/);
 await routing.route([{ ...current.event, messageType: 'audio' }]);
 assert.equal((await threads.readEvents(current.scope)).filter(event => event.eventType === 'HUMAN_REVIEW_REQUESTED').length, 1);
 directoryUnavailable = false; settingsMode = 'custom';
@@ -176,7 +178,9 @@ settingsMode = 'unavailable'; const beforeUnavailable = sent.size;
 current = await receive('O que é o NestFinance?', 16, undefined, 'synthetic-unavailable-profile');
 assert.equal((await routing.route([current.event])).length, 0);
 assert.equal((await threads.load(current.scope))?.status, 'waiting_team');
-assert.equal(sent.size, beforeUnavailable, 'storage failure must not silently restore default automatic answers');
+assert.equal(sent.size, beforeUnavailable + 1, 'storage failure acknowledges only the human queue');
+assert.match([...sent.values()].at(-1)!, /Não consegui consultar/);
+assert.doesNotMatch([...sent.values()].at(-1)!, /rotinas financeiras|nestfinance\.millionsnest\.com/);
 assert(![...sent.values()].some(text => text.includes('PRIVATE')));
 assert(!JSON.stringify([...states.values()]).includes('private-phone')); assert(!JSON.stringify([...states.values()]).includes('documento pendente'));
 console.log('Product routing: same number/3 apps, clarification, persistent switches, signed-origin verification, tenant isolation, delayed retries, Meta window, verified human owner and human control passed.');
@@ -187,3 +191,14 @@ assert.match(publicProductSupportReply('musicscale', 'Quais são as funcionalida
 assert.match(publicProductSupportReply('nestjourney', 'Como funciona o NestJourney?', 'pt-BR') ?? '', /discipulado/);
 assert.match(publicProductSupportReply('nestfinance', 'Obrigado', 'pt-BR') ?? '', /Por nada/);
 assert.equal(publicProductSupportReply('nestfinance', 'Qual é meu saldo?', 'pt-BR'), null);
+
+
+settingsMode = 'default'; deliveryUnavailable = true;
+current = await receive('O que é NestFinance?', 17, undefined, 'synthetic-delivery-failure');
+const failedDeliveryCount = sent.size;
+await routing.route([current.event]);
+assert.equal(sent.size, failedDeliveryCount);
+assert.equal((await threads.load(current.scope))?.status, 'waiting_team', 'failed provider delivery remains visible to a human');
+assert.equal((await threads.load(current.scope))?.mode, 'human');
+assert((await threads.readEvents(current.scope)).some(event => event.payload.reasonCode === 'automatic_reply_delivery_requires_review'));
+deliveryUnavailable = false;
