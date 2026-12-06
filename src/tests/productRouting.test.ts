@@ -180,3 +180,10 @@ assert.equal(sent.size, beforeUnavailable, 'storage failure must not silently re
 assert(![...sent.values()].some(text => text.includes('PRIVATE')));
 assert(!JSON.stringify([...states.values()]).includes('private-phone')); assert(!JSON.stringify([...states.values()]).includes('documento pendente'));
 console.log('Product routing: same number/3 apps, clarification, persistent switches, signed-origin verification, tenant isolation, delayed retries, Meta window, verified human owner and human control passed.');
+
+
+const { publicProductSupportReply } = await import('../core/agents/productAgentProfiles');
+assert.match(publicProductSupportReply('musicscale', 'Quais são as funcionalidades do MusicScale?', 'pt-BR') ?? '', /cifras/);
+assert.match(publicProductSupportReply('nestjourney', 'Como funciona o NestJourney?', 'pt-BR') ?? '', /discipulado/);
+assert.match(publicProductSupportReply('nestfinance', 'Obrigado', 'pt-BR') ?? '', /Por nada/);
+assert.equal(publicProductSupportReply('nestfinance', 'Qual é meu saldo?', 'pt-BR'), null);

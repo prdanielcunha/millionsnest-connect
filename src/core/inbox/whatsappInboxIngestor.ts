@@ -1,4 +1,4 @@
-import { LUMEVIA_HUMAN_REVIEW_REASON, lumeviaMenuChoice, lumeviaNeedsPricing, lumeviaSalesReply, lumeviaSupportContext } from '../routing/lumeviaSales';
+import { LUMEVIA_HUMAN_REVIEW_REASON, lumeviaContinuationAllowed, lumeviaMenuChoice, lumeviaNeedsPricing, lumeviaSalesReply, lumeviaSupportContext } from '../routing/lumeviaSales';
 import { LUMEVIA_CATALOG, type LumeviaCatalog } from '../routing/lumeviaPricing';
 import type { WhatsAppAssistReplyService } from './whatsappAssistReplyService';
 import { additionalPublicSupportContext, parseSupportContext, supportQueueReply } from '../routing/supportIntake';
@@ -167,7 +167,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const queuedLumevia = current?.status === 'waiting_team' && current.supportContext?.product === 'lumevia';
     const unownedQuote = newQuote && withinServiceWindow && !current?.assignedTo && current?.status !== 'archived' &&
       current?.status !== 'waiting_person';
-    const choice = event.messageType === 'text' && !newQuote && (salesContext || queuedLumevia && !markedContext)
+    const choice = event.messageType === 'text' && !newQuote && (salesContext || queuedLumevia && !markedContext && lumeviaContinuationAllowed(body))
       ? lumeviaMenuChoice(body) : null;
     const canCheckHandoff = (unownedQuote || choice) && current?.mode === 'human' && current.status !== 'resolved';
     const humanRequested = canCheckHandoff && await this.humanReviewActive(scope, {
