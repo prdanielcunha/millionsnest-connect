@@ -157,6 +157,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const newQuote = salesContext?.source === 'website' && salesContext.topic === 'sales';
     const supportContext = current?.supportContext?.product === 'lumevia' && newQuote ? null
       : newQuote ? salesContext : markedContext ?? (current?.supportContext?.product === 'lumevia' ? null : salesContext);
+    const automatedEntry = !salesContext && markedContext?.topic === 'help' && ['musicscale', 'nestfinance', 'nestjourney'].includes(markedContext.product);
     const supportRequested = !!(supportContext || salesContext) || /\[mn-support:|\b(?:preciso de (?:suporte|atendimento)|falar com (?:um |uma )?(?:atendente|pessoa)|need (?:support|human support)|necesito (?:soporte|ayuda humana))\b/i.test(event.text ?? '');
     if (supportRequested && current?.status === 'resolved') {
       await this.threadService.reopen({ ...scope, requestId: requestKey('wa-01-reopen', event.providerMessageId), evidenceRef, occurredAt: new Date(occurredAt) });
@@ -176,7 +177,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     }
     const queueSalesInquiry = !!salesContext && !current?.assignedTo && current?.status === 'resolved';
     const queueWebsiteQuote = unownedQuote && !humanRequested;
-    if (supportRequested && (current?.mode !== 'human' || queueSalesInquiry) && current?.status !== 'archived') {
+    if (supportRequested && (!automatedEntry || current?.mode === 'human') && (current?.mode !== 'human' || queueSalesInquiry) && current?.status !== 'archived') {
       // Use the existing human queue. Never grant tools or interrupt an assigned operator.
       await this.threadService.requestHumanReview({ ...scope, requestId: requestKey('wa-15-support', event.providerMessageId), evidenceRef, occurredAt: new Date(occurredAt), reasonCode: supportContext ? `support_${supportContext.product}_${supportContext.topic}` : 'support_context_needs_clarification' });
     }

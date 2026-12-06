@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { LUMEVIA_PRICES, LUMEVIA_PRICING_VERSION, LUMEVIA_CATALOG, LUMEVIA_REFERENCE } from '../core/routing/lumeviaPricing';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { LUMEVIA_WEBSITE_QUOTE_GREETING, lumeviaSupportContext } from '../core/routing/lumeviaSales';
+import { LUMEVIA_WEBSITE_QUOTE_GREETING, lumeviaSupportContext, lumeviaMenuChoice, lumeviaSalesReply } from '../core/routing/lumeviaSales';
 import { SUPPORT_PRODUCTS, SUPPORT_TOPICS, parseSupportContext, supportMarker } from '../core/routing/supportIntake';
 import { createPublicSupportContactHttpHandler } from '../core/routing/publicSupportContactHttpHandler';
 import { WhatsAppInboxIngestor } from '../core/inbox/whatsappInboxIngestor';
@@ -172,3 +172,8 @@ assert.deepEqual(pricingSource.products, LUMEVIA_PRICES);
 assert.deepEqual(pricingSource,LUMEVIA_CATALOG);
 assert.equal(readFileSync(new URL('../../docs/LUMEVIA_PRICING.md',import.meta.url),'utf8'),LUMEVIA_REFERENCE);
 await testLumeviaPricingStore();
+
+assert.equal(lumeviaMenuChoice('Qual o andamento do meu projeto?'), 'tracking');
+assert.equal(lumeviaMenuChoice('Minhas tarefas'), 'studio');
+assert.ok(lumeviaSalesReply('5', { product: 'lumevia', source: 'whatsapp', topic: 'help' }).includes('/conta/'));
+assert.ok(lumeviaSalesReply('Minhas tarefas', { product: 'lumevia', source: 'whatsapp', topic: 'help' }).includes('/studio/operations.html'));

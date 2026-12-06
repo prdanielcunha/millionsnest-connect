@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { resolveConnectCoreIntent } from '../runtime/connectCore';
 import { understandConnectQuestion, requestsWhatsAppLink } from '../runtime/connectQuestionUnderstanding';
 import { normalizeMusicQuestionForWhatsApp } from '../runtime/whatsappMusicDialogue';
+import { parseSupportContext } from './supportIntake';
 export type ConnectProduct = 'musicscale' | 'nestfinance' | 'nestjourney';
 export const CONNECT_PRODUCTS = {
   musicscale: { label: 'MusicScale', tools: ['get_next_schedule', 'get_next_schedule_repertoire', 'get_next_schedule_presence', 'get_next_schedule_chart'] },
@@ -20,7 +21,7 @@ export function parseProductSupportOwners(raw: string | undefined): Partial<Reco
 }
 export type ProductRouteDecision = {
   product: ConnectProduct | null; kind: 'route' | 'clarify';
-  source: 'explicit_product' | 'signed_origin' | 'conversation_context' | 'music_intent' | 'domain_intent' | 'ambiguous';
+  source: 'explicit_product' | 'signed_origin' | 'conversation_context' | 'music_intent' | 'domain_intent' | 'support_entry' | 'menu_selection' | 'ambiguous';
 };
 export function routingId(...parts: string[]) { return createHash('sha256').update(JSON.stringify(parts)).digest('hex'); }
 /** Origin proves product provenance only. It never grants identity, tenant access or tools. */
@@ -65,10 +66,19 @@ function unambiguousDomainHint(clean: string): { product: ConnectProduct | null;
   return { product: matches.length === 1 ? matches[0] : null, ambiguous: matches.length > 1 };
 }
 export function routeProduct(text: string, current: ConnectProduct | null, nowMs: number, originSecret?: string): ProductRouteDecision {
-  const clean = text.replace(/\[mn-origin:[^\]]*\]/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const explicit = (Object.keys(CONNECT_PRODUCTS) as ConnectProduct[]).filter(p => new RegExp(`\\b${p}\\b`, 'i').test(clean));
+  const clean = text.replace(/\[mn-(?:origin|support):[^\]]*\]/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const explicit = (Object.keys(CONNECT_PRODUCTS) as ConnectProduct[]).filter(p => new RegExp(`\\b${p.replace(/^(music|nest)/, '$1[ -]?')}\\b`, 'i').test(clean));
   const signed = verifyProductOrigin(text, originSecret, nowMs);
   if (explicit.length > 1 || text.includes('[mn-origin:') && !signed || signed && explicit.length && explicit[0] !== signed) {
+    return { product: current, kind: 'clarify', source: 'ambiguous' };
+  }
+  const support = parseSupportContext(text);
+  if (!signed && support && Object.hasOwn(CONNECT_PRODUCTS, support.product)) {
+    const product = support.product as ConnectProduct;
+    if (explicit.length && explicit[0] !== product) return { product: current, kind: 'clarify', source: 'ambiguous' };
+    return { product, kind: 'route', source: 'support_entry' };
+  }
+  if (/^(?:trocar (?:de )?(?:app|aplicativo)|escolher (?:outro )?aplicativo|change app|cambiar de aplicacion)[.!?\s]*$/.test(clean.trim())) {
     return { product: current, kind: 'clarify', source: 'ambiguous' };
   }
   if (explicit.length === 1) return { product: explicit[0], kind: 'route', source: signed ? 'signed_origin' : 'explicit_product' };
@@ -96,7 +106,12 @@ export function applyProductRoute(state: ProductRoutingState | null, input: Para
   if (state && Object.hasOwn(state.decisions, input.eventId)) return { state, decision: state.decisions[input.eventId], duplicate: true };
   const order = `${new Date(input.occurredAt).toISOString()}:${input.eventId}`;
   if (state && order.slice(0, 24) < state.lastOrder.slice(0, 24)) return { state, decision: null, duplicate: true };
-  const decision = routeProduct(input.text, state?.product ?? null, nowMs, originSecret);
+  const previous = state && Object.values(state.decisions).at(-1);
+  const choice = /^([1-3])[.)]?$/.exec(input.text.trim())?.[1];
+  const selected = choice && previous && previous.kind === 'clarify' && nowMs - Date.parse(state.lastOrder.slice(0, 24)) < 15 * 60_000
+    ? (['musicscale', 'nestfinance', 'nestjourney'] as const)[Number(choice) - 1] : null;
+  const decision: ProductRouteDecision = selected ? { product: selected, kind: 'route', source: 'menu_selection' }
+    : routeProduct(input.text, state?.product ?? null, nowMs, originSecret);
   const next: ProductRoutingState = state ? { ...state, decisions: { ...state.decisions }, history: [...state.history] } : {
     organizationId: input.organizationId, conversationId: input.conversationId, product: null, lastOrder: '', decisions: {}, history: [],
   };
