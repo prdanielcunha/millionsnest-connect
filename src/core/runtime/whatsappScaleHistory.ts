@@ -9,6 +9,7 @@ type Selection = { source: ScaleChoice; actorUid: string; targetOrganizationId: 
 type Scheduled = Selection & { date: string; time: string };
 export type ScaleHistoryPending =
   | { kind: 'history-confirm'; date?: string }
+  | { kind: 'history-date' }
   | { kind: 'history-select'; actorUid: string; targetOrganizationId: string; choices: ScaleChoice[] }
   | ({ kind: 'clone-date' } & Selection)
   | ({ kind: 'clone-time'; date: string } & Selection)
@@ -139,11 +140,21 @@ export function respondToScaleHistory(
   if (!pending) return null;
   if (/^(?:voltar|sair|cancelar|back|cancel|volver)$/.test(clean)) return prompt(copy.cancelled, null);
   switch (pending.kind) {
+    case 'history-date': {
+      const date = parseDate(clean);
+      if (!date) return prompt(copy.badDate, pending);
+      return prompt(copy.confirmHistoryDate.replace('{date}', display(date, locale)), { kind: 'history-confirm', date });
+    }
     case 'history-confirm':
       if (yes.test(clean)) return { pending: null, action: { kind: 'history', ...(pending.date ? { date: pending.date } : {}), locale } };
       if (no.test(clean)) return prompt(copy.cancelled, null);
       return prompt(copy.confirmHistory, pending);
     case 'history-select': {
+      if (/^(?:buscar por data|search by date|buscar por fecha)$/.test(clean)) return prompt({
+        'pt-BR': 'Qual a data da escala que você quer encontrar? Envie DD/MM/AAAA.',
+        'en-US': 'Which date should I search? Enter YYYY-MM-DD.',
+        'es-ES': '¿Qué fecha quieres buscar? Escribe DD/MM/AAAA.',
+      }[locale], { kind: 'history-date' });
       const source = /^[1-6]$/.test(clean) ? pending.choices[Number(clean) - 1] : undefined;
       if (!source) return prompt(copy.badChoice, pending);
       return prompt(`${summarize(source, locale)}\nhttps://musicscale.millionsnest.com/scales/${source.id}\n\n${copy.date}`, { kind: 'clone-date', source, actorUid: pending.actorUid, targetOrganizationId: pending.targetOrganizationId });
@@ -182,7 +193,7 @@ export function renderScaleHistory(choices: ScaleChoice[], more: boolean, locale
   const copy = messages[locale];
   if (!choices.length) return copy.none;
   const rows = choices.map((item, index) => `${index + 1}. ${summarize(item, locale)} · ${item.songCount} ${copy.songs}`);
-  return [copy.title, ...rows, '', copy.choose, ...(more ? [copy.more] : [])].join('\n');
+  return [copy.title, ...rows, '', copy.choose, { 'pt-BR': 'Para pesquisar outra data, escreva “buscar por data”.', 'en-US': 'To find another date, type “search by date”.', 'es-ES': 'Para buscar otra fecha, escribe “buscar por fecha”.' }[locale], ...(more ? [copy.more] : [])].join('\n');
 }
 
 export function scaleHistoryReply(locale: MusicDialogueLocale, code: string, url?: string): string {

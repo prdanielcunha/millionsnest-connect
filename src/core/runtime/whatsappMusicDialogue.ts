@@ -176,7 +176,7 @@ function confirmedQuery(question: string, understanding: ReturnType<typeof under
 
 
 type Category = 'schedules' | 'songs' | 'attendance';
-type MenuRow = readonly [key: string, title: string, command: string];
+type MenuRow = readonly [key: string, title: string, command: string, description?: string];
 const nativeMenus = {
   'pt-BR': {
     button: 'Ver opções', intro: 'Como posso ajudar no MusicScale?', category: 'O que você gostaria de fazer?',
@@ -211,7 +211,26 @@ function menuRows(pending: Pending | null, locale: MusicDialogueLocale): readonl
   const copy = nativeMenus[locale];
   if (pending?.kind === 'menu') return copy.home;
   if (pending?.kind === 'category') return copy[pending.category];
-  if (pending && ['confirmation','history-confirm','clone-confirm','clone-band','attendance-confirm'].includes(pending.kind)) return copy.confirm;
+  const labels = {
+    'pt-BR': { yes: 'Vou participar', maybe: 'Talvez', no: 'Não posso ir', team: 'Copiar equipe', songs: 'Só repertório', keep: 'Manter horário', date: 'Buscar por data', back: 'Voltar ao menu', service: 'Escala', unknown: 'Horário não definido' },
+    'en-US': { yes: 'I can attend', maybe: 'Maybe', no: 'I cannot attend', team: 'Copy team', songs: 'Songs only', keep: 'Keep time', date: 'Search by date', back: 'Back to menu', service: 'Schedule', unknown: 'Time not set' },
+    'es-ES': { yes: 'Voy a participar', maybe: 'Tal vez', no: 'No puedo ir', team: 'Copiar equipo', songs: 'Solo repertorio', keep: 'Mantener horario', date: 'Buscar por fecha', back: 'Volver al menú', service: 'Turno', unknown: 'Hora sin definir' },
+  }[locale];
+  if (pending?.kind === 'attendance-choice') return [['accepted',labels.yes,'1'],['maybe',labels.maybe,'2'],['declined',labels.no,'3']];
+  if (pending?.kind === 'clone-band') return [['yes',labels.team,'1'],['no',labels.songs,'2'],['back',labels.back,'menu']];
+  if (pending?.kind === 'clone-time' && pending.source.time) return [['keep',labels.keep,'manter'],['back',labels.back,'menu']];
+  if (pending?.kind === 'history-select') {
+    const rows: MenuRow[] = pending.choices.slice(0,6).map((choice, index) => {
+      const [year,month,day] = choice.date.split('-');
+      const date = locale === 'en-US' ? month + '/' + day + '/' + year : day + '/' + month + '/' + year;
+      const safe = (text: string) => text.replace(/[\u0000-\u001f]/g, ' ').trim();
+      const title = (date + (choice.time ? ' · ' + choice.time : '')).slice(0,24);
+      const detail = [safe(choice.event),safe(choice.location)].filter(Boolean).join(' · ') || labels.service;
+      return ['scale' + (index+1), title, String(index+1), detail.slice(0,72)];
+    });
+    return [...rows,['date',labels.date,'buscar por data'],['back',labels.back,'menu']];
+  }
+  if (pending && ['confirmation','history-confirm','clone-confirm','attendance-confirm'].includes(pending.kind)) return copy.confirm;
   return null;
 }
 
@@ -220,20 +239,20 @@ function categoryPrompt(category: Category, locale: MusicDialogueLocale) {
   return [copy.category, '', ...copy[category].map((row, index) => (index + 1) + '. ' + row[1])].join('\n');
 }
 
-function attachNative(action: MusicDialogueAction, pending: Pending | null, locale: MusicDialogueLocale, eventId: string): MusicDialogueAction {
+export function attachNative(action: MusicDialogueAction, pending: Pending | null, locale: MusicDialogueLocale, eventId: string): MusicDialogueAction {
   // Only production's hashed event identifiers can become native selections.
   if (action.kind !== 'prompt' || !/^[a-f0-9]{32}$/.test(eventId)) return action;
   const rows = menuRows(pending, locale);
   if (!rows) return action;
   const copy = nativeMenus[locale];
   const prefix = eventId.slice(0,32);
-  const body = pending?.kind === 'menu' ? (action.text.startsWith(copy.stale) ? copy.stale + '\n' : '') + copy.intro + '\n' + copy.category
+  const body = pending?.kind === 'history-select' ? { 'pt-BR': 'Encontrei estas escalas. Selecione a que você quer clonar ou busque por outra data.', 'en-US': 'I found these schedules. Select one to copy or search by date.', 'es-ES': 'Encontré estos turnos. Selecciona uno para clonar o busca otra fecha.' }[locale] : pending?.kind === 'menu' ? (action.text.startsWith(copy.stale) ? copy.stale + '\n' : '') + copy.intro + '\n' + copy.category
     : pending?.kind === 'category' ? copy.category : action.text;
   if (body.length > 1024) return action;
   return { ...action, interactive: {
     menuId: 'ms-' + prefix, body,
-    ...(rows.length > 3 ? { listButton: copy.button } : {}),
-    rows: rows.map(row => ({ id: 'ms:' + prefix + ':' + row[0], title: row[1] })),
+    ...(rows.length > 3 || pending?.kind === 'history-select' ? { listButton: copy.button } : {}),
+    rows: rows.map(row => ({ id: 'ms:' + prefix + ':' + row[0], title: row[1], ...(row[3] ? { description: row[3] } : {}) })),
   } };
 }
 

@@ -319,3 +319,42 @@ console.log(`MusicScale WhatsApp dialogue passed: ${count} question variants, co
   await nativeInbound('confirm', 'menu', { ...confirm.interactive.rows[0], parentMessageId: confirm.providerMessageId });
   assert.equal(toolCalls, before + 1);
 }
+
+
+// Native result menus are persisted with the actual choices, not inferred from
+// user-visible text. A selected row maps to the corresponding domain record.
+{
+  const id = (n: number) => createHash('sha256').update('result-' + n).digest('hex').slice(0,32);
+  const scoped = { organizationId: 'result-org', conversationId: 'result-chat' };
+  const send = (n: number, question: string, selectionId?: string) => store.advanceMusicDialogue({ ...scoped, question, locale: 'pt-BR', eventId: id(n), occurredAt: new Date(nowMs + n*1000).toISOString(), selectionId }, nowMs + n*1000);
+  await send(1, 'escalas passadas');
+  assert.equal((await send(2, 'sim'))?.kind, 'history');
+  const choices = Array.from({length: 6}, (_, i) => ({ id: 'scale-' + i, revision: 'rev', date: '2026-11-15', time: '19:30', event: 'Culto ' + i, location: 'Cambé', songCount: 3, hasBand: true }));
+  const scope = {...scoped,eventId:id(2)};
+  await store.completeMusicLookup(scope,{kind:'history-select',choices,actorUid:'leader',targetOrganizationId:'church'},'Escalas encontradas',nowMs+2000);
+  const history = await store.readMusicAction(scope, nowMs+2000);
+  assert.equal(history?.kind,'prompt');
+  if (history?.kind !== 'prompt') throw Error('Missing history');
+  assert.equal(history.interactive?.rows.length,8);
+  assert.equal(history.interactive?.rows[0].description,'Culto 0 · Cambé');
+  const date = await send(3,'menu',history.interactive!.rows[6].id);
+  assert.match(date?.kind === 'prompt' ? date.text : '',/DD\/MM\/AAAA/);
+  const search = await send(4,'15/11/2026');
+  assert.equal(search?.kind,'prompt');
+  assert.deepEqual(await send(5,'sim'),{kind:'history',date:'2026-11-15',locale:'pt-BR'});
+  await send(6,'menu');
+  assert.equal((await send(7,'responder à escala'))?.kind,'attendance-preview');
+  const target = {id:'s1',date:'2026-12-12',time:'19:30',actorUid:'user1',organizationId:'church'};
+  const previewScope = {...scoped,eventId:id(7)};
+  await store.completeMusicLookup(previewScope,{kind:'attendance-choice',target},'Como você quer responder?',nowMs+7000);
+  const preview = await store.readMusicAction(previewScope,nowMs+7000);
+  assert.equal(preview?.kind,'prompt');
+  if (preview?.kind !== 'prompt') throw Error('Missing attendance');
+  assert.deepEqual(preview.interactive?.rows.map(row=>row.title),['Vou participar','Talvez','Não posso ir']);
+  const confirm = await send(8,'menu',preview.interactive!.rows[1].id);
+  assert.equal(confirm?.kind,'prompt');
+  if (confirm?.kind !== 'prompt') throw Error('Missing confirmation');
+  const saved = await send(9,'menu',confirm.interactive!.rows[0].id);
+  assert.equal(saved?.kind,'attendance-save');
+  if(saved?.kind === 'attendance-save') assert.equal(saved.status,'maybe');
+}
