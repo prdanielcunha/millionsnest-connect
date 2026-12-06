@@ -86,7 +86,8 @@ export function normalizeMusicQuestionForWhatsApp(text: string): string {
 
 const alternatives = {
   'pt-BR': {
-    choices: 'Sobre o que você quer perguntar?\n1. Escala de hoje\n2. Próxima escala\n3. Escala de outra data\n4. Repertório\n5. Tom\n6. Cifra\n7. Letra\n8. Minha presença\n9. Outro assunto\nDigite o número ou escreva sua pergunta.',
+    welcome: 'Oi! Sou o atendimento do MusicScale. Posso ajudar com sua escala, o repertório e as músicas. ',
+    choices: 'Sobre o que você quer perguntar?\n1. Escala de hoje\n2. Próxima escala\n3. Escala de outra data\n4. Repertório\n5. Tom\n6. Cifra\n7. Letra\n8. Minha presença\n9. Outro assunto\nDigite o número ou escreva sua pergunta. Para consultar o histórico ou copiar uma escala com acesso de liderança, escreva “escalas passadas”.',
     rejected: 'Certo, vamos de novo. ', unknown: 'Ainda não consegui entender. ', other: 'Pode escrever sua pergunta do seu jeito. Se quiser falar com a equipe, digite “atendente”.',
     date: 'Que dia você quer consultar? Envie a data completa, por exemplo 06/12/2026.',
     song: 'Qual é o nome da música?', confirm: 'Você quer consultar {topic}? Responda Sim ou Não.',
@@ -95,6 +96,7 @@ const alternatives = {
     fields: { tom: 'o tom', letra: 'a letra', cifra: 'a cifra' }, in: 'na escala de', of: 'de',
   },
   'en-US': {
+    welcome: 'Hi! I can help you with your MusicScale schedules and songs. ',
     choices: 'What would you like to ask about?\n1. Today’s schedule\n2. Next schedule\n3. Another date\n4. Setlist\n5. Key\n6. Chords\n7. Lyrics\n8. My attendance\n9. Something else\nReply with the number or ask in your own words.',
     rejected: 'Okay, let’s try again. ', unknown: 'I haven’t understood yet. ', other: 'Tell me in your own words. To contact the team, write “human”.',
     date: 'What date should I look up? Use YYYY-MM-DD, for example 2026-12-06.',
@@ -104,6 +106,7 @@ const alternatives = {
     fields: { tom: 'the key', letra: 'the lyrics', cifra: 'the chart' }, in: 'on the schedule for', of: 'of',
   },
   'es-ES': {
+    welcome: '¡Hola! Puedo ayudarte con tus turnos y canciones de MusicScale. ',
     choices: '¿Sobre qué quieres preguntar?\n1. Turno de hoy\n2. Próximo turno\n3. Otro día\n4. Repertorio\n5. Tono\n6. Acordes\n7. Letra\n8. Mi asistencia\n9. Otro tema\nResponde con el número o escribe tu pregunta.',
     rejected: 'De acuerdo, intentémoslo otra vez. ', unknown: 'Todavía no te entendí. ', other: 'Escribe tu pregunta con tus propias palabras. Para hablar con el equipo, escribe “persona”.',
     date: '¿Qué fecha quieres consultar? Escribe la fecha completa, por ejemplo 06/12/2026.',
@@ -179,6 +182,9 @@ function respond(question: string, pending: Pending | null, locale: MusicDialogu
   if (no.test(clean)) return menu(copy.rejected);
   if (yes.test(clean)) return pending ? menu() : menu(copy.unknown);
 
+  if (!pending && /^(?:oi+|ola+|opa|bom dia|boa tarde|boa noite|hello|hi|hola|menu|opcoes|como voce pode me ajudar|how can you help|como puedes ayudar|(?:oi |ola )?music[ -]?scale)[ .!?]*$/.test(clean)) {
+    return menu(copy.welcome);
+  }
   const number = pending ? /^([1-9])[.)]?$/u.exec(clean)?.[1] : undefined;
   if (number === '9') return prompt(copy.other, null);
   if (number === '3') return prompt(copy.date, { kind: 'date' });
