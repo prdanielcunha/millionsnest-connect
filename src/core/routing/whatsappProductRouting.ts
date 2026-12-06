@@ -28,6 +28,8 @@ export class WhatsAppProductRouting {
     const pass: WhatsAppNormalizedEvent[] = [];
     for (const event of events) {
       if (event.kind !== 'message') continue;
+      // The Lumévia Inbox owns these selections, including obsolete buttons.
+      if (event.interactiveReply?.id.startsWith('lum:')) continue;
       const connection = this.options.registry.resolve(event.phoneNumberId);
       if (!connection) continue;
       const scope = { organizationId: connection.organizationId, conversationId: createConversationIdFromChannelIdentity({

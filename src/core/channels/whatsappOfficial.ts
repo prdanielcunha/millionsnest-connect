@@ -9,6 +9,7 @@ export type WhatsAppInboundMessage = {
   messageType: string;
   text?: string;
   audioMediaId?: string;
+  interactiveReply?: { id: string; title: string; parentMessageId: string };
   /** Self-reported profile label, not a verified legal identity. */
   senderDisplayName?: string;
 };
@@ -100,6 +101,13 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
         if (!providerMessageId || !from || !phoneNumberId) continue;
 
         const text = messageType === 'text' ? clean(message?.text?.body, 4096) : '';
+        const replyType = message.interactive?.type;
+        const selection = messageType === 'interactive' && ['button_reply', 'list_reply'].includes(replyType)
+          ? message.interactive[replyType] : undefined;
+        const replyId = clean(selection?.id, 256);
+        const parentMessageId = clean(message.context?.id, 300);
+        const interactiveReply = replyId && parentMessageId
+          ? { id: replyId, title: clean(selection?.title, 100), parentMessageId } : undefined;
         const mediaId = messageType === 'audio' && typeof message?.audio?.id === 'string' && /^\d{1,32}$/.test(message.audio.id)
           ? message.audio.id : '';
         // Only trust the contact object whose wa_id matches this actual sender.
@@ -116,6 +124,7 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
           timestamp,
           messageType,
           ...(text ? { text } : {}),
+          ...(interactiveReply ? { interactiveReply } : {}),
           ...(mediaId ? { audioMediaId: mediaId } : {}),
           ...(senderDisplayName ? { senderDisplayName } : {}),
         });

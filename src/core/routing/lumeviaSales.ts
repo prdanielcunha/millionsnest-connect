@@ -50,7 +50,7 @@ const formats = [
   { id: 'digital', label: 'Convite digital com botões', terms: /digital com botoes|convite com botoes/ },
 ] as const;
 
-function matchingFormat(text: string) {
+export function matchingFormat(text: string) {
   const clean = normalize(text);
   return formats.find(format => format.terms.test(clean));
 }
@@ -132,14 +132,7 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   if (commercial === 'details') return 'Que legal! Podemos conversar sobre o tema, o formato e a história do seu convite. Qual é a data do evento? Se já tiver uma ideia de formato, pode me contar também. A equipe confere os detalhes e a disponibilidade antes de fechar a proposta.';
   if (commercial === 'menu') return 'Oi! Aqui é o atendimento automático da Lumévia Studio. Como podemos ajudar? Escolha uma opção ou escreva sua pergunta do seu jeito.\n\n' + menu;
   if (context.source === 'website' && context.topic === 'sales') {
-    const firstName = text.match(/^[ \t]*(?:\*Nome:\*|Nome:)[ \t]+([\p{L}][\p{L}\p{M}’'-]{0,39})(?=[ \t]|$)/imu)?.[1];
-    const greeting = firstName ? `Oi, ${firstName}!` : 'Oi!';
-    const formatLine = text.match(/^[ \t]*(?:\*Formato:\*|Formato:)[ \t]+([^\r\n]+)$/imu)?.[1];
-    const selected = formats.find(format => normalize(format.label) === normalize(formatLine?.trim() ?? ''));
-    const eventDate = text.match(/^[ \t]*(?:\*Data (?:do evento|aproximada):\*|Data (?:do evento|aproximada):)[ \t]+(\d{2}\/\d{2}\/\d{4})[ \t]*$/imu)?.[1];
-    const details = [selected?.label, eventDate && `evento em ${eventDate}`].filter(Boolean).join(' · ');
-    const receipt = details ? `Recebemos seu pedido (${details}).` : 'Recebemos seu pedido de orçamento.';
-    return `${greeting} Aqui é o atendimento automático da Lumévia Studio. ${receipt} Enquanto a equipe confere os detalhes, responda com o número da opção que quiser.\n\n${menu}`;
+    return lumeviaQuoteGreeting(text) + ` Enquanto a equipe confere os detalhes, responda com o número da opção que quiser.\n\n${menu}`;
   }
   const clean = normalize(text.split('[mn-support:')[0]);
   if (/\b(human[oa]|atendente|falar com (a equipe|alguem|uma pessoa)|cancel\w*|pare|parar)\b/.test(clean)) {
@@ -157,6 +150,22 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   return intro + 'Como podemos ajudar? Responda com o número da opção.\n\n' + menu;
 }
 
+
+export function lumeviaQuoteDetails(text: string) {
+  const firstName = text.match(/^[ \t]*(?:\*Nome:\*|Nome:)[ \t]+([\p{L}][\p{L}\p{M}’'-]{0,39})(?=[ \t]|$)/imu)?.[1];
+  const formatLine = text.match(/^[ \t]*(?:\*Formato:\*|Formato:)[ \t]+([^\r\n]+)$/imu)?.[1];
+  const selected = formats.find(format => normalize(format.label) === normalize(formatLine?.trim() ?? ''));
+  const eventDate = text.match(/^[ \t]*(?:\*Data (?:do evento|aproximada):\*|Data (?:do evento|aproximada):)[ \t]+(\d{2}\/\d{2}\/\d{4})[ \t]*$/imu)?.[1];
+  return { firstName, selected, eventDate };
+}
+
+export function lumeviaQuoteGreeting(text: string) {
+  const { firstName, selected, eventDate } = lumeviaQuoteDetails(text);
+  const greeting = firstName ? `Oi, ${firstName}!` : 'Oi!';
+  const details = [selected?.label, eventDate && `evento em ${eventDate}`].filter(Boolean).join(' · ');
+  const receipt = details ? `Recebemos seu pedido (${details}).` : 'Recebemos seu pedido de orçamento.';
+  return `${greeting} Aqui é o atendimento automático da Lumévia Studio. ${receipt}`;
+}
 
 /** Never interpret an explicit other app or origin as a Lumévia menu choice. */
 export function lumeviaContinuationAllowed(text: string): boolean {
