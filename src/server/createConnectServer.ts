@@ -410,6 +410,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
               contactProfileStore,
               assistReplyService && env.CONNECT_SUPPORT_DRAFT_ENABLED === 'true' ? {
                 replies: assistReplyService,
+                interactiveMenus: true,
                 onFailure: reason => logger.warn?.('CONNECT_LUMEVIA_SALES_REPLY_FAILED', { reason }),
                 onSent: () => logger.info('CONNECT_LUMEVIA_SALES_REPLY_SENT'),
                 onSkipped: reason => logger.info('CONNECT_LUMEVIA_SALES_REPLY_SKIPPED', { reason }),

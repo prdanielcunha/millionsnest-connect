@@ -1,7 +1,16 @@
+export type WhatsAppInteractiveRow = { id: string; title: string; description?: string };
+export type WhatsAppInteractive = {
+  menuId: string;
+  body: string;
+  rows: readonly WhatsAppInteractiveRow[];
+  listButton?: string;
+};
+
 export type WhatsAppProviderSendTextInput = {
   phoneNumberId: string;
   recipientPhone: string;
   text: string;
+  interactive?: WhatsAppInteractive;
 };
 
 export type WhatsAppProviderSendResult = {
@@ -58,6 +67,21 @@ function safeVersion(value: string): string {
  * Activation requires an explicit server-side policy acknowledgement and Meta
  * remains the final authority for whether a message is accepted.
  */
+function interactivePayload({ body, rows, listButton }: WhatsAppInteractive) {
+  if (!body || body.length > 1024 || rows.length < 1 || rows.length > (listButton ? 10 : 3) ||
+      (listButton && listButton.length > 20) ||
+      new Set(rows.map(row => row.id)).size !== rows.length ||
+      rows.some(row => !/^[a-z0-9:_-]{1,100}$/.test(row.id) || !row.title ||
+        row.title.length > (listButton ? 24 : 20) || (row.description?.length ?? 0) > 72)) {
+    throw new Error('WHATSAPP_INTERACTIVE_INVALID');
+  }
+  return listButton
+    ? { type: 'list', body: { text: body }, action: { button: listButton, sections: [{ rows }] } }
+    : { type: 'button', body: { text: body }, action: {
+        buttons: rows.map(({ id, title }) => ({ type: 'reply', reply: { id, title } })),
+      } };
+}
+
 export class MetaWhatsAppProvider implements WhatsAppProvider {
   private readonly accessToken: string;
   private readonly graphApiVersion: string;
@@ -209,11 +233,9 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
             messaging_product: 'whatsapp',
             recipient_type: 'individual',
             to: recipientPhone,
-            type: 'text',
-            text: {
-              preview_url: false,
-              body: text,
-            },
+            ...(input.interactive
+              ? { type: 'interactive', interactive: interactivePayload(input.interactive) }
+              : { type: 'text', text: { preview_url: false, body: text } }),
           }),
           signal: controller.signal,
           cache: 'no-store',

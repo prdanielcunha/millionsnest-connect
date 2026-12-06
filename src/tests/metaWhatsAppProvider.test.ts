@@ -58,6 +58,16 @@ console.log('--- Running Meta WhatsApp Provider Tests ---');
   equal(capturedBody.messaging_product, 'whatsapp', 'official WhatsApp product is explicit');
   equal(capturedBody.to, '5543999999999', 'recipient is normalized before provider dispatch');
   equal(capturedBody.text.body, 'Resposta humana', 'text body is sent only in provider request');
+
+  const interactive = { menuId: 'home', body: 'Como podemos ajudar?', listButton: 'Ver opções',
+    rows: [{ id: 'lum:home:prices', title: 'Preços e formatos' }] };
+  await provider.sendText({ phoneNumberId: '123456789', recipientPhone: '5543999999999', text: 'Fallback', interactive });
+  equal(capturedBody.type, 'interactive', 'native list is delivered without a template');
+  equal(capturedBody.interactive.action.sections[0].rows[0].id, 'lum:home:prices', 'list retains stable action ID');
+  equal('text' in capturedBody, false, 'fallback text is never sent with a native list');
+  await provider.sendText({ phoneNumberId: '123456789', recipientPhone: '5543999999999', text: 'Fallback',
+    interactive: { ...interactive, listButton: undefined } });
+  equal(capturedBody.interactive.action.buttons[0].reply.id, 'lum:home:prices', 'reply button preserves the action ID');
 }
 
 {
