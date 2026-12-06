@@ -2,19 +2,23 @@ import { normalizeQuestion, musicScheduleShortcut, resolveConnectSongRequest, un
 
 import { respondToScaleHistory, type ScaleHistoryAction, type ScaleHistoryPending } from './whatsappScaleHistory';
 
+import { respondToAttendance, type AttendanceAction, type AttendancePending } from './whatsappAttendance';
+
 export type MusicDialogueLocale = 'pt-BR' | 'en-US' | 'es-ES';
 type SongField = 'tom' | 'cifra' | 'letra';
 export type MusicDialogueAction =
   | { kind: 'prompt'; text: string }
   | { kind: 'query'; question: string; locale: MusicDialogueLocale }
   | { kind: 'link'; locale: MusicDialogueLocale }
-  | ScaleHistoryAction;
+  | ScaleHistoryAction
+  | AttendanceAction;
 
 type Pending =
   | { kind: 'confirmation'; question: string }
   | { kind: 'menu' | 'date' }
   | { kind: 'song'; field: SongField }
-  | ScaleHistoryPending;
+  | ScaleHistoryPending
+  | AttendancePending;
 
 export type MusicDialogueInput = {
   organizationId: string;
@@ -34,7 +38,7 @@ export type MusicDialogueState = {
   actions: Record<string, MusicDialogueAction>;
 };
 export interface WhatsAppMusicDialogueStore {
-  completeScaleHistory?(input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId' | 'eventId'>, result: Extract<ScaleHistoryPending, { kind: 'history-select' }> | null, text: string, nowMs: number): Promise<string | null>;
+  completeMusicLookup?(input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId' | 'eventId'>, result: Extract<ScaleHistoryPending, { kind: 'history-select' }> | AttendancePending | null, text: string, nowMs: number): Promise<string | null>;
   advanceMusicDialogue(input: MusicDialogueInput, nowMs: number): Promise<MusicDialogueAction | null>;
   reserveMusicVoice(input: { organizationId: string; phoneNumberId: string; eventId: string }, nowMs: number): Promise<'reserved' | 'duplicate' | 'limit'>;
   hasMusicScaleContext(input: Pick<MusicDialogueInput, 'organizationId' | 'conversationId'>): Promise<boolean>;
@@ -87,7 +91,7 @@ export function normalizeMusicQuestionForWhatsApp(text: string): string {
 const alternatives = {
   'pt-BR': {
     welcome: 'Oi! Sou o atendimento do MusicScale. Posso ajudar com sua escala, o repertório e as músicas. ',
-    choices: 'Sobre o que você quer perguntar?\n1. Escala de hoje\n2. Próxima escala\n3. Escala de outra data\n4. Repertório\n5. Tom\n6. Cifra\n7. Letra\n8. Minha presença\n9. Outro assunto\nDigite o número ou escreva sua pergunta. Para consultar o histórico ou copiar uma escala com acesso de liderança, escreva “escalas passadas”.',
+    choices: 'Sobre o que você quer perguntar?\n1. Escala de hoje\n2. Próxima escala\n3. Escala de outra data\n4. Repertório\n5. Tom\n6. Cifra\n7. Letra\n8. Minha presença\n9. Outro assunto\nDigite o número ou escreva sua pergunta. Para registrar presença, escreva “responder à escala”. Para ver o histórico de liderança, escreva “escalas passadas”.',
     rejected: 'Certo, vamos de novo. ', unknown: 'Ainda não consegui entender. ', other: 'Pode escrever sua pergunta do seu jeito. Se quiser falar com a equipe, digite “atendente”.',
     date: 'Que dia você quer consultar? Envie a data completa, por exemplo 06/12/2026.',
     song: 'Qual é o nome da música?', confirm: 'Você quer consultar {topic}? Responda Sim ou Não.',
@@ -173,6 +177,8 @@ function respond(question: string, pending: Pending | null, locale: MusicDialogu
   const prompt = (text: string, next: Pending | null) => ({ action: { kind: 'prompt' as const, text }, pending: next });
   const menu = (intro = '') => prompt(intro + copy.choices, { kind: 'menu' });
   if (requestsWhatsAppLink(question)) return { action: { kind: 'link', locale }, pending: null };
+  const attendance = respondToAttendance(question, pending?.kind === 'attendance-choice' || pending?.kind === 'attendance-confirm' ? pending : null, locale);
+  if (attendance) return attendance;
   const scalePending = pending && (pending.kind.startsWith('history-') || pending.kind.startsWith('clone-')) ? pending as ScaleHistoryPending : null;
   const scaleHistory = respondToScaleHistory(question, scalePending, locale);
   if (scaleHistory) return scaleHistory;
@@ -218,7 +224,9 @@ export function applyMusicDialogue(previous: MusicDialogueState | null, input: M
   }
   const current = previous && previous.expiresAt > nowMs ? previous : null;
   if (current && Object.hasOwn(current.actions, input.eventId)) {
-    return { state: current, decision: current.actions[input.eventId], duplicate: true };
+    const action = current.actions[input.eventId];
+    const superseded = action.kind === 'attendance-save' && Object.keys(current.actions).at(-1) !== input.eventId;
+    return { state: current, decision: superseded ? null : action, duplicate: true };
   }
   if (current && input.occurredAt < current.occurredAt) return { state: current, decision: null, duplicate: true };
   const locale = current?.pending ? current.locale : input.locale;

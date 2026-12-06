@@ -1,3 +1,4 @@
+import { attendanceIntent } from '../runtime/whatsappAttendance';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { resolveConnectCoreIntent } from '../runtime/connectCore';
 import { understandConnectQuestion, requestsWhatsAppLink } from '../runtime/connectQuestionUnderstanding';
@@ -57,7 +58,7 @@ function unambiguousDomainHint(clean: string): { product: ConnectProduct | null;
     /\b(?:casa de paz|casas de paz|primeiro contato|integracao de visitantes|first contact)\b/u.test(clean);
   const musicQuestion = normalizeMusicQuestionForWhatsApp(clean);
   const understanding = understandConnectQuestion(musicQuestion, true);
-  const music = understanding.intent !== 'unknown' || understanding.clarification === 'schedule_choice' || requestsWhatsAppLink(clean) ||
+  const music = attendanceIntent(clean) !== null || understanding.intent !== 'unknown' || understanding.clarification === 'schedule_choice' || requestsWhatsAppLink(clean) ||
     /\b(?:louvor|repertorio|cifra|cifras|escalas?|escalad[oa]s?|presenca|confirmacao|tom|letra|escala de louvor|escalas de louvor|worship|setlist|chords|repertoire|alabanza)\b/u.test(clean);
   const matches: ConnectProduct[] = [];
   if (music) matches.push('musicscale');

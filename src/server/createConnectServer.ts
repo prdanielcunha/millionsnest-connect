@@ -1,3 +1,4 @@
+import { MusicScaleAttendanceHttpTool } from '../core/runtime/musicScaleAttendanceHttpTool';
 import { FirestoreLumeviaPricingStore } from '../core/routing/firestoreLumeviaPricingStore';
 import { LUMEVIA_PRICING_VERSION, type LumeviaCatalog } from '../core/routing/lumeviaPricing';
 import { createPublicSupportContactHttpHandler } from '../core/routing/publicSupportContactHttpHandler';
@@ -520,6 +521,10 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
               whatsappAssistOrchestrator = new WhatsAppAssistOrchestrator({
                 registry,
                 musicDialogue,
+                attendance: musicDialogue && env.MUSICSCALE_ORIGIN?.trim()
+                  ? new MusicScaleAttendanceHttpTool(env.MUSICSCALE_ORIGIN.trim(),
+                    new HubSessionContextHttpProvider({ hubOrigin, fetchImpl: options.fetchImpl }), options.fetchImpl)
+                  : undefined,
                 scaleHistory: musicDialogue && env.MUSICSCALE_ORIGIN?.trim()
                   ? new MusicScaleHistoryHttpTool(env.MUSICSCALE_ORIGIN.trim(),
                     new HubSessionContextHttpProvider({ hubOrigin, fetchImpl: options.fetchImpl }), options.fetchImpl)

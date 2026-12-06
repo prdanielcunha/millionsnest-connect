@@ -1,3 +1,5 @@
+import type { MusicScaleAttendanceHttpTool } from './musicScaleAttendanceHttpTool';
+import { attendanceCopy, attendancePrompt, type AttendanceAction } from './whatsappAttendance';
 import { createHash } from 'node:crypto';
 import type { MusicScaleHistoryHttpTool } from './musicScaleHistoryHttpTool';
 import { renderScaleHistory, scaleHistoryReply, type ScaleHistoryAction } from './whatsappScaleHistory';
@@ -51,7 +53,7 @@ export function localeFromText(text: string): SupportedLocale {
     .toLowerCase();
 
   if (
-    /\b(what|my|next|schedules?|songs|playing|confirmed|chords|chart)\b/.test(normalized)
+    /\b(what|my|next|schedules?|songs|playing|confirmed|attendance|chords|chart)\b/.test(normalized)
   ) return 'en-US';
   if (
     /\b(cual|mi|canciones|asistencia|estoy|turnos?|necesito|puedes)\b/.test(normalized)
@@ -262,6 +264,7 @@ export class WhatsAppAssistOrchestrator {
     now?: () => Date;
     musicDialogue?: WhatsAppMusicDialogueStore;
     scaleHistory?: MusicScaleHistoryHttpTool;
+    attendance?: MusicScaleAttendanceHttpTool;
     voice?: { download: (phoneNumberId: string, mediaId: string) => Promise<Buffer>; transcribe: (audio: Buffer) => Promise<string> };
     responseGuard?: (event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>) => Promise<boolean>;
     resumeGuard?: (event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>) => Promise<boolean>;
@@ -384,15 +387,15 @@ export class WhatsAppAssistOrchestrator {
         organizationId: original.organizationId, conversationId: original.conversationId,
         eventId: digest(original.providerMessageId),
       }, this.now().getTime());
-      if (action?.kind === 'query') {
+      if (action?.kind === 'query' || action?.kind === 'attendance-preview') {
         const event = {
           kind: 'message' as const, providerMessageId: original.providerMessageId,
           from: original.senderRef, phoneNumberId: original.recipientRef,
           timestamp: String(Math.floor(Date.parse(original.occurredAt) / 1000)),
-          messageType: original.messageType, text: original.body ?? action.question,
+          messageType: original.messageType, text: original.body ?? (action.kind === 'query' ? action.question : 'responder à escala'),
         };
         if (!this.options.resumeGuard || await this.options.resumeGuard(event)) {
-          await this.processMessage(event, action);
+          await this.processMessage(event, action.kind === 'query' ? action : undefined);
           answerTriggered = true;
         }
       }
@@ -492,6 +495,10 @@ export class WhatsAppAssistOrchestrator {
         await this.sendLinkPrompt({ event, channelOrganizationId: connection.organizationId, conversationId, channelIdentityRef, locale: action.locale });
         return;
       }
+      if (action.kind === 'attendance-preview' || action.kind === 'attendance-save') {
+        await this.processAttendance(event, action, connection.organizationId, conversationId, channelIdentityRef);
+        return;
+      }
       if (action.kind === 'history' || action.kind === 'clone') {
         await this.processScaleHistory(event, action, connection.organizationId, conversationId, channelIdentityRef);
         return;
@@ -549,6 +556,42 @@ export class WhatsAppAssistOrchestrator {
     });
   }
 
+  private async processAttendance(event: InboundMessage, action: AttendanceAction, channelOrganizationId: string,
+    conversationId: string, channelIdentityRef: string): Promise<void> {
+    const eventId = digest(event.providerMessageId);
+    const scope = { organizationId: channelOrganizationId, conversationId, eventId };
+    const tool = this.options.attendance;
+    let reply: string | null = attendanceCopy(action.locale, 'unavailable');
+    try {
+      const authorized = tool && await this.resolveLinkedSession(channelOrganizationId, channelIdentityRef);
+      if (authorized && tool) {
+        const { session, idToken } = authorized;
+        const result = await tool.run({ action, authToken: idToken, actorUid: session.userId,
+          organizationId: session.organizationId, confirmationId: eventId });
+        if (result.kind === 'preview' && action.kind === 'attendance-preview') {
+          const prompt = attendancePrompt(result.target, action.status, action.locale);
+          const completed = await this.options.musicDialogue?.completeMusicLookup?.(scope, prompt.pending, prompt.text, this.now().getTime());
+          if (!completed) return;
+          reply = completed;
+        } else if (result.kind === 'saved' && action.kind === 'attendance-save') {
+          reply = attendanceCopy(action.locale, 'saved', action.target, action.status);
+        } else if (result.kind === 'error') {
+          reply = attendanceCopy(action.locale, result.reason);
+        }
+      } else if (tool) {
+        reply = action.kind === 'attendance-preview' ? null : attendanceCopy(action.locale, 'denied');
+      }
+    } catch {
+      this.options.logger?.warn?.('CONNECT_WHATSAPP_ATTENDANCE_UNAVAILABLE', { action: action.kind });
+    }
+    if (reply === null) {
+      await this.sendLinkPrompt({ event, channelOrganizationId, conversationId, channelIdentityRef, locale: action.locale });
+      return;
+    }
+    await this.options.replyService.send({ organizationId: channelOrganizationId, conversationId,
+      requestId: requestId('answer', event.providerMessageId), phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text: reply });
+  }
+
   private async processScaleHistory(event: InboundMessage, action: ScaleHistoryAction,
     channelOrganizationId: string, conversationId: string, channelIdentityRef: string): Promise<void> {
     const tool = this.options.scaleHistory;
@@ -563,8 +606,8 @@ export class WhatsAppAssistOrchestrator {
           organizationId: session.organizationId, confirmationId: eventId });
         if (result.kind === 'history') {
           const text = renderScaleHistory(result.choices, result.more, action.locale);
-          if (!store?.completeScaleHistory) return;
-          const completed = await store.completeScaleHistory({ organizationId: channelOrganizationId, conversationId, eventId },
+          if (!store?.completeMusicLookup) return;
+          const completed = await store.completeMusicLookup({ organizationId: channelOrganizationId, conversationId, eventId },
             result.choices.length ? { kind: 'history-select', choices: result.choices,
               actorUid: session.userId, targetOrganizationId: session.organizationId } : null, text, this.now().getTime());
           if (!completed) return;
