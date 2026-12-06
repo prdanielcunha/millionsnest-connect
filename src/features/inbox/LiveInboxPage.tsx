@@ -483,9 +483,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     (item) => item.id === 'message_content_store' && item.status === 'ready',
   ) ?? false;
   const internalNotesEnabled = readiness?.internalNotesEnabled === true;
-  const humanReplyReady = readiness?.foundations.some(
-    (item) => item.id === 'human_reply' && item.status === 'ready',
-  ) ?? false;
+  const humanReplyReady = selectedId.startsWith('instagram_')
+    ? readiness?.instagramReplyReady === true
+    : readiness?.foundations.some((item) => item.id === 'human_reply' && item.status === 'ready') ?? false;
 
   const load = async () => {
     const sequence = ++loadSequenceRef.current;
