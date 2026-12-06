@@ -167,6 +167,7 @@ let toolCalls = 0;
 let transcriptions = 0;
 let bindingAllowed = true;
 const originals = new Map<string, WhatsAppInboundMessage>();
+const nativeOutbox: any[] = [];
 const core = new ConnectCoreService({ async resolve() { return { status: 'resolved', context: {
   actorUid: 'authorized-user', organizationId: 'church', organizationRole: 'member', systemRole: null,
   globalAccess: false, capabilities: [], permissions: ['scales.read'], appAccess: { musicscale: true },
@@ -185,17 +186,19 @@ const orchestrator = new WhatsAppAssistOrchestrator({
   },
   core,
   messageStore: { async getByProviderMessageId({ providerMessageId: id }: { providerMessageId: string }) {
+    const outbound = nativeOutbox.find(message => message.providerMessageId === id);
+    if (outbound) return outbound;
     const message = originals.get(id);
     return message ? {
       organizationId: channelOrg, conversationId, direction: 'inbound', senderRef: sender, recipientRef: phoneNumberId,
       channel: 'whatsapp', providerMessageId: id, occurredAt: new Date(Number(message.timestamp) * 1000).toISOString(),
       messageType: message.messageType, body: message.text,
     } : null;
-  } } as any,
+  }, async listConversation() { return nativeOutbox; } } as any,
   bindingStore: { async get() { return bindingAllowed ? { grantRef: 'ref', grantSecret: 'secret', targetOrganizationId: 'church', expiresAtMs: nowMs + 10_000 } : null; } } as any,
   hubClient: { async exchangeGrant() { return { organizationId: 'church', userId: 'authorized-user', customToken: 'token' }; } } as any,
   tokenExchanger: { async exchange() { return 'id-token'; } } as any,
-  replyService: { async send(message: { text: string }) { replies.push(message.text); } } as any,
+  replyService: { async send(message: { text: string; interactive?: { menuId: string; rows: { id: string; title: string }[] } }) { replies.push(message.text); if (message.interactive) nativeOutbox.push({ organizationId: channelOrg, conversationId, channel: 'whatsapp', direction: 'outbound', senderRef: phoneNumberId, recipientRef: sender, occurredAt: new Date(nowMs).toISOString(), providerMessageId: 'native-' + nativeOutbox.length, messageType: 'ms-menu:' + message.interactive.menuId, interactive: message.interactive }); } } as any,
   now: () => new Date(nowMs),
   linkRootSecret: 'test-root-secret-with-more-than-thirty-two-characters',
   publicOrigin: 'https://connect.millionsnest.com',
@@ -260,7 +263,7 @@ console.log(`MusicScale WhatsApp dialogue passed: ${count} question variants, co
 
 // Native options are tied to a persisted dialogue event and its exact step.
 {
-  const id = (n: number) => createHash('sha256').update(String(n)).digest('hex');
+  const id = (n: number) => createHash('sha256').update(String(n)).digest('hex').slice(0, 32);
   const first = applyMusicDialogue(null, input('menu', id(101)), nowMs);
   assert.equal(first.decision?.kind, 'prompt');
   if (first.decision?.kind !== 'prompt') throw Error('Missing native menu');
@@ -286,4 +289,33 @@ console.log(`MusicScale WhatsApp dialogue passed: ${count} question variants, co
   if (history.decision?.kind !== 'prompt') throw Error('Missing history confirmation');
   assert.equal(history.decision.interactive?.rows.length, 3);
   assert.equal(pick(history.state, 108, history.decision.interactive!.rows[0].id).decision?.kind, 'history');
+}
+
+
+// Integration with the actual orchestrator's 32-character event digest and
+// persisted outbound parent; a native tap must make the same real tool call.
+{
+  bindingAllowed = true;
+  const nativeInbound = async (name: string, text: string, selected?: { id: string; title: string; parentMessageId: string }) => {
+    nowMs += 1000;
+    const evt = { ...audio, audioMediaId: undefined, messageType: selected ? 'interactive' : 'text',
+      providerMessageId: 'wamid.native-' + name, timestamp: String(Math.floor(nowMs / 1000)), text,
+      ...(selected ? { interactiveReply: selected } : {}) };
+    originals.set(evt.providerMessageId, evt);
+    await orchestrator.afterIngest([evt]);
+  };
+  await nativeInbound('menu', 'menu');
+  const home = nativeOutbox.at(-1);
+  assert.ok(home?.interactive.rows.length === 5);
+  await nativeInbound('category', 'menu', { ...home.interactive.rows[0], parentMessageId: home.providerMessageId });
+  const schedule = nativeOutbox.at(-1);
+  assert.notEqual(schedule.providerMessageId, home.providerMessageId);
+  await nativeInbound('today', 'menu', { ...schedule.interactive.rows[0], parentMessageId: schedule.providerMessageId });
+  const confirm = nativeOutbox.at(-1);
+  assert.equal(confirm.interactive.rows.length, 3);
+  const before = toolCalls;
+  await nativeInbound('obsolete', 'menu', { ...home.interactive.rows[0], parentMessageId: home.providerMessageId });
+  assert.equal(toolCalls, before);
+  await nativeInbound('confirm', 'menu', { ...confirm.interactive.rows[0], parentMessageId: confirm.providerMessageId });
+  assert.equal(toolCalls, before + 1);
 }

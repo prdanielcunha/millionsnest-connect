@@ -493,6 +493,10 @@ export class WhatsAppAssistOrchestrator {
         const parent = await this.options.messageStore.getByProviderMessageId({ channel: 'whatsapp', providerMessageId: event.interactiveReply.parentMessageId });
         const age = parent ? this.now().getTime() - Date.parse(parent.occurredAt) : NaN;
         if (!parent || parent.organizationId !== connection.organizationId || parent.conversationId !== conversationId || parent.direction !== 'outbound' || parent.senderRef !== event.phoneNumberId || parent.recipientRef !== event.from || parent.messageType !== 'ms-menu:ms-' + match[1] || !Number.isFinite(age) || age < -30000 || age >= 15 * 60000) return;
+        const history = await this.options.messageStore.listConversation({ organizationId: connection.organizationId, conversationId, limit: 20 });
+        const latestOutbound = [...history].reverse().find(message => message.channel === 'whatsapp' && message.direction === 'outbound' && message.senderRef === event.phoneNumberId && message.recipientRef === event.from);
+        // Clicking a historical menu after another reply or a product switch cannot authorize a write.
+        if (latestOutbound?.providerMessageId !== parent.providerMessageId) return;
         selectionId = event.interactiveReply.id;
       }
       const action = await this.options.musicDialogue.advanceMusicDialogue({

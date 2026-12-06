@@ -222,12 +222,12 @@ function categoryPrompt(category: Category, locale: MusicDialogueLocale) {
 
 function attachNative(action: MusicDialogueAction, pending: Pending | null, locale: MusicDialogueLocale, eventId: string): MusicDialogueAction {
   // Only production's hashed event identifiers can become native selections.
-  if (action.kind !== 'prompt' || !/^[a-f0-9]{64}$/.test(eventId)) return action;
+  if (action.kind !== 'prompt' || !/^[a-f0-9]{32}$/.test(eventId)) return action;
   const rows = menuRows(pending, locale);
   if (!rows) return action;
   const copy = nativeMenus[locale];
   const prefix = eventId.slice(0,32);
-  const body = pending?.kind === 'menu' ? copy.intro + '\n' + copy.category
+  const body = pending?.kind === 'menu' ? (action.text.startsWith(copy.stale) ? copy.stale + '\n' : '') + copy.intro + '\n' + copy.category
     : pending?.kind === 'category' ? copy.category : action.text;
   if (body.length > 1024) return action;
   return { ...action, interactive: {
