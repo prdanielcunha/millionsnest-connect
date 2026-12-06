@@ -44,10 +44,32 @@ export class WhatsAppProductRouting {
       const evidenceRef = createMessageEvidenceRef('whatsapp', event.providerMessageId);
       if (thread.lastEvidenceRef !== evidenceRef) continue;
       const id = routingId(scope.organizationId, event.providerMessageId);
+      // Keep the inbound visible if the official provider rejects a reply.
+      // An ambiguous external delivery must not cause a second outbound attempt.
+      const send = async (requestId: string, text: string): Promise<boolean> => {
+        try {
+          await this.options.replies.send({ ...scope, requestId, phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text });
+          return true;
+        } catch {
+          const latest = await this.options.threads.load(scope);
+          if (latest && latest.lastEvidenceRef === evidenceRef && latest.mode !== 'human' &&
+              latest.assignedTo?.type !== 'user' && !['resolved', 'archived'].includes(latest.status)) {
+            await this.commands.requestHumanReview({ ...scope, requestId: 'wa-20-product-delivery-' + id, evidenceRef, reasonCode: 'automatic_reply_delivery_requires_review' });
+          }
+          return false;
+        }
+      };
+      const acknowledgeReview = async (requestId: string, text: string) => {
+        const latest = await this.options.threads.load(scope);
+        if (latest?.lastEvidenceRef === evidenceRef && latest.status === 'waiting_team' && !latest.assignedTo) {
+          await send(requestId, text);
+        }
+      };
       const interpretedAudio = this.options.musicDialogueEnabled && event.messageType === 'audio' && Boolean(event.text);
       if ((event.messageType !== 'text' && !interpretedAudio) || !event.text) {
         if (thread.mode !== 'human' && thread.assignedTo?.type !== 'user') {
           await this.commands.requestHumanReview({ ...scope, requestId: `wa-20-product-media-${id}`, evidenceRef, reasonCode: 'unsupported_message_human_required' });
+          await acknowledgeReview(`product-media-${id}`, 'Recebi sua mensagem! Não consegui interpretar esse formato por aqui. Deixei a conversa registrada para a equipe. Se puder, escreva sua dúvida em uma frase.');
         }
         continue;
       }
@@ -69,6 +91,11 @@ export class WhatsAppProductRouting {
           // An unavailable configuration cannot silently re-enable a disabled
           // agent or forward a private query. Preserve the inbound and queue it.
           await this.commands.requestHumanReview({ ...scope, requestId: `wa-20-product-config-${id}`, evidenceRef, reasonCode: 'product_agent_configuration_unavailable' });
+          await acknowledgeReview(`product-config-${id}`, {
+            'pt-BR': 'Recebi sua mensagem! Não consegui consultar o atendimento deste aplicativo agora. Deixei a conversa registrada para a equipe continuar com você.',
+            'en-US': 'I received your message! This app’s automated support is unavailable right now. I’ve recorded the conversation for our team.',
+            'es-ES': '¡Recibí tu mensaje! La atención automática de esta aplicación no está disponible ahora. He registrado la conversación para nuestro equipo.',
+          }[locale]);
           continue;
         }
       }
@@ -80,9 +107,7 @@ export class WhatsAppProductRouting {
       }
       const understanding = understandConnectQuestion(musicQuestion, true);
       if (settings?.enabled && decision.kind === 'route' && product === 'musicscale' && understanding.clarification && !this.options.musicDialogueEnabled) {
-        await this.options.replies.send({ ...scope, requestId: `product-guidance-${id}`, phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
-          text: questionGuidance(understanding.clarification, localeFromText(clean), true) });
-        await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-guidance-${id}`, evidenceRef, reasonCode: 'music_query_clarification_required' });
+        if (await send(`product-guidance-${id}`, questionGuidance(understanding.clarification, localeFromText(clean), true))) await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-guidance-${id}`, evidenceRef, reasonCode: 'music_query_clarification_required' });
         continue;
       }
       if (settings?.enabled && decision.kind === 'route' && product === 'musicscale' &&
@@ -93,8 +118,7 @@ export class WhatsAppProductRouting {
       if (settings?.enabled && decision.kind === 'route' && product) {
         const answer = publicProductSupportReply(product, clean, localeFromText(rawQuestion), settings);
         if (answer) {
-          await this.options.replies.send({ ...scope, requestId: `product-agent-${id}`, phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text: answer });
-          await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-agent-${id}`, evidenceRef, reasonCode: `product_${product}_public_support_v1_answered` });
+          if (await send(`product-agent-${id}`, answer)) await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-agent-${id}`, evidenceRef, reasonCode: `product_${product}_public_support_v1_answered` });
           continue;
         }
       }
@@ -104,9 +128,7 @@ export class WhatsAppProductRouting {
           pass.push({ ...event, text: clean });
           continue;
         }
-        await this.options.replies.send({ ...scope, requestId: `product-options-${id}`, phoneNumberId: event.phoneNumberId,
-          recipientPhone: event.from, text: questionGuidance('unknown', localeFromText(clean)) });
-        await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-options-${id}`, evidenceRef, reasonCode: 'music_query_options_offered' });
+        if (await send(`product-options-${id}`, questionGuidance('unknown', localeFromText(clean)))) await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-options-${id}`, evidenceRef, reasonCode: 'music_query_options_offered' });
         continue;
       }
       if (decision.kind === 'route' && product) {
@@ -131,8 +153,8 @@ export class WhatsAppProductRouting {
       };
       const text = decision.kind === 'clarify' ? labels[locale].clarify
         : labels[locale].human.replace('{product}', CONNECT_PRODUCTS[product!].label);
-      await this.options.replies.send({ ...scope, requestId: `product-route-${id}`, phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text });
-      if (decision.kind === 'clarify') {
+      const delivered = await send(`product-route-${id}`, text);
+      if (delivered && decision.kind === 'clarify') {
         await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-clarify-${id}`, evidenceRef, reasonCode: 'product_clarification_required' });
       }
     }
