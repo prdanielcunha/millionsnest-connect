@@ -32,7 +32,7 @@ export class MusicScaleHistoryHttpTool {
     action: ScaleHistoryAction; authToken: string; actorUid: string; organizationId: string; confirmationId: string;
   }): Promise<Result> {
     const { action, authToken, actorUid, organizationId, confirmationId } = input;
-    if (action.kind === 'clone' && (action.actorUid !== actorUid || action.targetOrganizationId !== organizationId)) {
+    if (action.kind === 'clone' && (action.actorUid !== actorUid || action.targetOrganizationId !== organizationId || !/^[a-f0-9]{64}$/.test(confirmationId))) {
       return { kind: 'error', code: 'ACCESS_DENIED' };
     }
     const context = await this.context.resolve({ authToken, requestedOrganizationId: organizationId });

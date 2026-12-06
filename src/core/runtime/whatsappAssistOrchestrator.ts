@@ -603,7 +603,7 @@ export class WhatsAppAssistOrchestrator {
       if (authorized && tool) {
         const { session, idToken } = authorized;
         const result = await tool.run({ action, authToken: idToken, actorUid: session.userId,
-          organizationId: session.organizationId, confirmationId: eventId });
+          organizationId: session.organizationId, confirmationId: createHash('sha256').update(event.providerMessageId).digest('hex') });
         if (result.kind === 'history') {
           const text = renderScaleHistory(result.choices, result.more, action.locale);
           if (!store?.completeMusicLookup) return;

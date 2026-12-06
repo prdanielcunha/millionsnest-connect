@@ -53,9 +53,10 @@ async function main() {
     assert.equal(JSON.parse(String(init?.body)).id, source.id);
     return Response.json({ organizationId: 'org1', id: 'draft1', status: 'draft' });
   });
-  const input = { action: confirmed, authToken: 'test', confirmationId: 'confirm1', actorUid: 'u1', organizationId: 'org1' };
+  const input = { action: confirmed, authToken: 'test', confirmationId: 'a'.repeat(64), actorUid: 'u1', organizationId: 'org1' };
   assert.deepEqual(await tool.run({ ...input, actorUid: 'u2' }), { kind: 'error', code: 'ACCESS_DENIED' });
   assert.deepEqual(await tool.run({ ...input, organizationId: 'org2' }), { kind: 'error', code: 'ACCESS_DENIED' });
+  assert.deepEqual(await tool.run({ ...input, confirmationId: 'a'.repeat(32) }), { kind: 'error', code: 'ACCESS_DENIED' });
   assert.equal(requests, 0);
   assert.deepEqual(await tool.run(input), { kind: 'saved', url: 'https://musicscale.millionsnest.com/scales/draft1' });
   assert.equal(requests, 1);
