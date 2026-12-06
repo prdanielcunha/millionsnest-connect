@@ -23,7 +23,10 @@ export function lumeviaSupportContext(text: string): SupportContext | null {
   }
   const marked = parseSupportContext(text);
   if (marked || text.includes('[mn-support:')) return marked?.product === 'lumevia' ? marked : null;
-  if (!/\blumevia\b/.test(normalize(text))) return null;
+  const clean = normalize(text);
+  const referencesOtherApp = /\b(?:music[ -]?scale|nest[ -]?(?:finance|journey|local|affiliate)|millionsnest)\b/.test(clean);
+  const invitation = /\b(?:convite (?:interativo|digital|em video|cinematografico)|filme de convite)\b/.test(clean);
+  if (referencesOtherApp || !invitation && !/\blumevia\b/.test(clean)) return null;
   return { product: 'lumevia', source: 'whatsapp', topic: topic(text) };
 }
 
@@ -33,7 +36,8 @@ const menu = [
   '*1* · Preços e formatos',
   '*2* · Ver exemplos',
   '*3* · Prazo e personalização',
-  '*4* · Falar com a equipe'
+  '*4* · Falar com a equipe',
+  '*5* · Acompanhar minha encomenda'
 ].join('\n');
 
 const formats = [
@@ -55,6 +59,8 @@ export function lumeviaMenuChoice(text: string) {
   if (clean.split(/\r?\n/,1)[0].trim() === normalize(LUMEVIA_WEBSITE_QUOTE_GREETING)) return null;
   if (/^(?:0[.)]?|4[.)]?|atendente|human[oa])$/.test(clean) ||
       /\b(?:falar com (?:a equipe|a lumevia|alguem|(?:um |uma )?atendente|uma pessoa)|(?:quero|gostaria de) (?:fechar|contratar|encomendar)|pare de responder)\b/.test(clean)) return 'human';
+  if (/^(?:5[.)]?)$/.test(clean) || /\b(?:acompanhar (?:a |o |meu |minha )?(?:encomenda|pedido|projeto)|(?:status|andamento) (?:d[oa] )?(?:meu |minha )?(?:pedido|projeto|encomenda)|como (?:esta|ta|anda) (?:o |a |minha |meu )?(?:pedido|encomenda|projeto)|pagamento (?:do meu pedido|da minha encomenda))\b/.test(clean)) return 'tracking';
+  if (/\b(?:minhas tarefas|fila de producao|projetos para produzir|painel (?:da equipe|de producao))\b/.test(clean)) return 'studio';
   if (/\b(meu pedido|minha encomenda|ja paguei|cancel\w*|reembolso|nao abre|nao funciona|link quebrado)\b/.test(clean)) return 'order';
   if (/\b(cena adicional|cenas extras?|mascote|save the date|lembrete|agradecimento|telao|retrospectiva|identidade visual|efeito exclusivo|adicionais|extras?)\b/.test(clean)) return 'extras';
   if (/\b(como (?:funciona o pagamento|pagar)|(?:forma|formas|condicoes) de pagamento|entrada|parcel\w*|pix|cartao|sinal)\b/.test(clean)) return 'payment';
@@ -65,7 +71,7 @@ export function lumeviaMenuChoice(text: string) {
   if (/\b(quanto tempo|fica pronto|disponibilidade|da tempo|consegue entregar|prazo de entrega)\b/.test(clean)) return 'deadline';
   if (/^(?:2[.)]?|(?:ver )?exemplos|portfolio)$/.test(clean)) return 'examples';
   if (/^(?:3[.)]?|prazos?|personalizacao|prazo e personalizacao)$/.test(clean)) return 'deadline';
-  if (/^(?:menu|opcoes)$/.test(clean)) return 'menu';
+  if (/^(?:menu|opcoes|oi+|ola+|opa|bom dia|boa tarde|boa noite)[.!]*$/.test(clean)) return 'menu';
   return null;
 }
 
@@ -115,6 +121,8 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   if (commercial === 'examples') return 'Veja os convites em ação no nosso portfólio: https://lumevia.millionsnest.com/#trabalhos\n\nResponda *4* se quiser conversar sobre uma dessas ideias, ou *menu* para voltar.';
   if (commercial === 'deadline') return 'O prazo depende da data do evento e da personalização. Podemos conversar sobre tema, história e o jeito de revelar o convite. Responda *4* para a equipe conferir a disponibilidade, ou *menu* para voltar.';
   if (commercial === 'delivery') return 'O filme chega em MP4 para compartilhar pelo WhatsApp. Se você escolher o convite interativo, também recebe um link que abre no navegador do celular. Responda *4* se quiser conversar com a equipe.';
+  if (commercial === 'tracking') return 'Você pode ver o andamento da sua encomenda na sua conta Lumévia. Entre com a conta vinculada ao pedido. Se sua encomenda ainda não aparecer ou se quiser falar sobre um pagamento, responda *4* para conversar com a equipe.\n\nhttps://lumevia.millionsnest.com/conta/';
+  if (commercial === 'studio') return 'A equipe pode conferir a fila de produção, as próximas entregas e as pendências no painel do Studio. Entre com sua conta de trabalho.\n\nhttps://lumevia.millionsnest.com/studio/operations.html';
   if (commercial === 'order') return 'Vou deixar sua mensagem para a equipe acompanhar por aqui. Se tiver a referência da encomenda à mão, pode mandar na mesma conversa.';
   if (commercial === 'human') return 'Combinado! A equipe da Lumévia Studio vai continuar com você por aqui. Se quiser, pode mandar mais detalhes da sua ideia na mesma conversa.';
   if (commercial === 'menu') return 'Como podemos ajudar? Responda com o número da opção.\n\n' + menu;
