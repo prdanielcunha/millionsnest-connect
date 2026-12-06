@@ -1,3 +1,4 @@
+import type { WhatsAppInteractive } from '../channels/metaWhatsAppProvider';
 import { normalizeQuestion, musicScheduleShortcut, resolveConnectSongRequest, understandConnectQuestion, requestsWhatsAppLink } from './connectQuestionUnderstanding';
 
 import { respondToScaleHistory, type ScaleHistoryAction, type ScaleHistoryPending } from './whatsappScaleHistory';
@@ -7,7 +8,7 @@ import { respondToAttendance, type AttendanceAction, type AttendancePending } fr
 export type MusicDialogueLocale = 'pt-BR' | 'en-US' | 'es-ES';
 type SongField = 'tom' | 'cifra' | 'letra';
 export type MusicDialogueAction =
-  | { kind: 'prompt'; text: string }
+  | { kind: 'prompt'; text: string; interactive?: WhatsAppInteractive }
   | { kind: 'query'; question: string; locale: MusicDialogueLocale }
   | { kind: 'link'; locale: MusicDialogueLocale }
   | ScaleHistoryAction
@@ -16,6 +17,7 @@ export type MusicDialogueAction =
 type Pending =
   | { kind: 'confirmation'; question: string }
   | { kind: 'menu' | 'date' }
+  | { kind: 'category'; category: 'schedules' | 'songs' | 'attendance' }
   | { kind: 'song'; field: SongField }
   | ScaleHistoryPending
   | AttendancePending;
@@ -27,6 +29,7 @@ export type MusicDialogueInput = {
   occurredAt: string;
   question: string;
   locale: MusicDialogueLocale;
+  selectionId?: string;
 };
 export type MusicDialogueState = {
   organizationId: string;
@@ -171,11 +174,80 @@ function confirmedQuery(question: string, understanding: ReturnType<typeof under
   return day ? `minha escala de ${day}` : 'minha próxima escala';
 }
 
+
+type Category = 'schedules' | 'songs' | 'attendance';
+type MenuRow = readonly [key: string, title: string, command: string];
+const nativeMenus = {
+  'pt-BR': {
+    button: 'Ver opções', intro: 'Como posso ajudar no MusicScale?', category: 'O que você gostaria de fazer?',
+    home: [['schedules','Escalas','category:schedules'],['songs','Músicas e repertório','category:songs'],['attendance','Minha presença','category:attendance'],['history','Histórico e clonagem','escalas passadas'],['other','Outro assunto','9']],
+    schedules: [['today','Escala de hoje','minha escala de hoje'],['next','Próxima escala','minha próxima escala'],['date','Outra data','consultar escala por data'],['back','Voltar','menu']],
+    songs: [['repertoire','Repertório','repertório'],['key','Tom','tom'],['chart','Cifra','cifra'],['lyrics','Letra','letra'],['back','Voltar','menu']],
+    attendance: [['status','Consultar presença','minha presença'],['register','Registrar presença','responder à escala'],['back','Voltar','menu']],
+    confirm: [['yes','Sim','sim'],['no','Não','não'],['back','Voltar ao menu','menu']],
+    stale: 'Essa opção pertence a um menu anterior. Escolha novamente.',
+  },
+  'en-US': {
+    button: 'View options', intro: 'How can I help with MusicScale?', category: 'What would you like to do?',
+    home: [['schedules','Schedules','category:schedules'],['songs','Songs and setlist','category:songs'],['attendance','My attendance','category:attendance'],['history','History and copying','escalas passadas'],['other','Something else','9']],
+    schedules: [['today','Today’s schedule','minha escala de hoje'],['next','Next schedule','minha próxima escala'],['date','Another date','consultar escala por data'],['back','Back','menu']],
+    songs: [['repertoire','Setlist','repertório'],['key','Key','tom'],['chart','Chords','cifra'],['lyrics','Lyrics','letra'],['back','Back','menu']],
+    attendance: [['status','Check attendance','minha presença'],['register','Respond to schedule','responder à escala'],['back','Back','menu']],
+    confirm: [['yes','Yes','sim'],['no','No','não'],['back','Back to menu','menu']],
+    stale: 'That option belongs to an earlier menu. Please choose again.',
+  },
+  'es-ES': {
+    button: 'Ver opciones', intro: '¿Cómo puedo ayudarte con MusicScale?', category: '¿Qué te gustaría hacer?',
+    home: [['schedules','Turnos','category:schedules'],['songs','Canciones y repertorio','category:songs'],['attendance','Mi asistencia','category:attendance'],['history','Historial y clonación','escalas passadas'],['other','Otro tema','9']],
+    schedules: [['today','Turno de hoy','minha escala de hoje'],['next','Próximo turno','minha próxima escala'],['date','Otra fecha','consultar escala por data'],['back','Volver','menu']],
+    songs: [['repertoire','Repertorio','repertório'],['key','Tono','tom'],['chart','Acordes','cifra'],['lyrics','Letra','letra'],['back','Volver','menu']],
+    attendance: [['status','Consultar asistencia','minha presença'],['register','Registrar asistencia','responder à escala'],['back','Volver','menu']],
+    confirm: [['yes','Sí','sim'],['no','No','não'],['back','Volver al menú','menu']],
+    stale: 'Esa opción pertenece a un menú anterior. Elige de nuevo.',
+  },
+} as const;
+
+function menuRows(pending: Pending | null, locale: MusicDialogueLocale): readonly MenuRow[] | null {
+  const copy = nativeMenus[locale];
+  if (pending?.kind === 'menu') return copy.home;
+  if (pending?.kind === 'category') return copy[pending.category];
+  if (pending && ['confirmation','history-confirm','clone-confirm','clone-band','attendance-confirm'].includes(pending.kind)) return copy.confirm;
+  return null;
+}
+
+function categoryPrompt(category: Category, locale: MusicDialogueLocale) {
+  const copy = nativeMenus[locale];
+  return [copy.category, '', ...copy[category].map((row, index) => (index + 1) + '. ' + row[1])].join('\n');
+}
+
+function attachNative(action: MusicDialogueAction, pending: Pending | null, locale: MusicDialogueLocale, eventId: string): MusicDialogueAction {
+  // Only production's hashed event identifiers can become native selections.
+  if (action.kind !== 'prompt' || !/^[a-f0-9]{32}$/.test(eventId)) return action;
+  const rows = menuRows(pending, locale);
+  if (!rows) return action;
+  const copy = nativeMenus[locale];
+  const prefix = eventId.slice(0,32);
+  const body = pending?.kind === 'menu' ? (action.text.startsWith(copy.stale) ? copy.stale + '\n' : '') + copy.intro + '\n' + copy.category
+    : pending?.kind === 'category' ? copy.category : action.text;
+  if (body.length > 1024) return action;
+  return { ...action, interactive: {
+    menuId: 'ms-' + prefix, body,
+    ...(rows.length > 3 ? { listButton: copy.button } : {}),
+    rows: rows.map(row => ({ id: 'ms:' + prefix + ':' + row[0], title: row[1] })),
+  } };
+}
+
 function respond(question: string, pending: Pending | null, locale: MusicDialogueLocale): { action: MusicDialogueAction; pending: Pending | null } {
   const copy = alternatives[locale];
-  const clean = normalizeQuestion(question);
+  let clean = normalizeQuestion(question);
   const prompt = (text: string, next: Pending | null) => ({ action: { kind: 'prompt' as const, text }, pending: next });
   const menu = (intro = '') => prompt(intro + copy.choices, { kind: 'menu' });
+  if (pending?.kind === 'category') {
+    const rows = nativeMenus[locale][pending.category];
+    const index = /^([1-5])[.)]?$/.exec(clean)?.[1];
+    if (index && !rows[Number(index)-1]) return prompt(categoryPrompt(pending.category, locale), pending);
+    if (index) { question = rows[Number(index)-1][2]; clean = normalizeQuestion(question); pending = null; }
+  }
   if (requestsWhatsAppLink(question)) return { action: { kind: 'link', locale }, pending: null };
   // A menu reset abandons pending confirmations without executing writes.
   if (/^(?:menu|opcoes|options|opciones|inicio|start over|volver al inicio)[ .!?]*$/.test(clean)) return menu();
@@ -240,7 +312,27 @@ export function applyMusicDialogue(previous: MusicDialogueState | null, input: M
   }
   if (current && input.occurredAt < current.occurredAt) return { state: current, decision: null, duplicate: true };
   const locale = current?.pending ? current.locale : input.locale;
-  const { action, pending } = respond(input.question, current?.pending ?? null, locale);
+  let result: ReturnType<typeof respond>;
+  if (input.selectionId) {
+    const lastEventId = current && Object.keys(current.actions).at(-1);
+    const last = lastEventId && current?.actions[lastEventId];
+    const rows = menuRows(current?.pending ?? null, locale);
+    const selected = lastEventId && last && last.kind === 'prompt' && last.interactive?.rows.some(row => row.id === input.selectionId)
+      ? rows?.find(row => input.selectionId === 'ms:' + lastEventId.slice(0,32) + ':' + row[0]) : undefined;
+    if (!selected) {
+      const reset = respond('menu', null, locale);
+      result = { ...reset, action: { kind: 'prompt', text: nativeMenus[locale].stale + '\n\n' + alternatives[locale].choices } };
+    } else if (selected[2].startsWith('category:')) {
+      const category = selected[2].slice(9) as Category;
+      result = { action: { kind: 'prompt', text: categoryPrompt(category, locale) }, pending: { kind: 'category', category } };
+    } else {
+      result = respond(selected[2], current?.pending ?? null, locale);
+    }
+  } else {
+    result = respond(input.question, current?.pending ?? null, locale);
+  }
+  const { pending } = result;
+  const action = attachNative(result.action, pending, locale, input.eventId);
   const actions = Object.fromEntries([...Object.entries(current?.actions ?? {}).slice(-19), [input.eventId, action]]);
   return { state: {
     organizationId: input.organizationId, conversationId: input.conversationId,
