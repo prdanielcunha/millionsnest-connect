@@ -9,6 +9,7 @@ import { localeFromText } from '../runtime/whatsappAssistOrchestrator';
 import { requestsScaleHistory } from '../runtime/whatsappScaleHistory';
 import { understandConnectQuestion, questionGuidance, musicScheduleShortcut, requestsWhatsAppLink } from '../runtime/connectQuestionUnderstanding';
 import { CONNECT_PRODUCTS, routingId, type ConnectProduct, type ProductRouteStore } from './productRouting';
+import { parseSupportContext } from './supportIntake';
 import { publicProductSupportReply } from '../agents/productAgentProfiles';
 import { defaultAgentSettings, type ProductAgentSettings, type ProductAgentSettingsStore } from '../agents/productAgentSettings';
 
@@ -51,7 +52,13 @@ export class WhatsAppProductRouting {
       }
       const decision = await this.options.routes.decide({ ...scope, eventId: id, occurredAt: original.occurredAt, text: interpretedAudio ? event.text : original.body ?? '' }, now.getTime(), this.options.originSecret);
       if (!decision || thread.mode === 'human' || thread.assignedTo?.type === 'user') continue;
-      const clean = (interpretedAudio ? event.text : original.body ?? '').replace(/\[mn-origin:[^\]]*\]/g, '').trim();
+      const body = interpretedAudio ? event.text : original.body ?? '';
+      const rawQuestion = body.replace(/\[mn-(?:origin|support):[^\]]*\]/g, '').trim();
+      const menuEntry = decision.source === 'menu_selection' || decision.source === 'support_entry' && parseSupportContext(body)?.topic === 'help';
+      const locale = localeFromText(rawQuestion);
+      const menuQuestion = { 'pt-BR': 'Como você pode me ajudar?', 'en-US': 'How can you help?', 'es-ES': '¿Cómo puedes ayudar?' };
+      const clean = menuEntry && (decision.source === 'menu_selection' || /^(?:ol[aá]! preciso de atendimento sobre|hello! i need support with|¡hola! necesito ayuda con)/i.test(rawQuestion))
+        ? menuQuestion[locale] : rawQuestion;
       const product = decision.product;
       let settings: ProductAgentSettings | null = null;
       if (decision.kind === 'route' && product) {
@@ -65,6 +72,11 @@ export class WhatsAppProductRouting {
         }
       }
       const musicQuestion = musicScheduleShortcut(clean);
+      if (settings?.enabled && product === 'musicscale' && this.options.musicDialogueEnabled
+        && (menuEntry && clean !== rawQuestion || /^(?:oi+|ol[aá]+|opa|bom dia|boa tarde|boa noite|hello|hi|hola|menu|op[cç][oõ]es|music[ -]?scale)[ .!?]*$/i.test(clean))) {
+        pass.push({ ...event, text: clean });
+        continue;
+      }
       const understanding = understandConnectQuestion(musicQuestion, true);
       if (settings?.enabled && decision.kind === 'route' && product === 'musicscale' && understanding.clarification && !this.options.musicDialogueEnabled) {
         await this.options.replies.send({ ...scope, requestId: `product-guidance-${id}`, phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
@@ -78,7 +90,7 @@ export class WhatsAppProductRouting {
         continue;
       }
       if (settings?.enabled && decision.kind === 'route' && product) {
-        const answer = publicProductSupportReply(product, clean, localeFromText(clean), settings);
+        const answer = publicProductSupportReply(product, clean, localeFromText(rawQuestion), settings);
         if (answer) {
           await this.options.replies.send({ ...scope, requestId: `product-agent-${id}`, phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text: answer });
           await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-agent-${id}`, evidenceRef, reasonCode: `product_${product}_public_support_v1_answered` });
@@ -111,11 +123,10 @@ export class WhatsAppProductRouting {
             reasonCode: `product_${product}_owner_unavailable` });
         }
       }
-      const locale = localeFromText(clean);
       const labels = {
-        'pt-BR': { clarify: 'Sobre qual aplicativo você precisa de ajuda: MusicScale, NestFinance ou NestJourney?', human: 'Sua solicitação sobre {product} precisa de atendimento humano. Ela está registrada nesta conversa para a equipe acompanhar.' },
-        'en-US': { clarify: 'Which app do you need help with: MusicScale, NestFinance or NestJourney?', human: 'Your {product} request needs human support. It is recorded in this conversation for the team to follow up.' },
-        'es-ES': { clarify: '¿Sobre qué aplicación necesitas ayuda: MusicScale, NestFinance o NestJourney?', human: 'Tu solicitud de {product} necesita atención humana. Está registrada en esta conversación para que el equipo la atienda.' },
+        'pt-BR': { clarify: 'Oi! Sou o atendimento automático da MillionsNest. Sobre qual aplicativo você quer conversar?\n1. MusicScale · escalas e louvor\n2. NestFinance · gestão financeira\n3. NestJourney · acolhimento e discipulado\nPara convites e orçamentos, escreva *Lumévia*. Para outro app, pode mandar o nome.', human: 'Sua solicitação sobre {product} precisa de atendimento humano. Ela está registrada nesta conversa para a equipe acompanhar.' },
+        'en-US': { clarify: 'Hi! Which app can I help with?\n1. MusicScale\n2. NestFinance\n3. NestJourney\nFor invitations, type *Lumévia*. You can also type another app’s name.', human: 'Your {product} request needs human support. It is recorded in this conversation for the team to follow up.' },
+        'es-ES': { clarify: '¡Hola! ¿Con qué aplicación te ayudo?\n1. MusicScale\n2. NestFinance\n3. NestJourney\nPara invitaciones, escribe *Lumévia*. También puedes escribir el nombre de otra aplicación.', human: 'Tu solicitud de {product} necesita atención humana. Está registrada en esta conversación para que el equipo la atienda.' },
       };
       const text = decision.kind === 'clarify' ? labels[locale].clarify
         : labels[locale].human.replace('{product}', CONNECT_PRODUCTS[product!].label);
