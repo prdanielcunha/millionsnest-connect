@@ -1,3 +1,4 @@
+import { attendanceIntent } from '../runtime/whatsappAttendance';
 import type { WhatsAppNormalizedEvent } from '../channels/whatsappOfficial';
 import type { WhatsAppConnectionRegistry } from '../channels/whatsappConnectionRegistry';
 import { createConversationIdFromChannelIdentity, createMessageEvidenceRef, type ConnectMessageContentStore } from '../inbox/messageContentStore';
@@ -85,7 +86,7 @@ export class WhatsAppProductRouting {
         continue;
       }
       if (settings?.enabled && decision.kind === 'route' && product === 'musicscale' &&
-          (understanding.intent !== 'unknown' || requestsWhatsAppLink(clean) || this.options.musicDialogueEnabled && requestsScaleHistory(clean))) {
+          (understanding.intent !== 'unknown' || requestsWhatsAppLink(clean) || this.options.musicDialogueEnabled && (requestsScaleHistory(clean) || attendanceIntent(clean)))) {
         pass.push({ ...event, text: clean });
         continue;
       }
