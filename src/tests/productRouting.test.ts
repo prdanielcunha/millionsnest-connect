@@ -183,7 +183,7 @@ console.log('Product routing: same number/3 apps, clarification, persistent swit
 
 
 const { publicProductSupportReply } = await import('../core/agents/productAgentProfiles');
-assert.match(publicProductSupportReply('musicscale', 'Quais são as funcionalidades MusicScale?', 'pt-BR') ?? '', /cifras/);
-assert.match(publicProductSupportReply('nestjourney', 'Como funciona NestJourney?', 'pt-BR') ?? '', /discipulado/);
+assert.match(publicProductSupportReply('musicscale', 'Quais são as funcionalidades do MusicScale?', 'pt-BR') ?? '', /cifras/);
+assert.match(publicProductSupportReply('nestjourney', 'Como funciona o NestJourney?', 'pt-BR') ?? '', /discipulado/);
 assert.match(publicProductSupportReply('nestfinance', 'Obrigado', 'pt-BR') ?? '', /Por nada/);
 assert.equal(publicProductSupportReply('nestfinance', 'Qual é meu saldo?', 'pt-BR'), null);
