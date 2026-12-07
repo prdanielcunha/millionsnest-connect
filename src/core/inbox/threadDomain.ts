@@ -313,6 +313,7 @@ export function projectConnectThread(
       case 'THREAD_RESOLVED':
         if(['automated_session_idle','automated_session_manual'].includes(event.payload.reasonCode??'')) {
           next.automatedSessionClosedAt=event.occurredAt; delete next.supportContext; delete next.automatedSessionReopenedEvidenceRef;
+          if(event.payload.reasonCode==='automated_session_manual') delete next.assignedTo;
         }
         next.automationPaused=true;
         break;
