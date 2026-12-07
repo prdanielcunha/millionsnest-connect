@@ -153,6 +153,16 @@ function createFakeFirestore() {
       });
     }
 
+    if(method==='POST'&&url.endsWith(':runQuery')){
+      const q=body.structuredQuery;
+      const [lower,upper]=q.where.compositeFilter.filters;
+      assert.equal(lower.fieldFilter.op,'GREATER_THAN');assert.equal(upper.fieldFilter.op,'LESS_THAN_OR_EQUAL');
+      assert.equal(q.orderBy[0].field.fieldPath,'updatedAt');assert.equal(q.orderBy[0].direction,'ASCENDING');
+      const prefix=documentKeyFromUrl(url).replace(/:runQuery$/,'')+'/inboxThreads/';
+      const rows=[...docs.entries()].filter(([k,d])=>k.startsWith(prefix)&&!k.slice(prefix.length).includes('/')&&(d.fields.updatedAt as any)?.stringValue>lower.fieldFilter.value.stringValue&&(d.fields.updatedAt as any)?.stringValue<=upper.fieldFilter.value.stringValue).sort((a,b)=>(a[1].fields.updatedAt as any).stringValue.localeCompare((b[1].fields.updatedAt as any).stringValue)).slice(0,q.limit).map(([,document])=>({document}));
+      return jsonResponse(200,rows);
+    }
+
     if (method === 'GET') {
       const key = documentKeyFromUrl(url);
 
@@ -396,3 +406,9 @@ equal(
 equal(tokenProvider.calls > 0, true, 'runtime token provider is actually exercised');
 
 console.log(`✅ Passed ${passed} / ${total} tests.`);
+
+const dueAt=(await store.load({organizationId:'org-1',conversationId:'thread-1'}))!.updatedAt;
+const due=await store.listDueByOrganization({organizationId:'org-1',after:new Date(Date.parse(dueAt)-1000).toISOString(),before:dueAt,limit:100});
+equal(due.length,1,'due window includes the exact upper boundary');
+equal((await store.listDueByOrganization({organizationId:'org-2',after:new Date(Date.parse(dueAt)-1000).toISOString(),before:dueAt,limit:100})).length,0,'due query tenant isolation');
+equal((await store.listDueByOrganization({organizationId:'org-1',after:dueAt,before:new Date(Date.parse(dueAt)+1000).toISOString(),limit:100})).length,0,'older boundary is excluded');

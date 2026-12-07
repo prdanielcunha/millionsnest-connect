@@ -49,8 +49,10 @@ export class WhatsAppIdleSessionSweep {
     if(!binding)return {scanned,closed,failed};
     const now=(this.options.now??(()=>new Date()))();
     const commands=new ConnectThreadCommandService(this.options.threads,()=>now);
-    // Bounded scan of recent threads; no unbounded reads or cross-org enumeration.
-    const threads=await this.options.threads.listByOrganization({organizationId:binding.organizationId,limit:100});
+    // Bound the actual storage query to the due interval, oldest first.
+    const query={organizationId:binding.organizationId,after:new Date(+now-24*3600_000).toISOString(),before:new Date(+now-SESSION_IDLE_MS).toISOString(),limit:100};
+    if(!this.options.threads.listDueByOrganization)throw new Error('INBOX_DUE_QUERY_UNAVAILABLE');
+    const threads=await this.options.threads.listDueByOrganization(query);
     for(const thread of threads){
       if(closed+failed>=Math.min(limit,10))break;
       const age=+now-Date.parse(thread.updatedAt);
