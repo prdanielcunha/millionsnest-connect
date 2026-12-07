@@ -267,7 +267,7 @@ console.log(`MusicScale WhatsApp dialogue passed: ${count} question variants, co
   const first = applyMusicDialogue(null, input('menu', id(101)), nowMs);
   assert.equal(first.decision?.kind, 'prompt');
   if (first.decision?.kind !== 'prompt') throw Error('Missing native menu');
-  assert.equal(first.decision.interactive?.rows.length, 6);
+  assert.equal(first.decision.interactive?.rows.length, 7);
   const pick = (previous: MusicDialogueState, n: number, selectionId: string) => applyMusicDialogue(previous, { ...input('menu', id(n)), selectionId }, nowMs);
   const row = first.decision.interactive!.rows[1];
   const songs = pick(first.state, 102, row.id);
@@ -306,7 +306,7 @@ console.log(`MusicScale WhatsApp dialogue passed: ${count} question variants, co
   };
   await nativeInbound('menu', 'menu');
   const home = nativeOutbox.at(-1);
-  assert.ok(home?.interactive.rows.length === 6);
+  assert.ok(home?.interactive.rows.length === 7);
   await nativeInbound('category', 'menu', { ...home.interactive.rows[0], parentMessageId: home.providerMessageId });
   const schedule = nativeOutbox.at(-1);
   assert.notEqual(schedule.providerMessageId, home.providerMessageId);

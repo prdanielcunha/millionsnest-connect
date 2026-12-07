@@ -19,7 +19,8 @@ export function createAutomationEventHandler(store: AutomationJobStore, keys: Re
   };
 }
 export function createAutomationWorkerHandler(worker: InternalAutomationWorker, secret: string, now = () => new Date(),
-  catchup?: { run(limit: number): Promise<{ scanned: number; recovered: number; review: number; retry: number }> }) {
+  catchup?: { run(limit: number): Promise<{ scanned: number; recovered: number; review: number; retry: number }> },
+  idleSessions?: {run(limit:number):Promise<{scanned:number;closed:number;failed:number}>}) {
   return async (req: express.Request, res: express.Response) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!Buffer.isBuffer(req.body) || !verifyAutomationSignature(req.body, 'worker', req.headers['x-connect-timestamp'], req.headers['x-connect-signature'], secret, +now())) {
@@ -35,7 +36,9 @@ export function createAutomationWorkerHandler(worker: InternalAutomationWorker, 
       // Authenticated only. Durable Inbox reconciliation precedes existing
       // leased-job execution; any failure leaves messages for the next run.
       const recovery = catchup ? await catchup.run(limit) : null;
-      res.json({ ...await worker.run(limit), ...(recovery ? { recovery } : {}) });
+      const result=await worker.run(limit);
+      const idle=idleSessions?await idleSessions.run(limit):null;
+      res.json({ ...result, ...(recovery ? { recovery } : {}), ...(idle?{idleSessions:idle}:{}) });
     } catch { res.status(503).json({ code: 'AUTOMATION_WORKER_UNAVAILABLE' }); }
   };
 }

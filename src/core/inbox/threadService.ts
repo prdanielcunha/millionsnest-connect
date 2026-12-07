@@ -4,6 +4,7 @@ import {
   ConnectThreadProjection,
   CreateConnectThreadEventInput,
   createConnectThreadEvent,
+  canCloseAutomatedSession,
 } from './threadDomain';
 import {
   ConnectThreadAppendResult,
@@ -135,17 +136,36 @@ export class ConnectThreadCommandService {
     return this.execute('HUMAN_REVIEW_REQUESTED', command, { reasonCode: command.reasonCode });
   }
 
+  async closeAutomatedSession(command: ReasonedConnectThreadCommand & {expectedVersion:number}):Promise<ConnectThreadProjection|null> {
+    const scope=scopeOf(command),current=await this.store.load(scope);
+    if(!current||current.sourceEventCount!==command.expectedVersion||current.lastEvidenceRef!==command.evidenceRef||!['automated_session_idle','automated_session_manual'].includes(command.reasonCode??''))return null;
+    const events=await this.store.readEvents(scope);
+    if(!canCloseAutomatedSession(current,events))return null;
+    const event=createConnectThreadEvent({...command,eventType:'THREAD_RESOLVED',occurredAt:new Date(Math.max(+(command.occurredAt??this.now()),Date.parse(current.updatedAt)+1))});
+    const result=await this.store.append(event,current.sourceEventCount);
+    return result.kind==='appended'?result.projection:null;
+  }
+
   async resolve(
     command: ReasonedConnectThreadCommand,
   ): Promise<ConnectThreadCommandResult> {
+    if(command.reasonCode?.startsWith('automated_session_'))throw new Error('RESERVED_SESSION_REASON');
     return this.execute('THREAD_RESOLVED', command, {
       reasonCode: command.reasonCode,
     });
   }
 
+  async reopenAutomatedSession(command:ReasonedConnectThreadCommand):Promise<ConnectThreadCommandResult>{
+    const scope=scopeOf(command),current=await this.store.load(scope);
+    if(current?.status!=='resolved'||!current.automatedSessionClosedAt)throw new Error('AUTOMATED_SESSION_NOT_CLOSED');
+    const event=createConnectThreadEvent({...command,eventType:'THREAD_REOPENED',reasonCode:'automated_session_reopened'});
+    return this.store.append(event,current.sourceEventCount);
+  }
+
   async reopen(
     command: ReasonedConnectThreadCommand,
   ): Promise<ConnectThreadCommandResult> {
+    if(command.reasonCode?.startsWith('automated_session_'))throw new Error('RESERVED_SESSION_REASON');
     return this.execute('THREAD_REOPENED', command, {
       reasonCode: command.reasonCode,
     });
