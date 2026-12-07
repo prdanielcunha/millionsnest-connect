@@ -9,6 +9,7 @@ import type {
   ConnectThreadAppendResult,
   ConnectThreadPage,
   ConnectThreadPageQuery,
+  ConnectDueThreadQuery,
   ConnectThreadScope,
   ConnectThreadStore,
 } from './threadStore';
@@ -373,6 +374,27 @@ export class FirestoreConnectThreadStore implements ConnectThreadStore {
     return projections
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.conversationId.localeCompare(b.conversationId))
       .slice(0, limit);
+  }
+
+  async listDueByOrganization(input: ConnectDueThreadQuery): Promise<readonly ConnectThreadProjection[]> {
+    const organizationId=safeSegment(input.organizationId,180),limit=Math.max(1,Math.min(input.limit??100,100));
+    if(!Number.isFinite(Date.parse(input.after))||!Number.isFinite(Date.parse(input.before))||input.after>=input.before)throw new Error('INBOX_DUE_RANGE_INVALID');
+    // Existing single-field updatedAt index. No shared Rules/index migration.
+    const filter=(op:string,value:string)=>({fieldFilter:{field:{fieldPath:'updatedAt'},op,value:{stringValue:value}}});
+    const structuredQuery={from:[{collectionId:'inboxThreads'}],where:{compositeFilter:{op:'AND',filters:[filter('GREATER_THAN',input.after),filter('LESS_THAN_OR_EQUAL',input.before)]}},orderBy:[{field:{fieldPath:'updatedAt'},direction:'ASCENDING'}],limit};
+    const token=await this.tokenProvider.getAccessToken();
+    const response=await this.fetchImpl(`${this.documentsBase}/${encodedPath(['connectOrganizations',organizationId])}:runQuery`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({structuredQuery}),cache:'no-store'});
+    if(!response.ok)throw new Error(`FIRESTORE_DUE_THREADS_${response.status}`);
+    const rows=await response.json() as Array<{document?:FirestoreDocument}>;
+    if(!Array.isArray(rows)||rows.length>limit+1)throw new Error('INBOX_DUE_FORMAT_INVALID');
+    return rows.flatMap(row=>{
+      if(!row.document)return [];
+      const conversationId=readStringField(row.document,'conversationId');
+      if(!conversationId)throw new Error('THREAD_SNAPSHOT_INVALID');
+      const p=parseProjection(row.document,{organizationId,conversationId});
+      if(p.updatedAt<=input.after||p.updatedAt>input.before)throw new Error('INBOX_DUE_RANGE_MISMATCH');
+      return [p];
+    }).slice(0,limit);
   }
 
   async listPageByOrganization(input: ConnectThreadPageQuery): Promise<ConnectThreadPage> {

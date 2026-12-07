@@ -26,7 +26,10 @@ export type ConnectThreadPageQuery = {
   cursor?: string;
 };
 
+export type ConnectDueThreadQuery = {organizationId:string;after:string;before:string;limit?:number};
+
 export interface ConnectThreadStore {
+  listDueByOrganization?(input: ConnectDueThreadQuery): Promise<readonly ConnectThreadProjection[]>;
   load(scope: ConnectThreadScope): Promise<ConnectThreadProjection | null>;
   listByOrganization(input: {
     organizationId: string;
@@ -92,6 +95,13 @@ export class InMemoryConnectThreadStore implements ConnectThreadStore {
     return projections
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.conversationId.localeCompare(b.conversationId))
       .slice(0, limit);
+  }
+
+  async listDueByOrganization(input:ConnectDueThreadQuery):Promise<readonly ConnectThreadProjection[]> {
+    assertScope({organizationId:input.organizationId,conversationId:'due-scope'});
+    const limit=Math.max(1,Math.min(input.limit??100,100));
+    if(!Number.isFinite(Date.parse(input.after))||!Number.isFinite(Date.parse(input.before))||input.after>=input.before)throw new Error('INBOX_DUE_RANGE_INVALID');
+    return [...this.streams.values()].map(projectConnectThread).filter((p):p is ConnectThreadProjection=>!!p&&p.organizationId===input.organizationId&&p.updatedAt>input.after&&p.updatedAt<=input.before).sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)||a.conversationId.localeCompare(b.conversationId)).slice(0,limit);
   }
 
   async readEvents(scope: ConnectThreadScope): Promise<readonly ConnectThreadEvent[]> {
