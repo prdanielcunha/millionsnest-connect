@@ -218,3 +218,72 @@ assert.match(replies.at(-1)!.text, /confirmação de presença/);
 const beforeCrossApp = replies.length;
 await directIngest.ingest([{ ...naturalBuyer, providerMessageId: 'natural-buyer-cross-app', text: 'Qual o preço do NestFinance?' }]);
 assert.equal(replies.length, beforeCrossApp, 'explicit different product must not receive a Lumévia price reply');
+
+{
+  const menuReplies: Array<Parameters<import('../core/inbox/whatsappAssistReplyService').WhatsAppAssistReplyService['send']>[0]> = [];
+  const records: import('../core/inbox/messageContentStore').ConnectMessageContentRecord[] = [];
+  const activeThreads = new InMemoryConnectThreadStore();
+  let sequence = 0;
+  const time = () => new Date(+now + sequence * 2000);
+  const interactiveIngest = new WhatsAppInboxIngestor(registry, {
+    async put(record: typeof records[number]) { records.push(record); },
+    async listConversation(scope: { organizationId: string; conversationId: string }) {
+      return records.filter(record => record.organizationId === scope.organizationId && record.conversationId === scope.conversationId);
+    },
+  } as unknown as ConnectMessageContentStore, activeThreads, time, undefined, {
+    interactiveMenus: true,
+    replies: { async send(input) {
+      const providerMessageId = `native-${menuReplies.length + 1}`;
+      menuReplies.push(input);
+      records.push({
+        ...input, schemaVersion: 1, messageId: providerMessageId, providerMessageId,
+        channel: 'whatsapp', direction: 'outbound', senderRef: input.phoneNumberId, recipientRef: input.recipientPhone,
+        messageType: input.interactive ? `lum-menu:${input.interactive.menuId}` : 'text',
+        body: input.text, deliveryStatus: 'sent', evidenceRef: 'test',
+        occurredAt: time().toISOString(), recordedAt: time().toISOString(),
+      });
+      return { kind: 'sent', providerMessageId, messageId: providerMessageId };
+    } },
+    onFailure(reason) { assert.fail(reason); },
+  });
+  const send = async (text: string, selection?: { id: string; title: string; parentMessageId: string }, sender = 'native-customer') => {
+    sequence++;
+    await interactiveIngest.ingest([{ ...event, from: sender, providerMessageId: `in-${sequence}`,
+      timestamp: String(+time() / 1000), messageType: selection ? 'interactive' : 'text',
+      text: selection ? undefined : text, interactiveReply: selection }]);
+  };
+  const currentMenu = () => menuReplies.at(-1)?.interactive;
+  const tap = (index: number) => {
+    const row = currentMenu()!.rows[index];
+    return send('', { id: row.id, title: row.title, parentMessageId: `native-${menuReplies.length}` });
+  };
+  await send(fullQuote);
+  assert.equal(currentMenu()?.menuId, 'format-cinema');
+  assert.match(currentMenu()!.body, /Daniel[\s\S]+19\/12\/2026[\s\S]+R\$ 119,90/);
+  const firstButton = currentMenu()!.rows[1];
+  await tap(2);
+  assert.equal(currentMenu()?.menuId, 'home');
+  assert.equal(currentMenu()?.rows.length, 7);
+  await send('1');
+  assert.equal(currentMenu()?.menuId, 'formats');
+  await send('1');
+  assert.equal(currentMenu()?.menuId, 'format-cinema', '1 in a submenu selects the first format');
+  await send('', { ...firstButton, parentMessageId: 'native-1' });
+  assert.match(currentMenu()!.body, /menu anterior/);
+  await tap(2);
+  await tap(2);
+  assert.match(currentMenu()!.body, /19\/12\/2026/);
+  await send('Menu');
+  await tap(0);
+  await tap(1);
+  assert.equal(currentMenu()?.menuId, 'format-cinema-experience');
+  await tap(1);
+  assert.match(menuReplies.at(-1)!.text, /equipe da Lumévia Studio vai continuar/);
+  assert.equal(menuReplies.at(-1)!.interactive, undefined);
+  assert.match(records.filter(record => record.direction === 'inbound').at(-1)!.body!, /Pedir proposta · Filme \+ Interativo/);
+  const previous = menuReplies.length;
+  await send('menu');
+  await send('', { ...firstButton, parentMessageId: 'native-1' }, 'other-customer');
+  assert.equal(menuReplies.length, previous, 'handoff and sender isolation prevent unexpected replies');
+  console.log('Lumévia native WhatsApp navigation passed.');
+}

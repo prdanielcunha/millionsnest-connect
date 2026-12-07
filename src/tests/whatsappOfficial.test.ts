@@ -140,4 +140,18 @@ console.log('--- Running Official WhatsApp Adapter Tests ---');
   equal(accepted, 1, 'normalized provider event reaches ingestor');
 }
 
+{
+  for (const type of ['list_reply', 'button_reply']) {
+    const messages = [{
+      id: 'wamid.click', from: '5543999999999', timestamp: '1789820000', type: 'interactive',
+      context: { id: 'wamid.menu' }, interactive: { type, [type]: { id: 'lum:home:prices', title: 'Preços' } },
+    }];
+    const [click] = normalizeWhatsAppWebhookEnvelope({ object: 'whatsapp_business_account',
+      entry: [{ changes: [{ value: { metadata: { phone_number_id: 'phone-01' }, messages } }] }] });
+    equal(click.kind === 'message' && click.interactiveReply?.id, 'lum:home:prices', `${type} delivers a stable action`);
+    equal(click.kind === 'message' && click.interactiveReply?.parentMessageId, 'wamid.menu', `${type} retains parent message`);
+    equal(click.kind === 'message' && click.text, undefined, 'interactive clicks are never routed as ordinary text');
+  }
+}
+
 console.log(`✅ Passed ${passed} / ${total} tests.`);

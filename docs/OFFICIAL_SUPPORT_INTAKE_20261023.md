@@ -41,3 +41,19 @@ stops automatic replies. A new website quote can show the menu again while an
 unassigned conversation is still waiting for the team and no explicit handoff
 was requested. Provider dispatch retains its durable deduplication, daily
 budget and service-window checks.
+
+### Menu interativo da Lumévia no WhatsApp
+
+O caminho comercial usa listas nativas para o menu e o catálogo, com botões
+para os próximos passos. O recibo de um orçamento pelo site aproveita nome,
+formato e data, quando informados. Os preços continuam vindo do catálogo
+vigente. A pessoa pode escrever normalmente ou usar os números da etapa
+atual. A confirmação de andamento continua no portal autenticado.
+
+O último menu enviado é identificado no histórico privado do Inbox, no
+escopo da conversa e do número oficial. Uma seleção também precisa se
+referir à mensagem que abriu esse menu. O encaminhamento humano usa a fila
+existente e pausa o diálogo. Uma rejeição explícita de tipo não suportado
+permite o mesmo menu em texto numerado. Falhas ambíguas de envio não causam
+novo envio. O fluxo permanece limitado à janela de atendimento e usa a
+reserva de envio existente. Não envia modelos proativos.

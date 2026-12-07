@@ -1,3 +1,9 @@
+# 2026-12-06 BRT — reconciliation checkpoint
+
+Production `b08f4b965ee355f0bb611f5f4a919173f046096a` (#421) is confirmed by release [47722727896](https://github.com/prdanielcunha/millionsnest-connect/actions/runs/47722727896) and auth check 47722727894, including canonical Hosting smoke, exact Cloud Run readiness, and recovery repin. The prior independent recovery invoke 47706907797 failed closed on image provenance; do not infer its resolution from repin alone. #418–#421 implement native MusicScale menus, history/attendance selections, the seven-product selector and scoped support handoff. The native WhatsApp operational matrix, source authority, physical iPhone, additional private tools and actual pagination remain outstanding; #226 stays open.
+
+Reconciliation uses the reviewed production snapshot and retains the main-only deterministic VAPID test, generated bundle ignore, protected default-branch recovery dispatch and richer historical documentation. No provider activation, one-off historical workflow replay, shared Rules writes or credential changes are intended. The Git histories are joined with both parents; exact-content parity requires a separately gated promotion of the retained main-only files. The earlier production-only candidate note for the Utility template is superseded by the verified historical record below.
+
 # 2026-10-18 — reviewed shared privacy manifest and verified protected release
 
 This checkpoint supersedes the current-state claims in older dated sections below; those sections retain historical evidence. Operational #226 remains OPEN. Published code, source OFF-image tests and provider metadata verification do not certify enabled delivery or physical-device acceptance.

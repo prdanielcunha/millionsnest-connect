@@ -1,0 +1,113 @@
+name: WhatsApp production delivery diagnostic
+on:
+  push:
+    branches: [production]
+    paths: ['.github/workflows/connect-whatsapp-delivery-diagnostic.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: projects/555464791734/locations/global/workloadIdentityPools/mn-prod-github/providers/github
+          service_account: mn-web-deployer@millionsnest.iam.gserviceaccount.com
+      - name: Count delivery signals without printing requests or messages
+        shell: bash
+        env:
+          META_APP_SECRET: ${{ secrets.CONNECT_WHATSAPP_APP_SECRET }}
+          META_TOKEN: ${{ secrets.CONNECT_WHATSAPP_ACCESS_TOKEN }}
+          META_WABA: ${{ vars.CONNECT_WHATSAPP_WABA_ID }}
+          OFFICIAL_ORG: ${{ vars.CONNECT_WHATSAPP_ORGANIZATION_ID }}
+          META_VERSION: ${{ vars.CONNECT_WHATSAPP_GRAPH_API_VERSION }}
+        run: |
+          python3 - <<'PY'
+          import collections, json, os, re, subprocess, urllib.request
+          token, waba, version = (os.getenv(key, '') for key in ('META_TOKEN', 'META_WABA', 'META_VERSION'))
+          if token and re.fullmatch(r'[0-9]{5,30}', waba) and re.fullmatch(r'v[0-9]+\.[0-9]+', version):
+              try:
+                  request = urllib.request.Request(f'https://graph.facebook.com/{version}/{waba}/subscribed_apps',
+                      headers={'Authorization': 'Bearer ' + token})
+                  result = json.load(urllib.request.urlopen(request, timeout=15))
+                  print('META_SUBSCRIBED_APP_COUNT=' + str(len(result['data'])))
+                  app = result['data'][0].get('whatsapp_business_api_data', {}) if len(result['data']) == 1 else {}
+                  app_id = str(app.get('id', ''))
+                  secret = os.getenv('META_APP_SECRET', '')
+                  if re.fullmatch(r'[0-9]{5,30}', app_id) and secret:
+                      req = urllib.request.Request(f'https://graph.facebook.com/{version}/{app_id}/subscriptions',
+                          headers={'Authorization': 'Bearer ' + app_id + '|' + secret})
+                      subscriptions = json.load(urllib.request.urlopen(req, timeout=15))
+                      configured = [item for item in subscriptions.get('data', []) if item.get('object') == 'whatsapp_business_account']
+                      message_field = any(any((f.get('name') if isinstance(f, dict) else f) == 'messages'
+                          for f in sub.get('fields', [])) for sub in configured)
+                      canonical = any(sub.get('callback_url', '').rstrip('/') == 'https://connect.millionsnest.com/api/channels/whatsapp/webhook' for sub in configured)
+                      print('META_MESSAGES_FIELD=' + str(message_field).lower())
+                      print('META_CANONICAL_CALLBACK=' + str(canonical).lower())
+                      override = result['data'][0].get('override_callback_uri')
+                      print('META_WABA_CALLBACK_OVERRIDE=' + ('canonical' if override == 'https://connect.millionsnest.com/api/channels/whatsapp/webhook' else 'different' if override else 'absent'))
+              except Exception as error:
+                  print(f'META_SUBSCRIPTION_READ_UNAVAILABLE={getattr(error, "code", "transport")}')
+          query = 'resource.type="cloud_run_revision" resource.labels.service_name="connect-api"'
+          filters = {
+              'webhook_posts': query + ' httpRequest.requestMethod="POST" httpRequest.requestUrl:"/api/channels/whatsapp/webhook"',
+              'webhook_app_logs': query + ' ("CONNECT_WHATSAPP_WEBHOOK_ACCEPTED" OR "CONNECT_WHATSAPP_WEBHOOK_INGESTION_FAILED" OR "CONNECT_WHATSAPP_WEBHOOK_SIGNATURE_REJECTED" OR "CONNECT_LUMEVIA_SALES_REPLY_FAILED" OR "CONNECT_LUMEVIA_SALES_REPLY_SENT" OR "CONNECT_LUMEVIA_SALES_REPLY_SKIPPED")'
+          }
+          labels = ['CONNECT_WHATSAPP_WEBHOOK_ACCEPTED', 'CONNECT_WHATSAPP_WEBHOOK_INGESTION_FAILED', 'CONNECT_WHATSAPP_WEBHOOK_SIGNATURE_REJECTED', 'CONNECT_LUMEVIA_SALES_REPLY_FAILED', 'CONNECT_LUMEVIA_SALES_REPLY_SENT', 'CONNECT_LUMEVIA_SALES_REPLY_SKIPPED']
+          reasons = ['THREAD_SNAPSHOT_DRIFT', 'THREAD_VERSION_CONFLICT', 'WHATSAPP_CONNECTION_NOT_MAPPED', 'INBOX_STORAGE_NOT_READY', 'EVENT_ID_COLLISION', 'human_owner', 'human_requested', 'thread_status', 'service_window']
+          for name, expression in filters.items():
+              result = subprocess.run(['gcloud', 'logging', 'read', expression, '--project=millionsnest',
+                  '--freshness=24h', '--limit=500', '--format=json'], capture_output=True, text=True)
+              if result.returncode:
+                  print(name + '=unavailable')
+                  continue
+              counts = collections.Counter()
+              for entry in json.loads(result.stdout):
+                  if name == 'webhook_posts':
+                      counts[str(int(entry.get('httpRequest', {}).get('status', 0)))] += 1
+                  else:
+                      payload = entry.get('textPayload', '') or json.dumps(entry.get('jsonPayload', {}))
+                      received = re.search(r'["\x27]?messageCount["\x27]?[:=]\s*(\d+)', payload)
+                      status = re.search(r'["\x27]?statusCount["\x27]?[:=]\s*(\d+)', payload)
+                      if 'CONNECT_WHATSAPP_WEBHOOK_ACCEPTED' in payload:
+                          print('ACCEPTED=' + entry.get('timestamp', '')[:16] + ' message_count=' + (received.group(1) if received else 'unknown') + ' status_count=' + (status.group(1) if status else 'unknown'))
+                      for label in labels + reasons:
+                          if label in payload:
+                              counts[label] += 1
+              print(name + '=' + json.dumps(counts, sort_keys=True))
+          org = os.getenv('OFFICIAL_ORG', '')
+          if re.fullmatch('[A-Za-z0-9_.:-]{1,180}', org):
+              from datetime import datetime, timedelta, timezone
+              earliest = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat(timespec='milliseconds').replace('+00:00','Z')
+              try:
+                  gcp_token = subprocess.check_output(['gcloud', 'auth', 'print-access-token'], text=True, stderr=subprocess.DEVNULL).strip()
+                  parent = 'https://firestore.googleapis.com/v1/projects/millionsnest/databases/(default)/documents/connectOrganizations/' + org
+                  query = {'structuredQuery': {'from': [{'collectionId': 'inboxThreads'}],
+                      'where': {'fieldFilter': {'field': {'fieldPath': 'updatedAt'},
+                          'op': 'GREATER_THAN_OR_EQUAL', 'value': {'stringValue': earliest}}},
+                      'orderBy': [{'field': {'fieldPath': 'updatedAt'}, 'direction': 'DESCENDING'}],
+                      'select': {'fields': [{'fieldPath': 'projectionJson'}]}, 'limit': 40}}
+                  req = urllib.request.Request(parent+':runQuery', data=json.dumps(query).encode(),
+                      headers={'Authorization': 'Bearer '+gcp_token, 'Content-Type':'application/json'})
+                  result = json.load(urllib.request.urlopen(req, timeout=20))
+                  safe_status = {'new', 'in_progress', 'waiting_person', 'waiting_team', 'resolved', 'archived'}
+                  for row in result:
+                      entry = row.get('document', {}).get('fields', {}).get('projectionJson', {}).get('stringValue')
+                      if not entry: continue
+                      thread = json.loads(entry)
+                      if thread.get('supportContext', {}).get('product') != 'lumevia': continue
+                      changed_at = thread.get('updatedAt', '')
+                      minutes = changed_at[:16] if re.fullmatch(r'[0-9T:Z.+-]+', changed_at) else 'unknown'
+                      status = thread.get('status')
+                      mode = thread.get('mode')
+                      print('LUMEVIA_QUEUE_STATE=' + json.dumps({'updated_utc':minutes,
+                          'status':status if status in safe_status else 'unknown',
+                          'mode':mode if mode in {'human','automatic','approval'} else 'unknown',
+                          'assigned':bool(thread.get('assignedTo'))}))
+              except Exception as error:
+                  print(f'LUMEVIA_QUEUE_READ_UNAVAILABLE={getattr(error, "code", "transport")}')
+          PY
