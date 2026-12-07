@@ -2,6 +2,7 @@ import type {
   ConnectThreadAppendResult,
   ConnectThreadPage,
   ConnectThreadPageQuery,
+  ConnectDueThreadQuery,
   ConnectThreadScope,
   ConnectThreadStore,
 } from './threadStore';
@@ -53,6 +54,12 @@ export class ReadinessGatedConnectThreadStore implements ConnectThreadStore {
   }): Promise<readonly ConnectThreadProjection[]> {
     await this.assertReady();
     return this.inner.listByOrganization(input);
+  }
+
+  async listDueByOrganization(input: ConnectDueThreadQuery):Promise<readonly ConnectThreadProjection[]> {
+    await this.assertReady();
+    if(!this.inner.listDueByOrganization)throw new Error('INBOX_DUE_QUERY_UNAVAILABLE');
+    return this.inner.listDueByOrganization(input);
   }
 
   async listPageByOrganization(input: ConnectThreadPageQuery): Promise<ConnectThreadPage> {

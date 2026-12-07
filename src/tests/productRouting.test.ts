@@ -346,3 +346,15 @@ deliveryUnavailable = false;
   assert.match([...sent.values()].at(-1)!,/Conversa encerrada/);
   assert.ok((await threads.readEvents(start.scope)).some(e=>e.payload.supportContext?.topic==='sales'));
 }
+
+{
+  const {InMemoryConnectThreadStore}=await import('../core/inbox/threadStore');
+  const {ConnectThreadCommandService}=await import('../core/inbox/threadService');
+  const store=new InMemoryConnectThreadStore();
+  const at=new Date('2026-12-01T12:00:00Z'),clock=new Date(+at+3600_000);
+  const service=new ConnectThreadCommandService(store,()=>clock);
+  for(let n=0;n<101;n++)await service.open({organizationId:'due-org',conversationId:'fresh-'+n,requestId:'new-'+n,evidenceRef:'new-'+n,channel:'whatsapp',occurredAt:clock});
+  await service.open({organizationId:'due-org',conversationId:'due',requestId:'due',evidenceRef:'due',channel:'whatsapp',occurredAt:at});
+  const rows=await store.listDueByOrganization({organizationId:'due-org',after:new Date(+at-23*3600_000).toISOString(),before:at.toISOString(),limit:100});
+  assert.deepEqual(rows.map(x=>x.conversationId),['due']);
+}
