@@ -299,3 +299,39 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   assert.equal((await activeThreads.load(scope))?.supportContext,undefined);
   console.log('Lumévia native WhatsApp navigation passed.');
 }
+
+
+{
+  const {WhatsAppProductRouting}=await import('../core/routing/whatsappProductRouting');
+  const {applyProductRoute,routingId}=await import('../core/routing/productRouting');
+  const localThreads=new InMemoryConnectThreadStore();
+  const records:any[]=[], replies:any[]=[], states=new Map<string,any>();
+  let tick=new Date(+now+100000),seq=0;
+  const msgStore={async put(record:any){records.push(record);},async getByProviderMessageId(q:any){return records.find(r=>r.providerMessageId===q.providerMessageId)??null;},async listConversation(q:any){return records.filter(r=>r.organizationId===q.organizationId&&r.conversationId===q.conversationId);}} as unknown as ConnectMessageContentStore;
+  const sendReply={async send(input:any){const providerMessageId='synthetic-out-'+(replies.length+1);replies.push(input);records.push({...input,channel:'whatsapp',direction:'outbound',providerMessageId,senderRef:input.phoneNumberId,recipientRef:input.recipientPhone,messageType:input.interactive?(input.interactive.menuId.startsWith('cn-')?'cn-menu:':'lum-menu:')+input.interactive.menuId:'text',body:input.text,deliveryStatus:'sent',occurredAt:tick.toISOString()});return {kind:'sent' as const,providerMessageId,messageId:providerMessageId};}};
+  const ingestor=new WhatsAppInboxIngestor(registry,msgStore,localThreads,()=>tick,undefined,{interactiveMenus:true,replies:sendReply,onFailure(reason){assert.fail(reason);}});
+  const router=new WhatsAppProductRouting({registry,threads:localThreads,messages:msgStore,replies:sendReply,now:()=>tick,directory:{async list(){return [];},async verify(){return false;}},routes:{async decide(input,at,secret){const key=routingId(input.organizationId,input.conversationId),next=applyProductRoute(states.get(key)??null,input,at,secret);states.set(key,next.state);return next.decision;}}});
+  const user='synthetic-legacy-lumevia';
+  const send=async(text:string,interactiveReply?:{id:string;title:string;parentMessageId:string})=>{
+    tick=new Date(+tick+2000);const evt={...event,from:user,providerMessageId:'synthetic-in-'+(++seq),timestamp:String(+tick/1000),messageType:interactiveReply?'interactive':'text',text:interactiveReply?undefined:text,interactiveReply};
+    await ingestor.ingest([evt]);await router.route([evt]);
+  };
+  await send(fullQuote);
+  const sc={organizationId:bindings[0].organizationId,conversationId:createConversationIdFromChannelIdentity({organizationId:bindings[0].organizationId,connectionRef:bindings[0].connectionRef,channel:'whatsapp',channelUserId:user})};
+  assert.equal((await localThreads.load(sc))?.mode,'human');
+  await send('Encerrar');
+  assert.equal((await localThreads.load(sc))?.status,'resolved');
+  assert.match(replies.at(-1).text,/Conversa encerrada/);
+  await send('Oi');
+  assert.equal(replies.at(-1).interactive.rows.length,8);
+  assert.equal(replies.at(-1).interactive.rows[0].title,'MusicScale');
+  assert.equal((await localThreads.load(sc))?.supportContext,undefined);
+  await send('4');
+  assert.equal(replies.at(-1).interactive.menuId,'home');
+  const lastMenu=replies.at(-1).interactive, lastId=records.at(-1).providerMessageId;
+  await send('',{id:lastMenu.rows.at(-1).id,title:'Encerrar conversa',parentMessageId:lastId});
+  assert.equal((await localThreads.load(sc))?.status,'resolved');
+  await send('Olá');
+  assert.equal(replies.at(-1).interactive.rows[0].title,'MusicScale');
+  assert.equal((await localThreads.load(sc))?.mode,'approval');
+}

@@ -140,7 +140,10 @@ export class ConnectThreadCommandService {
     const scope=scopeOf(command),current=await this.store.load(scope);
     if(!current||current.sourceEventCount!==command.expectedVersion||current.lastEvidenceRef!==command.evidenceRef||!['automated_session_idle','automated_session_manual'].includes(command.reasonCode??''))return null;
     const events=await this.store.readEvents(scope);
-    if(!canCloseAutomatedSession(current,events))return null;
+    if(events.length!==current.sourceEventCount||['resolved','archived'].includes(current.status))return null;
+    // Explicit closure by the conversation participant is not inactivity.
+    // It ends this Inbox conversation, not an order, payment or domain request.
+    if(command.reasonCode==='automated_session_idle'&&!canCloseAutomatedSession(current,events))return null;
     const event=createConnectThreadEvent({...command,eventType:'THREAD_RESOLVED',occurredAt:new Date(Math.max(+(command.occurredAt??this.now()),Date.parse(current.updatedAt)+1))});
     const result=await this.store.append(event,current.sourceEventCount);
     return result.kind==='appended'?result.projection:null;
