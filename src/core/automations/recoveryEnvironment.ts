@@ -5,7 +5,7 @@ import { invokeAutomationRecovery } from './recoveryInvoker';
 export async function invokeAutomationRecoveryFromEnvironment(
   env: Record<string, string | undefined>,
   options: { load?: (path: string) => string; fetchImpl?: typeof fetch; now?: () => number } = {},
-): Promise<{ processed: number }> {
+): ReturnType<typeof invokeAutomationRecovery> {
   const resolved = resolveExecutionSecretBundle(env, options.load);
   return invokeAutomationRecovery({
     origin: resolved.CONNECT_AUTOMATION_RECOVERY_ORIGIN ?? '',
