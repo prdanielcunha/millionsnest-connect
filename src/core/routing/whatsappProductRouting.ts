@@ -95,6 +95,12 @@ export class WhatsAppProductRouting {
         if(closeTap)continue;
       }
       const justReopened=thread.automatedSessionReopenedEvidenceRef===evidenceRef;
+      // An unassigned human queue is not a black hole. Preserve the request
+      // while offering an explicit, reversible way to end this chat.
+      if(event.messageType==='text'&&isEcosystemNavigation(original.body??'')&&thread.mode==='human'&&!thread.assignedTo){
+        await send('session-pending-'+id,closeCopy[localeFromText(original.body??'')].pending);
+        continue;
+      }
       if(event.messageType==='text' && (isEcosystemNavigation(original.body??'')||justReopened) && thread.mode!=='human' && !thread.assignedTo) {
         const decision=await this.options.routes.decide({...scope,eventId:id,occurredAt:original.occurredAt,text:justReopened?'menu geral':original.body??''},now.getTime(),this.options.originSecret);
         if(!decision||decision.kind!=='clarify')continue;

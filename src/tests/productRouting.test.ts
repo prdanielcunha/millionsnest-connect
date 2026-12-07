@@ -323,3 +323,26 @@ deliveryUnavailable = false;
   assert.equal(reopened.projection.automatedSessionClosedAt,undefined);
   assert.equal(reopened.projection.automatedSessionReopenedEvidenceRef,'new-message');
 }
+
+
+// A voluntary close is different from inactivity, including legacy sales or
+// human queues. The explicit request closes the chat, not any domain order.
+{
+  const {isCloseCommand}=await import('../core/routing/whatsappSessionLifecycle');
+  for(const value of ['Encerrar','FINALIZAR!','Terminar','Fechar','Sair','Fim','Tchau','Até logo','quero encerrar a conversa','pode finalizar o atendimento','encerrar, por favor','End conversation','bye','Cerrar','Adiós']) assert.equal(isCloseCommand(value),true,value);
+  for(const value of ['cancelar','cancelar pedido','quero cancelar a escala','encerrar orçamento','fim de semana','tchau música','fechar caixa','finalizar pagamento','não quero encerrar'])assert.equal(isCloseCommand(value),false,value);
+  const phone='legacy-queue-voluntary-close';
+  const start=await receive('Oi',50,undefined,phone);
+  await commands.recordSupportContext({...start.scope,requestId:'wa-11-quote',evidenceRef:'old-quote',supportContext:{product:'lumevia',source:'website',topic:'sales'}});
+  await commands.requestHumanReview({...start.scope,requestId:'wa-15-quote',evidenceRef:'old-quote',reasonCode:'lumevia_website_quote_received'});
+  await commands.requestHumanReview({...start.scope,requestId:'wa-16-human',evidenceRef:'old-quote',reasonCode:'lumevia_human_requested'});
+  const greeting=await receive('Oi',51,undefined,phone);
+  await routing.route([greeting.event]);
+  assert.match([...sent.values()].at(-1)!,/Encerrar/);
+  assert.equal((await threads.load(start.scope))?.status,'waiting_team');
+  const close=await receive('Encerrar',52,undefined,phone);
+  await routing.route([close.event]);
+  assert.equal((await threads.load(start.scope))?.status,'resolved');
+  assert.match([...sent.values()].at(-1)!,/Conversa encerrada/);
+  assert.ok((await threads.readEvents(start.scope)).some(e=>e.payload.supportContext?.topic==='sales'));
+}
