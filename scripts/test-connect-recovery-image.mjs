@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {verifyRecoveryImage} from './verify-connect-recovery-image.mjs';
+import {createHash} from 'node:crypto';
+import {verifyRecoveryImage,resolveRuntimeDigest} from './verify-connect-recovery-image.mjs';
 const sha='a'.repeat(40),digest='sha256:'+'b'.repeat(64);
 const registry='us-central1-docker.pkg.dev/millionsnest/millionsnest-web/connect-api';
 const tag=registry+':'+sha,ref=registry+'@'+digest;
@@ -16,3 +17,26 @@ const notReady=fixture();notReady.status.conditions[0].status='False';assert.thr
 const extra=fixture();extra.spec.containers.push(extra.spec.containers[0]);assert.throws(()=>verifyRecoveryImage(extra,sha,digest),/CONTAINER_SCOPE_INVALID/);
 assert.throws(()=>verifyRecoveryImage(fixture(),sha,'bad'),/EXPECTED_PROVENANCE_INVALID/);
 console.log('Recovery provenance: strict observed digest, repo, SHA, readiness and queue policy passed.');
+
+const runtime='sha256:'+'c'.repeat(64),attestation='sha256:'+'d'.repeat(64);
+const index={schemaVersion:2,mediaType:'application/vnd.oci.image.index.v1+json',manifests:[
+ {mediaType:'application/vnd.oci.image.manifest.v1+json',digest:runtime,platform:{os:'linux',architecture:'amd64'}},
+ {mediaType:'application/vnd.oci.image.manifest.v1+json',digest:attestation,platform:{os:'unknown',architecture:'unknown'},annotations:{'vnd.docker.reference.type':'attestation-manifest'}}
+]};
+const bytes=Buffer.from(JSON.stringify(index)), root='sha256:'+createHash('sha256').update(bytes).digest('hex');
+assert.equal(resolveRuntimeDigest(bytes,root),runtime);
+assert.equal(resolveRuntimeDigest(Buffer.concat([bytes,Buffer.from('\n')]),root),runtime);
+assert.throws(()=>resolveRuntimeDigest(bytes,digest),/REGISTRY_MANIFEST_DIGEST_MISMATCH/);
+const childRef=registry+'@'+runtime;
+assert.equal(verifyRecoveryImage(fixture(childRef,childRef),sha,root,runtime),true);
+assert.throws(()=>verifyRecoveryImage(fixture(childRef,registry+'@'+attestation),sha,root,runtime),/OBSERVED_DIGEST_MISMATCH/);
+assert.throws(()=>verifyRecoveryImage(fixture(childRef,registry+'@'+root),sha,root,runtime),/OBSERVED_DIGEST_MISMATCH/);
+assert.throws(()=>verifyRecoveryImage(fixture(registry+'@'+attestation,childRef),sha,root,runtime),/CONFIGURED_IMAGE_MISMATCH/);
+for(const manifests of [[index.manifests[1]],[index.manifests[0],index.manifests[0]]]){
+ const b=Buffer.from(JSON.stringify({...index,manifests}));
+ assert.throws(()=>resolveRuntimeDigest(b,'sha256:'+createHash('sha256').update(b).digest('hex')),/RUNTIME_MANIFEST_AMBIGUOUS/);
+}
+const single=Buffer.from(JSON.stringify({schemaVersion:2,mediaType:'application/vnd.oci.image.manifest.v1+json',config:{},layers:[]}));
+const singleDigest='sha256:'+createHash('sha256').update(single).digest('hex');
+assert.equal(resolveRuntimeDigest(single,singleDigest),singleDigest);
+console.log('OCI index: verified bytes, unique linux/amd64 child, reject attestation, wrong digest and ambiguous platform passed.');
