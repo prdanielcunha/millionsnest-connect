@@ -1,3 +1,4 @@
+import { closeLabels } from './whatsappSessionLifecycle';
 import type { WhatsAppInteractive } from '../channels/metaWhatsAppProvider';
 import { SUPPORT_PRODUCTS, type SupportLocale } from './supportIntake';
 export type ProductMenuChoice = keyof typeof SUPPORT_PRODUCTS;
@@ -13,8 +14,9 @@ export function connectProductMenu(eventId: string, locale: SupportLocale): {tex
   const c = copy[locale], token = eventId.slice(0,32);
   const rows = choices.map((choice,index) => ({ id: 'cn:' + token + ':' + choice,
     title: SUPPORT_PRODUCTS[choice], description: c.descriptions[index] }));
-  return {text: c.body + '\n\n' + rows.map((row,index) => (index+1)+'. '+row.title+' · '+row.description).join('\n'),
-    interactive:{menuId:'cn-'+token+'-'+locales[locale],body:c.body,listButton:c.button,rows}};
+  const allRows=[...rows,{id:'cn:'+token+':close',title:closeLabels[locale],description:''}];
+  return {text: c.body + '\n\n' + allRows.map((row,index) => (index+1)+'. '+row.title+(row.description?' · '+row.description:'')).join('\n'),
+    interactive:{menuId:'cn-'+token+'-'+locales[locale],body:c.body,listButton:c.button,rows:allRows}};
 }
 export function parseConnectMenu(messageType: string) {
   const match = /^cn-menu:cn-([a-f0-9]{32})-(pt|en|es)$/.exec(messageType);
@@ -40,7 +42,7 @@ export function productSupportMenu(eventId: string, product:ProductMenuChoice, l
   const c = supportCopy[locale], token=eventId.slice(0,32);
   const heading=c.intro+' '+SUPPORT_PRODUCTS[product]+(locale==='es-ES'?'?':'?');
   const body=answer ? answer+'\n\n'+heading : heading;
-  const rows=supportActions.map((action,index)=>({id:'cn:'+token+':'+action,title:c.labels[index]}));
+  const rows=[...supportActions.map((action,index)=>({id:'cn:'+token+':'+action,title:c.labels[index]})),{id:'cn:'+token+':close',title:closeLabels[locale]}];
   return {text:body+'\n\n'+rows.map((row,index)=>(index+1)+'. '+row.title).join('\n'),
     interactive:{menuId:'cn-'+token+'-'+locales[locale]+'-'+product,body,listButton:c.button,rows} satisfies WhatsAppInteractive};
 }

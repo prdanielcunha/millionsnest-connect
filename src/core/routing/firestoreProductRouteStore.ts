@@ -19,6 +19,13 @@ export class FirestoreProductRouteStore implements ProductRouteStore, WhatsAppMu
     });
   }
 
+  async resetMusicDialogue(input:Pick<MusicDialogueInput,'organizationId'|'conversationId'|'eventId'|'occurredAt'>,nowMs:number){
+    return this.update<MusicDialogueState|null,boolean>(input,this.dialogueId(input),state=>{
+      if(!state||state.organizationId!==input.organizationId||state.conversationId!==input.conversationId||state.occurredAt>input.occurredAt)return {state,decision:false,duplicate:true,expiresAt:state?.expiresAt??nowMs};
+      return {state:{...state,pending:null,actions:{},occurredAt:input.occurredAt,expiresAt:nowMs},decision:true,duplicate:false,expiresAt:nowMs};
+    });
+  }
+
   async advanceMusicDialogue(input: MusicDialogueInput, nowMs: number) {
     return this.update(input, this.dialogueId(input), state => {
       const applied = applyMusicDialogue(state as MusicDialogueState | null, input, nowMs);
