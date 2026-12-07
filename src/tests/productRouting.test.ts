@@ -97,7 +97,7 @@ const routes: ProductRouteStore = { async decide(i, at, key) {
   const scope = routingId(i.organizationId, i.conversationId), next = applyProductRoute(states.get(scope) ?? null, i, at, key);
   states.set(scope, next.state); return next.decision;
 } };
-let stored: any; let deliveryUnavailable = false; const sent = new Map<string, string>(); let forged = false, authorizedOwner = false, directoryUnavailable = false;
+let stored: any; const menuOutbox: any[] = []; let deliveryUnavailable = false; const sent = new Map<string, string>(); let forged = false, authorizedOwner = false, directoryUnavailable = false;
 let settingsMode: 'default' | 'custom' | 'disabled' | 'unavailable' = 'default';
 const routing = new WhatsAppProductRouting({ registry, routes, threads, now: () => clock,
   settingsStore: { async read(scope) {
@@ -109,8 +109,8 @@ const routing = new WhatsAppProductRouting({ registry, routes, threads, now: () 
     settings.overview['pt-BR'] = 'Conhecimento público aprovado da organização.';
     return reviseAgentSettings(null, { ...scope, actorUid: 'synthetic-manager', requestId: 'synthetic_settings_0001', expectedVersion: 0, settings }, now).record;
   }, async save() { throw new Error('router must never write settings'); } },
-  messages: { async getByProviderMessageId() { return forged ? { ...stored, organizationId: 'org-b' } : stored; } } as unknown as ConnectMessageContentStore,
-  replies: { async send(i) { if (deliveryUnavailable) throw new Error('PRIVATE_DELIVERY_FAILURE'); sent.set(i.requestId, i.text); return { kind: 'sent', providerMessageId: 'accepted', messageId: 'id' }; } },
+  messages: { async getByProviderMessageId() { return forged ? { ...stored, organizationId: 'org-b' } : stored; }, async listConversation(scope: {organizationId:string;conversationId:string}) { return menuOutbox.filter(x=>x.organizationId===scope.organizationId&&x.conversationId===scope.conversationId); } } as unknown as ConnectMessageContentStore,
+  replies: { async send(i) { if (deliveryUnavailable) throw new Error('PRIVATE_DELIVERY_FAILURE'); sent.set(i.requestId, i.text); if(i.interactive && !menuOutbox.some(x=>x.providerMessageId===i.requestId)) menuOutbox.push({...i,channel:'whatsapp',direction:'outbound',senderRef:i.phoneNumberId,recipientRef:i.recipientPhone,occurredAt:clock.toISOString(),providerMessageId:i.requestId,messageType:(i.interactive.menuId.startsWith('cn-')?'cn-menu:':'lum-menu:')+i.interactive.menuId}); return { kind: 'sent', providerMessageId: 'accepted', messageId: 'id' }; } },
   directory: { async list() { return []; }, async verify() { if (directoryUnavailable) throw new Error('PRIVATE directory failure'); return authorizedOwner; } }, owners: { nestfinance: 'verified-operator' },
 });
 async function receive(text: string, index: number, occurredAt?: Date, from = 'private-phone') {
@@ -202,3 +202,46 @@ assert.equal((await threads.load(current.scope))?.status, 'waiting_team', 'faile
 assert.equal((await threads.load(current.scope))?.mode, 'human');
 assert((await threads.readEvents(current.scope)).some(event => event.payload.reasonCode === 'automatic_reply_delivery_requires_review'));
 deliveryUnavailable = false;
+
+
+// Native ecosystem selection keeps all seven products discoverable and never
+// treats a button title or a foreign menu as identity / domain authorization.
+{
+  const phone='native-selector-phone';
+  const start=await receive('Olá',18,undefined,phone);
+  await routing.route([start.event]);
+  const menu=menuOutbox.at(-1);
+  assert.equal(menu.interactive.rows.length,7);
+  assert.deepEqual(menu.interactive.rows.map((row:any)=>row.title),['MusicScale','NestFinance','NestJourney','Lumévia Studio','NestLocal','NestAffiliate','MillionsNest']);
+  const invalid=await receive('',19,undefined,phone);
+  const before=sent.size;
+  await routing.route([{...invalid.event,messageType:'interactive',interactiveReply:{id:menu.interactive.rows[4].id,title:'untrusted',parentMessageId:'wrong-parent'}}]);
+  assert.equal(sent.size,before);
+  assert.notEqual((await threads.load(invalid.scope))?.mode,'human');
+  const local=await receive('',20,undefined,phone);
+  await routing.route([{...local.event,messageType:'interactive',interactiveReply:{id:menu.interactive.rows[4].id,title:'MusicScale',parentMessageId:menu.providerMessageId}}]);
+  assert.equal((await threads.load(local.scope))?.supportContext?.product,'nestlocal');
+  assert.notEqual((await threads.load(local.scope))?.mode,'human');
+  assert.match([...sent.values()].at(-1)!,/NestLocal/);
+  const localMenu=menuOutbox.at(-1);
+  assert.equal(localMenu.interactive.rows[4].title,'Falar com a equipe');
+  const ask=await receive('',25,undefined,phone);
+  await routing.route([{...ask.event,messageType:'interactive',interactiveReply:{id:localMenu.interactive.rows[4].id,title:'Falar com a equipe',parentMessageId:localMenu.providerMessageId}}]);
+  assert.equal((await threads.load(ask.scope))?.supportContext?.product,'nestlocal');
+  assert.equal((await threads.load(ask.scope))?.status,'waiting_team');
+  const finance=await receive('Olá',21,undefined,'native-finance-phone');
+  await routing.route([finance.event]);
+  const otherMenu=menuOutbox.at(-1);
+  const pick=await receive('',22,undefined,'native-finance-phone');
+  await routing.route([{...pick.event,messageType:'interactive',interactiveReply:{id:otherMenu.interactive.rows[1].id,title:'NestJourney',parentMessageId:otherMenu.providerMessageId}}]);
+  assert.equal((await threads.load(pick.scope))?.supportContext?.product,'nestfinance');
+  assert.match([...sent.values()].at(-1)!,/NestFinance/);
+  const lum=await receive('Olá',23,undefined,'native-lumevia-phone');
+  await routing.route([lum.event]);
+  const lumMenu=menuOutbox.at(-1);
+  const chooseLum=await receive('4',24,undefined,'native-lumevia-phone');
+  await routing.route([chooseLum.event]);
+  assert.equal((await threads.load(chooseLum.scope))?.supportContext?.product,'lumevia');
+  assert.equal(menuOutbox.at(-1).interactive.menuId,'home');
+  assert.notEqual(lumMenu.providerMessageId,menuOutbox.at(-1).providerMessageId);
+}

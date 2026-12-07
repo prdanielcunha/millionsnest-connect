@@ -1,3 +1,4 @@
+import { lumeviaActionChoice, lumeviaActionLabel, lumeviaInteractiveAction, lumeviaInteractiveReply, storedLumeviaMenu } from '../routing/lumeviaInteractive';
 import { LUMEVIA_HUMAN_REVIEW_REASON, lumeviaContinuationAllowed, lumeviaMenuChoice, lumeviaNeedsPricing, lumeviaSalesReply, lumeviaSupportContext } from '../routing/lumeviaSales';
 import { LUMEVIA_CATALOG, type LumeviaCatalog } from '../routing/lumeviaPricing';
 import type { WhatsAppAssistReplyService } from './whatsappAssistReplyService';
@@ -66,6 +67,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       onFailure: (reason: string) => void;
       onSent?: () => void;
       onSkipped?: (reason: 'human_owner' | 'human_requested' | 'thread_status' | 'service_window') => void;
+      interactiveMenus?: boolean;
       readPricing?: () => Promise<LumeviaCatalog | null>;
     },
   ) {
@@ -98,6 +100,28 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const evidenceRef = createMessageEvidenceRef('whatsapp', event.providerMessageId);
     const occurredAt = providerTimestampToIso(event.timestamp, this.now());
 
+    const scope = { organizationId: binding.organizationId, conversationId };
+    const current = await this.threadService.getThread(scope);
+    const useMenus = this.lumevia?.interactiveMenus === true && this.registry.size === 1;
+    const incomingText = event.text ?? '';
+    const selection = useMenus && event.interactiveReply?.id.startsWith('lum:') ? event.interactiveReply : undefined;
+    const usePrevious = useMenus && current?.supportContext?.product === 'lumevia' &&
+      (Boolean(selection) || event.messageType === 'text' && lumeviaContinuationAllowed(incomingText));
+    const history = usePrevious ? [...await this.contentStore.listConversation({ ...scope, limit: 20 })].reverse() : [];
+    const lastOutbound = history.find(message => message.direction === 'outbound' &&
+      message.channel === 'whatsapp' && message.senderRef === event.phoneNumberId && message.recipientRef === event.from);
+    const recentQuote = history.find(message => message.direction === 'inbound' && message.body &&
+      message.senderRef === event.from && message.recipientRef === event.phoneNumberId &&
+      lumeviaSupportContext(message.body)?.source === 'website');
+
+    const activeMenu = lastOutbound && this.now().getTime() - Date.parse(lastOutbound.occurredAt) < 24 * 3600_000
+      ? storedLumeviaMenu(lastOutbound.messageType) : undefined;
+    const action = activeMenu && (!selection || selection.parentMessageId === lastOutbound?.providerMessageId)
+      ? lumeviaInteractiveAction(activeMenu, selection?.id ?? incomingText, Boolean(selection))
+      : undefined;
+    const staleSelection = Boolean(usePrevious && (selection?.id.startsWith('lum:') && !action ||
+      activeMenu && !action && /^[1-9][.)]?$/.test(incomingText.trim())));
+
     await this.contentStore.put({
       schemaVersion: 1,
       organizationId: binding.organizationId,
@@ -109,7 +133,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       senderRef: event.from,
       recipientRef: event.phoneNumberId,
       messageType: event.messageType,
-      body: event.text,
+      body: action && activeMenu && selection ? lumeviaActionLabel(action, activeMenu) : event.text ?? event.interactiveReply?.title,
       occurredAt,
       recordedAt: this.now().toISOString(),
       deliveryStatus: 'received',
@@ -131,12 +155,6 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
         // No fallback to personal CRM, raw sender reference or guessed name.
       }
     }
-
-    const scope = {
-      organizationId: binding.organizationId,
-      conversationId,
-    };
-    const current = await this.threadService.getThread(scope);
 
     if (!current) {
       await this.threadService.open({
@@ -167,8 +185,8 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const queuedLumevia = current?.status === 'waiting_team' && current.supportContext?.product === 'lumevia';
     const unownedQuote = newQuote && withinServiceWindow && !current?.assignedTo && current?.status !== 'archived' &&
       current?.status !== 'waiting_person';
-    const choice = event.messageType === 'text' && !newQuote && (salesContext || queuedLumevia && !markedContext && lumeviaContinuationAllowed(body))
-      ? lumeviaMenuChoice(body) : null;
+    const choice = staleSelection ? 'menu' : lumeviaActionChoice(action) ?? (event.messageType === 'text' && !newQuote && (salesContext || queuedLumevia && !markedContext && lumeviaContinuationAllowed(body))
+      ? lumeviaMenuChoice(body) : null);
     const canCheckHandoff = (unownedQuote || choice) && current?.mode === 'human' && current.status !== 'resolved';
     const humanRequested = canCheckHandoff && await this.humanReviewActive(scope, {
       sameProduct: current?.supportContext?.product === 'lumevia',
@@ -232,15 +250,19 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
         await this.threadService.requestHumanReview({ ...scope, requestId: requestKey('wa-15-lumevia-human', event.providerMessageId),
           evidenceRef, occurredAt: new Date(occurredAt), reasonCode: LUMEVIA_HUMAN_REVIEW_REASON });
       }
-      const needsPricing = lumeviaNeedsPricing(body, replyContext, choice);
+      const needsPricing = useMenus && (newQuote || staleSelection) || lumeviaNeedsPricing(body, replyContext, choice);
       const catalog = needsPricing && this.lumevia.readPricing ? await this.lumevia.readPricing() : LUMEVIA_CATALOG;
       // Recheck human ownership after I/O; do not interrupt an operator.
       const latest = await this.threadService.getThread(scope);
-      if (latest?.status !== 'waiting_team' || latest.assignedTo) return this.lumevia.onSkipped?.('thread_status');
+      if (latest?.status !== 'waiting_team' || latest.assignedTo ||
+          useMenus && latest.supportContext?.product !== 'lumevia') return this.lumevia.onSkipped?.('thread_status');
       const delivery = await this.lumevia.replies.send({
         ...scope, requestId: requestKey('lumevia-sales', event.providerMessageId),
         phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
-        text: lumeviaSalesReply(body, replyContext, choice, catalog),
+        ...(useMenus
+          ? lumeviaInteractiveReply({ text: body, context: replyContext, choice, action, active: activeMenu,
+              stale: staleSelection, newQuote, catalog, recentQuote: recentQuote?.body })
+          : { text: lumeviaSalesReply(body, replyContext, choice, catalog) }),
       });
       if (delivery.kind === 'sent') this.lumevia.onSent?.();
     } catch (error) {

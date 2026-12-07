@@ -1,6 +1,6 @@
 import { GoogleMetadataAccessTokenProvider, type ConnectRuntimeAccessTokenProvider } from '../inbox/firestoreThreadStore';
 import { applyProductRoute, routingId, type ProductRouteStore, type ProductRoutingState } from './productRouting';
-import { applyMusicDialogue, type MusicDialogueInput, type MusicDialogueState, type WhatsAppMusicDialogueStore } from '../runtime/whatsappMusicDialogue';
+import { applyMusicDialogue, attachNative, type MusicDialogueInput, type MusicDialogueState, type WhatsAppMusicDialogueStore } from '../runtime/whatsappMusicDialogue';
 
 type RouteScope = { organizationId: string; conversationId: string };
 type RoutingDocument = { updateTime: string; fields: { recordJson: { stringValue: string } } };
@@ -43,7 +43,7 @@ export class FirestoreProductRouteStore implements ProductRouteStore, WhatsAppMu
         return { state, decision: null, expiresAt, duplicate: true };
       }
       return {
-        state: { ...state, pending: result, actions: { ...state.actions, [input.eventId]: { kind: 'prompt', text } } },
+        state: { ...state, pending: result, actions: { ...state.actions, [input.eventId]: attachNative({ kind: 'prompt', text }, result, state.locale, input.eventId) } },
         decision: text, expiresAt, duplicate: false,
       };
     });

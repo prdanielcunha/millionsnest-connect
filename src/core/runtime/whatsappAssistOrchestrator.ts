@@ -335,7 +335,7 @@ export class WhatsAppAssistOrchestrator {
 
   async afterIngest(events: WhatsAppNormalizedEvent[]): Promise<void> {
     for (const event of events) {
-      if (event.kind !== 'message' || (event.messageType !== 'text' && !(this.options.voice && event.messageType === 'audio')) || !event.text?.trim()) continue;
+      if (event.kind !== 'message' || (event.messageType !== 'text' && !(this.options.voice && event.messageType === 'audio') && !event.interactiveReply?.id.startsWith('ms:')) || !event.text?.trim()) continue;
       await this.processMessage(event);
     }
   }
@@ -486,9 +486,22 @@ export class WhatsAppAssistOrchestrator {
       return;
     }
     if (this.options.musicDialogue && !confirmed) {
+      let selectionId: string | undefined;
+      if (event.interactiveReply) {
+        const match = /^ms:([a-f0-9]{32}):[a-z][a-z0-9]*$/.exec(event.interactiveReply.id);
+        if (!match) return;
+        const parent = await this.options.messageStore.getByProviderMessageId({ channel: 'whatsapp', providerMessageId: event.interactiveReply.parentMessageId });
+        const age = parent ? this.now().getTime() - Date.parse(parent.occurredAt) : NaN;
+        if (!parent || parent.organizationId !== connection.organizationId || parent.conversationId !== conversationId || parent.direction !== 'outbound' || parent.senderRef !== event.phoneNumberId || parent.recipientRef !== event.from || parent.messageType !== 'ms-menu:ms-' + match[1] || !Number.isFinite(age) || age < -30000 || age >= 15 * 60000) return;
+        const history = await this.options.messageStore.listConversation({ organizationId: connection.organizationId, conversationId, limit: 20 });
+        const latestOutbound = [...history].reverse().find(message => message.channel === 'whatsapp' && message.direction === 'outbound' && message.senderRef === event.phoneNumberId && message.recipientRef === event.from);
+        // Clicking a historical menu after another reply or a product switch cannot authorize a write.
+        if (latestOutbound?.providerMessageId !== parent.providerMessageId) return;
+        selectionId = event.interactiveReply.id;
+      }
       const action = await this.options.musicDialogue.advanceMusicDialogue({
         organizationId: connection.organizationId, conversationId, eventId: digest(event.providerMessageId),
-        occurredAt: original.occurredAt, question: event.text, locale,
+        occurredAt: original.occurredAt, question: event.text, locale, ...(selectionId ? { selectionId } : {}),
       }, this.now().getTime());
       if (!action) return;
       if (action.kind === 'link') {
@@ -507,7 +520,7 @@ export class WhatsAppAssistOrchestrator {
         await this.options.replyService.send({
           organizationId: connection.organizationId, conversationId,
           requestId: requestId('answer', event.providerMessageId), phoneNumberId: event.phoneNumberId,
-          recipientPhone: event.from, text: action.text,
+          recipientPhone: event.from, text: action.text, ...(action.interactive ? { interactive: action.interactive } : {}),
         });
         return;
       }
@@ -562,6 +575,7 @@ export class WhatsAppAssistOrchestrator {
     const scope = { organizationId: channelOrganizationId, conversationId, eventId };
     const tool = this.options.attendance;
     let reply: string | null = attendanceCopy(action.locale, 'unavailable');
+    let interactive: import('../channels/metaWhatsAppProvider').WhatsAppInteractive | undefined;
     try {
       const authorized = tool && await this.resolveLinkedSession(channelOrganizationId, channelIdentityRef);
       if (authorized && tool) {
@@ -573,6 +587,8 @@ export class WhatsAppAssistOrchestrator {
           const completed = await this.options.musicDialogue?.completeMusicLookup?.(scope, prompt.pending, prompt.text, this.now().getTime());
           if (!completed) return;
           reply = completed;
+          const promptAction = await this.options.musicDialogue?.readMusicAction(scope, this.now().getTime());
+          if (promptAction?.kind === 'prompt') interactive = promptAction.interactive;
         } else if (result.kind === 'saved' && action.kind === 'attendance-save') {
           reply = attendanceCopy(action.locale, 'saved', action.target, action.status);
         } else if (result.kind === 'error') {
@@ -589,7 +605,7 @@ export class WhatsAppAssistOrchestrator {
       return;
     }
     await this.options.replyService.send({ organizationId: channelOrganizationId, conversationId,
-      requestId: requestId('answer', event.providerMessageId), phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text: reply });
+      requestId: requestId('answer', event.providerMessageId), phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text: reply, ...(interactive ? { interactive } : {}) });
   }
 
   private async processScaleHistory(event: InboundMessage, action: ScaleHistoryAction,
@@ -598,6 +614,7 @@ export class WhatsAppAssistOrchestrator {
     const store = this.options.musicDialogue;
     const eventId = digest(event.providerMessageId);
     let reply: string | null;
+    let interactive: import('../channels/metaWhatsAppProvider').WhatsAppInteractive | undefined;
     try {
       const authorized = tool && await this.resolveLinkedSession(channelOrganizationId, channelIdentityRef);
       if (authorized && tool) {
@@ -612,6 +629,8 @@ export class WhatsAppAssistOrchestrator {
               actorUid: session.userId, targetOrganizationId: session.organizationId } : null, text, this.now().getTime());
           if (!completed) return;
           reply = completed;
+          const promptAction = await store.readMusicAction({ organizationId: channelOrganizationId, conversationId, eventId }, this.now().getTime());
+          if (promptAction?.kind === 'prompt') interactive = promptAction.interactive;
         } else {
           reply = result.kind === 'saved' ? scaleHistoryReply(action.locale, 'SAVED', result.url)
             : scaleHistoryReply(action.locale, result.code);
@@ -631,7 +650,7 @@ export class WhatsAppAssistOrchestrator {
     }
     await this.options.replyService.send({
       organizationId: channelOrganizationId, conversationId, requestId: requestId('answer', event.providerMessageId),
-      phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text: reply,
+      phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text: reply, ...(interactive ? { interactive } : {}),
     });
   }
 

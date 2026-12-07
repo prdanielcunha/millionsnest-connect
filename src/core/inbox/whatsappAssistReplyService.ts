@@ -1,3 +1,4 @@
+import type { WhatsAppInteractive } from '../channels/metaWhatsAppProvider';
 import type { WhatsAppProvider } from '../channels/metaWhatsAppProvider';
 import {
   createMessageEvidenceRef,
@@ -61,6 +62,7 @@ export class WhatsAppAssistReplyService {
     phoneNumberId: string;
     recipientPhone: string;
     text: string;
+    interactive?: WhatsAppInteractive;
   }): Promise<WhatsAppAssistReplyResult> {
     const text = safeText(input.text);
     const requestId = safeRequestId(input.requestId);
@@ -70,7 +72,7 @@ export class WhatsAppAssistReplyService {
       organizationId: input.organizationId,
       conversationId: input.conversationId,
       requestId,
-      bodyFingerprint: fingerprintReplyBody(text),
+      bodyFingerprint: fingerprintReplyBody(input.interactive ? JSON.stringify(input.interactive) : text),
       phoneNumberId: input.phoneNumberId,
       now,
     });
@@ -96,12 +98,18 @@ export class WhatsAppAssistReplyService {
     const dispatchRecord = begun.record;
     let providerMessageId = '';
     try {
-      const result = await this.options.provider.sendText({
-        phoneNumberId: input.phoneNumberId,
-        recipientPhone: input.recipientPhone,
-        text,
-      });
-      providerMessageId = result.providerMessageId;
+      const delivery = { phoneNumberId: input.phoneNumberId, recipientPhone: input.recipientPhone, text };
+      try {
+        const result = await this.options.provider.sendText({
+          ...delivery, ...(input.interactive ? { interactive: input.interactive } : {}),
+        });
+        providerMessageId = result.providerMessageId;
+      } catch (error) {
+        // Only switch to numbered text after a definitive unsupported-type rejection.
+        if (!input.interactive || !(error instanceof Error) ||
+            error.message !== 'WHATSAPP_PROVIDER_REJECTED:131051') throw error;
+        providerMessageId = (await this.options.provider.sendText(delivery)).providerMessageId;
+      }
     } catch (error) {
       await this.safeMarkFailed(dispatchRecord, safeErrorCode(error));
       throw error;
@@ -122,7 +130,7 @@ export class WhatsAppAssistReplyService {
         providerMessageId,
         senderRef: input.phoneNumberId,
         recipientRef: input.recipientPhone,
-        messageType: 'text',
+        messageType: input.interactive ? `${input.interactive.menuId.startsWith('ms-') ? 'ms-menu' : input.interactive.menuId.startsWith('cn-') ? 'cn-menu' : 'lum-menu'}:${input.interactive.menuId}` : 'text',
         body: text,
         occurredAt: sentAt,
         recordedAt: sentAt,

@@ -254,3 +254,8 @@ Botão: **Abrir aplicación** → https://www.millionsnest.com/
 ## Reconciliação de classificação Meta
 
 O inventário GET-only informa os status e categorias de todas as variantes do próprio catálogo, mesmo quando há divergência de classificação. Não imprime conteúdo de modelos externos nem dados de clientes. `allApproved` só é verdadeiro com27 modelos aprovados e definição/categoria exatamente compatíveis; a inspeção não concede aprovação operacional. A submissão continua bloqueando qualquer divergência antes de criar modelos adicionais. Nenhum ajuste de categoria pode habilitar envios ou esconder custos. A execução39040149592 observou a primeira variante de escala como PENDING/MARKETING; a inspeção integral precede qualquer decisão sobre as demais.
+
+
+## Incremento posterior: aniversário NestJourney
+
+O catálogo versionado de produção 2026-10-18.1 contém 30 variantes (10 cenários, 3 idiomas). As três variantes adicionais de aniversário são MARKETING, NOT_SUBMITTED, deliveryEnabled=false, exigem `birthday_whatsapp_optin_v1` e autoridade de origem fresca. Os números de 27 variantes acima são provas históricas, não inventário atual. Nenhuma submissão, aprovação ou envio adicional é inferida nesta reconciliação.
