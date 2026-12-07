@@ -111,7 +111,7 @@ const routing = new WhatsAppProductRouting({ registry, routes, threads, now: () 
     return reviseAgentSettings(null, { ...scope, actorUid: 'synthetic-manager', requestId: 'synthetic_settings_0001', expectedVersion: 0, settings }, now).record;
   }, async save() { throw new Error('router must never write settings'); } },
   messages: { async getByProviderMessageId() { return forged ? { ...stored, organizationId: 'org-b' } : stored; }, async listConversation(scope: {organizationId:string;conversationId:string}) { return menuOutbox.filter(x=>x.organizationId===scope.organizationId&&x.conversationId===scope.conversationId); } } as unknown as ConnectMessageContentStore,
-  replies: { async send(i) { if (deliveryUnavailable) throw new Error('PRIVATE_DELIVERY_FAILURE'); sent.set(i.requestId, i.text); if(i.interactive && !menuOutbox.some(x=>x.providerMessageId===i.requestId)) menuOutbox.push({...i,channel:'whatsapp',direction:'outbound',senderRef:i.phoneNumberId,recipientRef:i.recipientPhone,occurredAt:clock.toISOString(),providerMessageId:i.requestId,messageType:(i.interactive.menuId.startsWith('cn-')?'cn-menu:':'lum-menu:')+i.interactive.menuId}); return { kind: 'sent', providerMessageId: 'accepted', messageId: 'id' }; } },
+  replies: { async send(i) { if (deliveryUnavailable) throw new Error('PRIVATE_DELIVERY_FAILURE'); sent.set(i.requestId, i.text); if(i.interactive && !menuOutbox.some(x=>x.providerMessageId===i.requestId)) menuOutbox.push({...i,body:i.text,deliveryStatus:'sent',channel:'whatsapp',direction:'outbound',senderRef:i.phoneNumberId,recipientRef:i.recipientPhone,occurredAt:clock.toISOString(),providerMessageId:i.requestId,messageType:(i.interactive.menuId.startsWith('cn-')?'cn-menu:':'lum-menu:')+i.interactive.menuId}); return { kind: 'sent', providerMessageId: 'accepted', messageId: 'id' }; } },
   directory: { async list() { return []; }, async verify() { if (directoryUnavailable) throw new Error('PRIVATE directory failure'); return authorizedOwner; } }, owners: { nestfinance: 'verified-operator' },
 });
 async function receive(text: string, index: number, occurredAt?: Date, from = 'private-phone') {
@@ -279,4 +279,47 @@ deliveryUnavailable = false;
   assert.equal((await threads.load(start.scope))?.status,'resolved');
   assert.ok((await threads.load(start.scope))?.automatedSessionClosedAt);
   assert.match([...sent.values()].at(-1)!,/Conversa encerrada/);
+}
+
+
+// The same worker path closes only an idle menu and never an assigned or real
+// human ticket. No real Meta transport or customer data is used in this test.
+{
+  const {WhatsAppIdleSessionSweep,SESSION_IDLE_MS}=await import('../core/routing/whatsappSessionLifecycle');
+  const {createConversationIdFromChannelIdentity}=await import('../core/inbox/messageContentStore');
+  const {InMemoryConnectThreadStore}=await import('../core/inbox/threadStore');
+  const {ConnectThreadCommandService}=await import('../core/inbox/threadService');
+  const store=new InMemoryConnectThreadStore(),records=new Map<string,any[]>(),messagesSent:any[]=[];
+  const binding=registry.singleActiveBinding()!;
+  const at=new Date('2026-12-01T12:00:00Z');
+  let tick=new Date(+at+SESSION_IDLE_MS-1);
+  const service=new ConnectThreadCommandService(store,()=>tick);
+  const create=async (sender:string,human:boolean,webQuote=false)=>{
+    const scope={organizationId:binding.organizationId,conversationId:createConversationIdFromChannelIdentity({organizationId:binding.organizationId,connectionRef:binding.connectionRef,channel:'whatsapp',channelUserId:sender})};
+    const evidenceRef='evidence-'+sender;
+    await service.open({...scope,requestId:'open-'+sender,evidenceRef,channel:'whatsapp',occurredAt:at});
+    if(webQuote)await service.recordSupportContext({...scope,requestId:'quote-'+sender,evidenceRef,occurredAt:at,supportContext:{product:'lumevia',source:'website',topic:'sales'}});
+    await service.recordPersonReply({...scope,requestId:'reply-'+sender,evidenceRef,occurredAt:at});
+    if(human)await service.requestHumanReview({...scope,requestId:'review-'+sender,evidenceRef,occurredAt:at,reasonCode:'support_nestfinance_error'});
+    else await service.waitForPerson({...scope,requestId:'wait-'+sender,evidenceRef,occurredAt:at});
+    records.set(scope.conversationId,[
+      {...scope,channel:'whatsapp',direction:'inbound',providerMessageId:'in-'+sender,senderRef:sender,recipientRef:binding.phoneNumberId,occurredAt:at.toISOString(),evidenceRef},
+      {...scope,channel:'whatsapp',direction:'outbound',providerMessageId:'out-'+sender,senderRef:binding.phoneNumberId,recipientRef:sender,occurredAt:at.toISOString(),messageType:'cn-menu:cn-'+'a'.repeat(32)+'-pt',deliveryStatus:'sent',body:'8. Encerrar conversa'}
+    ]);
+    return scope;
+  };
+  const idle=await create('synthetic-idle',false),human=await create('synthetic-human',true),quote=await create('synthetic-quote',false,true);
+  const sweep=new WhatsAppIdleSessionSweep({registry,threads:store,messages:{async listConversation(q:any){return records.get(q.conversationId)??[];}} as any,replies:{async send(input:any){messagesSent.push(input);return {kind:'sent',providerMessageId:'test',messageId:'test'};}},now:()=>tick});
+  assert.equal((await sweep.run(10)).closed,0);
+  tick=new Date(+at+SESSION_IDLE_MS+1000);
+  assert.equal((await sweep.run(10)).closed,1);
+  assert.equal(messagesSent.length,1);assert.match(messagesSent[0].text,/60 minutos/);
+  assert.equal((await store.load(idle))?.status,'resolved');
+  assert.equal((await store.load(human))?.status,'waiting_team');
+  assert.notEqual((await store.load(quote))?.status,'resolved');
+  assert.equal((await sweep.run(10)).closed,0);assert.equal(messagesSent.length,1);
+  const reopened=await service.reopenAutomatedSession({...idle,requestId:'restart-idle',evidenceRef:'new-message',occurredAt:new Date(+tick+10)});
+  assert.equal(reopened.projection.mode,'approval');
+  assert.equal(reopened.projection.automatedSessionClosedAt,undefined);
+  assert.equal(reopened.projection.automatedSessionReopenedEvidenceRef,'new-message');
 }

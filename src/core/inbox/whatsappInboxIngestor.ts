@@ -175,7 +175,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       const age=+this.now()-Number(event.timestamp)*1000;
       // Only a new text message reopens a bot session. Obsolete buttons never do.
       if(event.messageType!=='text'||!event.text?.trim()||closing||!Number.isFinite(age)||age< -30000||age>=24*3600_000||Date.parse(occurredAt)<Math.floor(Date.parse(current.automatedSessionClosedAt)/1000)*1000||current.lastEvidenceRef===evidenceRef)return;
-      const reopened=await this.threadService.reopen({...scope,requestId:requestKey('wa-01-bot-reopen',event.providerMessageId),evidenceRef,occurredAt:new Date(Math.max(Date.parse(occurredAt),Date.parse(current.automatedSessionClosedAt)+1)),reasonCode:'automated_session_reopened'});
+      const reopened=await this.threadService.reopenAutomatedSession({...scope,requestId:requestKey('wa-01-bot-reopen',event.providerMessageId),evidenceRef,occurredAt:new Date(Math.max(Date.parse(occurredAt),Date.parse(current.automatedSessionClosedAt)+1)),reasonCode:'automated_session_reopened'});
       current=reopened.projection;
       await this.threadService.recordPersonReply({...scope,requestId:requestKey('wa-10-in',event.providerMessageId),evidenceRef,occurredAt:new Date(Math.max(Date.parse(occurredAt),Date.parse(current.updatedAt)))});
       return;

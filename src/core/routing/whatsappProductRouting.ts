@@ -86,7 +86,10 @@ export class WhatsAppProductRouting {
           if(result){
             const fresh=await this.options.threads.load(scope);
             if(fresh?.lastEventId===result.lastEventId)await send(requestId,closeCopy[locale].manual);
-          }else if(!thread.assignedTo&&thread.mode==='human')await send(requestId,closeCopy[locale].pending);
+          }else if(!thread.assignedTo&&thread.mode==='human'){
+            const fresh=await this.options.threads.load(scope);
+            if(fresh?.lastEvidenceRef===evidenceRef&&!fresh.assignedTo&&fresh.mode==='human')await send(requestId,closeCopy[locale].pending);
+          }
           continue;
         }
         if(closeTap)continue;

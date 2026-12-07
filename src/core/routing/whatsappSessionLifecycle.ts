@@ -53,7 +53,7 @@ export class WhatsAppIdleSessionSweep {
     for(const thread of threads){
       if(closed+failed>=Math.min(limit,10))break;
       const age=+now-Date.parse(thread.updatedAt);
-      if(thread.organizationId!==binding.organizationId||thread.assignedTo||['resolved','archived'].includes(thread.status)||
+      if(thread.organizationId!==binding.organizationId||thread.assignedTo||['resolved','archived'].includes(thread.status)||thread.supportContext?.source==='website'||thread.supportContext?.topic==='sales'||thread.mode==='human'&&thread.supportContext?.product!=='lumevia'||
         !Number.isFinite(age)||age<SESSION_IDLE_MS||age>=24*3600_000)continue;
       scanned++;
       try{
@@ -74,7 +74,7 @@ export class WhatsAppIdleSessionSweep {
         const result=await commands.closeAutomatedSession({...scope,requestId,evidenceRef:inbound.evidenceRef,occurredAt:now,reasonCode:'automated_session_idle',expectedVersion:thread.sourceEventCount});
         if(!result)continue;
         const fresh=await this.options.threads.load(scope);
-        if(fresh?.automatedSessionClosedAt!==now.toISOString()||fresh.lastEventId!==result.lastEventId)continue;
+        if(!fresh?.automatedSessionClosedAt||fresh.lastEventId!==result.lastEventId)continue;
         await this.options.replies.send({...scope,requestId,phoneNumberId:binding.phoneNumberId,recipientPhone:inbound.senderRef,text:closeCopy[sessionLocale(outbound.body??'')].idle});
         closed++;
       }catch{failed++;}
