@@ -6,6 +6,8 @@ Versão 2026-10-17.2. Fonte única: `config/whatsapp-template-catalog.v1.json`.
 
 ## Evidência real e rejeições
 
+Após a correção autorizada: workflow39057575844/job117468641658 SUCCESS, pt_BR atualizado1 e idiomas ausentes criados2. GET39057575893/attempt2/job117468814558 confirmou27/27 variantes presentes, todas PENDING, nenhuma rejeitada/aprovada e todas as definições coincidentes. Os três idiomas do Hub estão UTILITY. As nove reclassificações MARKETING anteriores permanecem em análise, sem aceitação automática de custo/categoria ou edição desses modelos. A pendência de rejeição/idiomas do Hub foi resolvida na submissão; aprovação final continua com a Meta. Envios e ativações continuamfalse.
+
 Inventário protegido39047983299 em2026-10-17T16:07Z:25 variantes presentes,24 PENDING,1 REJECTED (Hub pt_BR),2 ausentes (Hub en_US/es); nenhuma APPROVED. Todas as25 definições coincidiram; nove variantes pedidas como UTILITY foram classificadas MARKETING. Resultado de criação39047983291 bloqueou antes de qualquer POST (`created:0`). Isso não autoriza aceitar uma tarifa/categoria diferente nem contornar a rejeição com nomes novos. `approvalStatus:NOT_SUBMITTED` no JSON é um marcador estático de segurança do catálogo, não espelho de status ao vivo; o inventário protegido é a evidência do provider.
 
 Inspeção GET solicita o campo opcional `rejected_reason` e registra apenas códigos previamente permitidos para modelos REJECTED do próprio catálogo. Campo ausente/NONE vira UNAVAILABLE; valor desconhecido vira OTHER, sem texto bruto. O caminho de criação não muda nem solicita esse campo. Nenhuma hipótese sobre a causa da rejeição deve ser tratada como prova; correção/revisão/contestação depende do motivo real, sem edição/exclusão automática ou nova submissão para contornar um controle legítimo.
@@ -252,3 +254,8 @@ Botão: **Abrir aplicación** → https://www.millionsnest.com/
 ## Reconciliação de classificação Meta
 
 O inventário GET-only informa os status e categorias de todas as variantes do próprio catálogo, mesmo quando há divergência de classificação. Não imprime conteúdo de modelos externos nem dados de clientes. `allApproved` só é verdadeiro com27 modelos aprovados e definição/categoria exatamente compatíveis; a inspeção não concede aprovação operacional. A submissão continua bloqueando qualquer divergência antes de criar modelos adicionais. Nenhum ajuste de categoria pode habilitar envios ou esconder custos. A execução39040149592 observou a primeira variante de escala como PENDING/MARKETING; a inspeção integral precede qualquer decisão sobre as demais.
+
+
+## Incremento posterior: aniversário NestJourney
+
+O catálogo versionado de produção 2026-10-18.1 contém 30 variantes (10 cenários, 3 idiomas). As três variantes adicionais de aniversário são MARKETING, NOT_SUBMITTED, deliveryEnabled=false, exigem `birthday_whatsapp_optin_v1` e autoridade de origem fresca. Os números de 27 variantes acima são provas históricas, não inventário atual. Nenhuma submissão, aprovação ou envio adicional é inferida nesta reconciliação.

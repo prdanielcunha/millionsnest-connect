@@ -23,6 +23,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: node scripts/test-connect-recovery-image.mjs
       - run: npm run test:automation-worker
       - run: npm run test:product-routing
       - run: npm run test:push
