@@ -94,7 +94,7 @@ export function normalizeMusicQuestionForWhatsApp(text: string): string {
 const alternatives = {
   'pt-BR': {
     welcome: 'Oi! Sou o atendimento do MusicScale. Posso ajudar com sua escala, o repertório e as músicas. ',
-    choices: 'Sobre o que você quer perguntar?\n1. Escala de hoje\n2. Próxima escala\n3. Escala de outra data\n4. Repertório\n5. Tom\n6. Cifra\n7. Letra\n8. Minha presença\n9. Outro assunto\n10. Ver escalas anteriores ou clonar (liderança)\n11. Registrar minha presença\nDigite o número ou escreva sua pergunta. Para voltar ao início, escreva “menu”.',
+    choices: 'Sobre o que você quer perguntar?\n1. Escala de hoje\n2. Próxima escala\n3. Escala de outra data\n4. Repertório\n5. Tom\n6. Cifra\n7. Letra\n8. Minha presença\n9. Outro assunto\n10. Ver escalas anteriores ou clonar (liderança)\n11. Registrar minha presença\n12. Falar com a equipe\nDigite o número ou escreva sua pergunta. Para voltar ao início, escreva “menu”.',
     rejected: 'Certo, vamos de novo. ', unknown: 'Ainda não consegui entender. ', other: 'Pode escrever sua pergunta do seu jeito. Se quiser falar com a equipe, digite “atendente”.',
     date: 'Que dia você quer consultar? Envie a data completa, por exemplo 06/12/2026.',
     song: 'Qual é o nome da música?', confirm: 'Você quer consultar {topic}? Responda Sim ou Não.',
@@ -104,7 +104,7 @@ const alternatives = {
   },
   'en-US': {
     welcome: 'Hi! I can help you with your MusicScale schedules and songs. ',
-    choices: 'What would you like to ask about?\n1. Today’s schedule\n2. Next schedule\n3. Another date\n4. Setlist\n5. Key\n6. Chords\n7. Lyrics\n8. My attendance\n9. Something else\n10. Browse or copy past schedules (leaders)\n11. Respond to my schedule\nReply with the number or ask in your own words. Type “menu” to start over.',
+    choices: 'What would you like to ask about?\n1. Today’s schedule\n2. Next schedule\n3. Another date\n4. Setlist\n5. Key\n6. Chords\n7. Lyrics\n8. My attendance\n9. Something else\n10. Browse or copy past schedules (leaders)\n11. Respond to my schedule\n12. Talk to the team\nReply with the number or ask in your own words. Type “menu” to start over.',
     rejected: 'Okay, let’s try again. ', unknown: 'I haven’t understood yet. ', other: 'Tell me in your own words. To contact the team, write “human”.',
     date: 'What date should I look up? Use YYYY-MM-DD, for example 2026-12-06.',
     song: 'What is the song title?', confirm: 'Would you like me to check {topic}? Reply Yes or No.',
@@ -114,7 +114,7 @@ const alternatives = {
   },
   'es-ES': {
     welcome: '¡Hola! Puedo ayudarte con tus turnos y canciones de MusicScale. ',
-    choices: '¿Sobre qué quieres preguntar?\n1. Turno de hoy\n2. Próximo turno\n3. Otro día\n4. Repertorio\n5. Tono\n6. Acordes\n7. Letra\n8. Mi asistencia\n9. Otro tema\n10. Ver o clonar turnos anteriores (líderes)\n11. Registrar mi asistencia\nResponde con el número o escribe tu pregunta. Escribe “menu” para volver al inicio.',
+    choices: '¿Sobre qué quieres preguntar?\n1. Turno de hoy\n2. Próximo turno\n3. Otro día\n4. Repertorio\n5. Tono\n6. Acordes\n7. Letra\n8. Mi asistencia\n9. Otro tema\n10. Ver o clonar turnos anteriores (líderes)\n11. Registrar mi asistencia\n12. Hablar con el equipo\nResponde con el número o escribe tu pregunta. Escribe “menu” para volver al inicio.',
     rejected: 'De acuerdo, intentémoslo otra vez. ', unknown: 'Todavía no te entendí. ', other: 'Escribe tu pregunta con tus propias palabras. Para hablar con el equipo, escribe “persona”.',
     date: '¿Qué fecha quieres consultar? Escribe la fecha completa, por ejemplo 06/12/2026.',
     song: '¿Cómo se llama la canción?', confirm: '¿Quieres consultar {topic}? Responde Sí o No.',
@@ -180,7 +180,7 @@ type MenuRow = readonly [key: string, title: string, command: string, descriptio
 const nativeMenus = {
   'pt-BR': {
     button: 'Ver opções', intro: 'Como posso ajudar no MusicScale?', category: 'O que você gostaria de fazer?',
-    home: [['schedules','Escalas','category:schedules'],['songs','Músicas e repertório','category:songs'],['attendance','Minha presença','category:attendance'],['history','Histórico e clonagem','escalas passadas'],['other','Outro assunto','9']],
+    home: [['schedules','Escalas','category:schedules'],['songs','Músicas e repertório','category:songs'],['attendance','Minha presença','category:attendance'],['history','Histórico e clonagem','escalas passadas'],['other','Outro assunto','9'],['human','Falar com a equipe','atendente']],
     schedules: [['today','Escala de hoje','minha escala de hoje'],['next','Próxima escala','minha próxima escala'],['date','Outra data','consultar escala por data'],['back','Voltar','menu']],
     songs: [['repertoire','Repertório','repertório'],['key','Tom','tom'],['chart','Cifra','cifra'],['lyrics','Letra','letra'],['back','Voltar','menu']],
     attendance: [['status','Consultar presença','minha presença'],['register','Registrar presença','responder à escala'],['back','Voltar','menu']],
@@ -189,7 +189,7 @@ const nativeMenus = {
   },
   'en-US': {
     button: 'View options', intro: 'How can I help with MusicScale?', category: 'What would you like to do?',
-    home: [['schedules','Schedules','category:schedules'],['songs','Songs and setlist','category:songs'],['attendance','My attendance','category:attendance'],['history','History and copying','escalas passadas'],['other','Something else','9']],
+    home: [['schedules','Schedules','category:schedules'],['songs','Songs and setlist','category:songs'],['attendance','My attendance','category:attendance'],['history','History and copying','escalas passadas'],['other','Something else','9'],['human','Talk to the team','atendente']],
     schedules: [['today','Today’s schedule','minha escala de hoje'],['next','Next schedule','minha próxima escala'],['date','Another date','consultar escala por data'],['back','Back','menu']],
     songs: [['repertoire','Setlist','repertório'],['key','Key','tom'],['chart','Chords','cifra'],['lyrics','Lyrics','letra'],['back','Back','menu']],
     attendance: [['status','Check attendance','minha presença'],['register','Respond to schedule','responder à escala'],['back','Back','menu']],
@@ -198,7 +198,7 @@ const nativeMenus = {
   },
   'es-ES': {
     button: 'Ver opciones', intro: '¿Cómo puedo ayudarte con MusicScale?', category: '¿Qué te gustaría hacer?',
-    home: [['schedules','Turnos','category:schedules'],['songs','Canciones y repertorio','category:songs'],['attendance','Mi asistencia','category:attendance'],['history','Historial y clonación','escalas passadas'],['other','Otro tema','9']],
+    home: [['schedules','Turnos','category:schedules'],['songs','Canciones y repertorio','category:songs'],['attendance','Mi asistencia','category:attendance'],['history','Historial y clonación','escalas passadas'],['other','Otro tema','9'],['human','Hablar con el equipo','atendente']],
     schedules: [['today','Turno de hoy','minha escala de hoje'],['next','Próximo turno','minha próxima escala'],['date','Otra fecha','consultar escala por data'],['back','Volver','menu']],
     songs: [['repertoire','Repertorio','repertório'],['key','Tono','tom'],['chart','Acordes','cifra'],['lyrics','Letra','letra'],['back','Volver','menu']],
     attendance: [['status','Consultar asistencia','minha presença'],['register','Registrar asistencia','responder à escala'],['back','Volver','menu']],
