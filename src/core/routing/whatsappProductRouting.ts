@@ -11,7 +11,7 @@ import { requestsScaleHistory } from '../runtime/whatsappScaleHistory';
 import { understandConnectQuestion, questionGuidance, musicScheduleShortcut, requestsWhatsAppLink } from '../runtime/connectQuestionUnderstanding';
 import { CONNECT_PRODUCTS, routingId, type ConnectProduct, type ProductRouteStore } from './productRouting';
 import { parseSupportContext, supportQueueReply, SUPPORT_PRODUCTS, publicSupportOverview, type SupportContext } from './supportIntake';
-import { connectProductMenu, parseConnectMenu, connectMenuChoice, productSupportMenu, parseProductSupportMenu, productSupportChoice, type ProductMenuChoice, type ProductSupportAction } from './connectProductMenu';
+import { connectProductMenu, isEcosystemNavigation, parseConnectMenu, connectMenuChoice, productSupportMenu, parseProductSupportMenu, productSupportChoice, type ProductMenuChoice, type ProductSupportAction } from './connectProductMenu';
 import { lumeviaInteractiveReply } from './lumeviaInteractive';
 import type { WhatsAppInteractive } from '../channels/metaWhatsAppProvider';
 import { publicProductSupportReply } from '../agents/productAgentProfiles';
@@ -70,6 +70,13 @@ export class WhatsAppProductRouting {
           await send(requestId, text);
         }
       };
+      if(event.messageType==='text' && isEcosystemNavigation(original.body??'') && thread.mode!=='human' && !thread.assignedTo) {
+        const decision=await this.options.routes.decide({...scope,eventId:id,occurredAt:original.occurredAt,text:original.body??''},now.getTime(),this.options.originSecret);
+        if(!decision||decision.kind!=='clarify')continue;
+        const menu=connectProductMenu(id,localeFromText(original.body??''));
+        if(await send('product-route-'+id,menu.text,menu.interactive))await this.commands.waitForPerson({...scope,requestId:'wa-20-product-clarify-'+id,evidenceRef,reasonCode:'product_clarification_required'});
+        continue;
+      }
       const ecosystemSelection = event.interactiveReply?.id.startsWith('cn:');
       let selected: ProductMenuChoice | undefined;
       let selectedLocale: ReturnType<typeof localeFromText> | undefined;

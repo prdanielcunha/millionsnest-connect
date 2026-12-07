@@ -1,3 +1,4 @@
+import { isEcosystemNavigation } from './connectProductMenu';
 import { attendanceIntent } from '../runtime/whatsappAttendance';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { resolveConnectCoreIntent } from '../runtime/connectCore';
@@ -67,6 +68,7 @@ function unambiguousDomainHint(clean: string): { product: ConnectProduct | null;
   return { product: matches.length === 1 ? matches[0] : null, ambiguous: matches.length > 1 };
 }
 export function routeProduct(text: string, current: ConnectProduct | null, nowMs: number, originSecret?: string): ProductRouteDecision {
+  if (isEcosystemNavigation(text)) return { product: null, kind: 'clarify', source: 'ambiguous' };
   const clean = text.replace(/\[mn-(?:origin|support):[^\]]*\]/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const explicit = (Object.keys(CONNECT_PRODUCTS) as ConnectProduct[]).filter(p => new RegExp(`\\b${p.replace(/^(music|nest)/, '$1[ -]?')}\\b`, 'i').test(clean));
   const signed = verifyProductOrigin(text, originSecret, nowMs);
@@ -116,6 +118,7 @@ export function applyProductRoute(state: ProductRoutingState | null, input: Para
   const next: ProductRoutingState = state ? { ...state, decisions: { ...state.decisions }, history: [...state.history] } : {
     organizationId: input.organizationId, conversationId: input.conversationId, product: null, lastOrder: '', decisions: {}, history: [],
   };
+  if (isEcosystemNavigation(input.text)) next.product = null;
   if (decision.kind === 'route' && decision.product !== next.product) {
     next.product = decision.product;
     next.history.push({ eventId: input.eventId, product: decision.product!, occurredAt: new Date(input.occurredAt).toISOString() });

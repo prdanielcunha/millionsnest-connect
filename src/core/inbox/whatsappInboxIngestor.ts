@@ -1,3 +1,4 @@
+import { isEcosystemNavigation } from '../routing/connectProductMenu';
 import { lumeviaActionChoice, lumeviaActionLabel, lumeviaInteractiveAction, lumeviaInteractiveReply, storedLumeviaMenu } from '../routing/lumeviaInteractive';
 import { LUMEVIA_HUMAN_REVIEW_REASON, lumeviaContinuationAllowed, lumeviaMenuChoice, lumeviaNeedsPricing, lumeviaSalesReply, lumeviaSupportContext } from '../routing/lumeviaSales';
 import { LUMEVIA_CATALOG, type LumeviaCatalog } from '../routing/lumeviaPricing';
@@ -104,8 +105,9 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const current = await this.threadService.getThread(scope);
     const useMenus = this.lumevia?.interactiveMenus === true && this.registry.size === 1;
     const incomingText = event.text ?? '';
+    const ecosystemNavigation = event.messageType === 'text' && isEcosystemNavigation(incomingText);
     const selection = useMenus && event.interactiveReply?.id.startsWith('lum:') ? event.interactiveReply : undefined;
-    const usePrevious = useMenus && current?.supportContext?.product === 'lumevia' &&
+    const usePrevious = !ecosystemNavigation && useMenus && current?.supportContext?.product === 'lumevia' &&
       (Boolean(selection) || event.messageType === 'text' && lumeviaContinuationAllowed(incomingText));
     const history = usePrevious ? [...await this.contentStore.listConversation({ ...scope, limit: 20 })].reverse() : [];
     const lastOutbound = history.find(message => message.direction === 'outbound' &&
@@ -185,7 +187,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const queuedLumevia = current?.status === 'waiting_team' && current.supportContext?.product === 'lumevia';
     const unownedQuote = newQuote && withinServiceWindow && !current?.assignedTo && current?.status !== 'archived' &&
       current?.status !== 'waiting_person';
-    const choice = staleSelection ? 'menu' : lumeviaActionChoice(action) ?? (event.messageType === 'text' && !newQuote && (salesContext || queuedLumevia && !markedContext && lumeviaContinuationAllowed(body))
+    const choice = ecosystemNavigation ? null : staleSelection ? 'menu' : lumeviaActionChoice(action) ?? (event.messageType === 'text' && !newQuote && (salesContext || queuedLumevia && !markedContext && lumeviaContinuationAllowed(body))
       ? lumeviaMenuChoice(body) : null);
     const canCheckHandoff = (unownedQuote || choice) && current?.mode === 'human' && current.status !== 'resolved';
     const humanRequested = canCheckHandoff && await this.humanReviewActive(scope, {
@@ -216,6 +218,14 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       evidenceRef,
       occurredAt: new Date(occurredAt),
     });
+
+    // General navigation must reach the ecosystem router, not a previous sales bot.
+    if (ecosystemNavigation) {
+      if (withinServiceWindow && current && !current.assignedTo && current.status !== 'resolved' && current.status !== 'archived') {
+        await this.threadService.restartProductNavigation({...scope,requestId:requestKey('wa-11-navigation',event.providerMessageId),evidenceRef,occurredAt:new Date(occurredAt)});
+      }
+      return;
+    }
 
     // Acknowledge a newly queued public request, without interrupting humans.
     if (this.lumevia && this.registry.size === 1 && event.messageType === 'text' && !salesContext && !automatedEntry && supportRequested &&

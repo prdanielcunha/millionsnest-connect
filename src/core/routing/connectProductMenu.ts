@@ -54,3 +54,10 @@ export function productSupportChoice(menu:NonNullable<ReturnType<typeof parsePro
   const number=/^([1-6])[.)]?$/.exec(value.trim())?.[1];
   return number?supportActions[Number(number)-1]:undefined;
 }
+
+
+/** A bare greeting or explicit app switch is navigation, not product intent. */
+export function isEcosystemNavigation(text: string): boolean {
+  const clean=text.normalize('NFD').replace(/\p{Mark}/gu,'').trim().toLowerCase().replace(/[.!?,¡¿\s]+$/g,'').replace(/^[¡¿]+/g,'');
+  return /^(?:oi+|ola+|opa|bom dia|boa tarde|boa noite|hello|hi+|hey|good morning|good afternoon|good evening|hola|buenos dias|buenas tardes|buenas noches|trocar (?:de )?(?:app|aplicativo)|escolher (?:outro )?aplicativo|outro aplicativo|menu (?:geral|principal)|change app|switch app|main menu|cambiar (?:de )?aplicacion|menu principal)$/.test(clean);
+}
