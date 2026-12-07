@@ -16,6 +16,7 @@ import { InMemoryConnectThreadStore } from '../core/inbox/threadStore';
 import { ConnectThreadCommandService } from '../core/inbox/threadService';
 const now = new Date('2026-10-14T12:00:00Z');
 assert.equal(routeProduct('Olá', null, +now).kind, 'clarify');
+for(const app of ['musicscale','nestfinance','nestjourney'] as const)for(const greeting of ['Oi','Olá!','Hello','Hola','trocar de aplicativo','menu geral'])assert.deepEqual(routeProduct(greeting,app,+now),{kind:'clarify',product:null,source:'ambiguous'});
 assert.equal(routeProduct('MusicScale e NestFinance', 'musicscale', +now).kind, 'clarify');
 assert.equal(routeProduct('NestJourney', 'musicscale', +now).product, 'nestjourney');
 assert.equal(routeProduct('documentos pendentes', 'nestfinance', +now).product, 'nestfinance');
@@ -244,4 +245,20 @@ deliveryUnavailable = false;
   assert.equal((await threads.load(chooseLum.scope))?.supportContext?.product,'lumevia');
   assert.equal(menuOutbox.at(-1).interactive.menuId,'home');
   assert.notEqual(lumMenu.providerMessageId,menuOutbox.at(-1).providerMessageId);
+}
+
+
+// Returning to the ecosystem after an automated product conversation does not
+// silently preserve the previous product as a routing default.
+{
+  const phone='greeting-after-music';
+  const first=await receive('MusicScale',30,undefined,phone);
+  await routing.route([first.event]);
+  const greeting=await receive('Oi',31,undefined,phone);
+  await routing.route([greeting.event]);
+  assert.equal(menuOutbox.at(-1).interactive.rows.length,7);
+  assert.equal(states.get(routingId(greeting.scope.organizationId,greeting.scope.conversationId))?.product,null);
+  const next=await receive('2',32,undefined,phone);
+  await routing.route([next.event]);
+  assert.equal((await threads.load(next.scope))?.supportContext?.product,'nestfinance');
 }

@@ -17,6 +17,7 @@ export type ConnectThreadEventType =
   | 'THREAD_ASSIGNED'
   | 'HANDOFF_CREATED'
   | 'HUMAN_REVIEW_REQUESTED'
+  | 'THREAD_PRODUCT_NAVIGATION_RESTARTED'
   | 'THREAD_WAITING_PERSON'
   | 'THREAD_RESOLVED'
   | 'THREAD_REOPENED'
@@ -97,6 +98,7 @@ function resultingStatus(eventType: ConnectThreadEventType): ConnectThreadStatus
     case 'MESSAGE_REPLIED':
     case 'THREAD_ASSIGNED':
     case 'THREAD_REOPENED':
+    case 'THREAD_PRODUCT_NAVIGATION_RESTARTED':
       return 'in_progress';
     case 'HANDOFF_CREATED':
     case 'HUMAN_REVIEW_REQUESTED':
@@ -195,6 +197,7 @@ function assertTransition(
     }
     throw new Error('THREAD_MUST_REOPEN');
   }
+  if (event.eventType === 'THREAD_PRODUCT_NAVIGATION_RESTARTED' && previous.assignedTo) throw new Error('PRODUCT_NAVIGATION_HUMAN_OWNER');
   if (event.eventType === 'THREAD_ARCHIVED') {
     throw new Error('THREAD_MUST_BE_RESOLVED_BEFORE_ARCHIVE');
   }
@@ -265,6 +268,11 @@ export function projectConnectThread(
       case 'SUPPORT_CONTEXT_RECORDED':
         if (!validSupportContext(event.payload.supportContext)) throw new Error('INVALID_SUPPORT_CONTEXT');
         next.supportContext = { ...event.payload.supportContext };
+        break;
+      case 'THREAD_PRODUCT_NAVIGATION_RESTARTED':
+        delete next.supportContext;
+        next.mode = 'approval';
+        next.automationPaused = true;
         break;
       case 'THREAD_ASSIGNED':
         next.assignedTo = {
