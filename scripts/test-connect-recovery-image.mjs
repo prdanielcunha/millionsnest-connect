@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {verifyRecoveryImage} from './verify-connect-recovery-image.mjs';
+const sha='a'.repeat(40),digest='sha256:'+'b'.repeat(64);
+const registry='us-central1-docker.pkg.dev/millionsnest/millionsnest-web/connect-api';
+const tag=registry+':'+sha,ref=registry+'@'+digest;
+const env=[{name:'CONNECT_RELEASE_SHA',value:sha},{name:'CONNECT_INTERNAL_ALERT_QUEUE_ENABLED',value:'true'},{name:'CONNECT_AUTOMATION_EXECUTION_ENABLED',value:'false'},{name:'CONNECT_WEB_PUSH_ENABLED',value:'false'}];
+const fixture=(image=tag,observed=ref)=>({spec:{containers:[{image,env:structuredClone(env)}]},status:{conditions:[{type:'Ready',status:'True'}],imageDigest:observed}});
+for(const image of [tag,ref,tag+'@'+digest])for(const observed of [digest,ref,tag+'@'+digest])assert.equal(verifyRecoveryImage(fixture(image,observed),sha,digest),true);
+assert.throws(()=>verifyRecoveryImage(fixture('foreign.example/connect-api@'+digest),sha,digest),/CONFIGURED_IMAGE_MISMATCH/);
+assert.throws(()=>verifyRecoveryImage(fixture(tag,registry+'@sha256:'+'c'.repeat(64)),sha,digest),/OBSERVED_DIGEST_MISMATCH/);
+assert.throws(()=>verifyRecoveryImage(fixture(tag,''),sha,digest),/OBSERVED_DIGEST_UNAVAILABLE/);
+assert.throws(()=>verifyRecoveryImage(fixture(registry+':other'),sha,digest),/CONFIGURED_IMAGE_MISMATCH/);
+const wrongSha=fixture();wrongSha.spec.containers[0].env[0].value='c'.repeat(40);assert.throws(()=>verifyRecoveryImage(wrongSha,sha,digest),/LIVE_SHA_REVISION_MISMATCH/);
+const wrongPolicy=fixture();wrongPolicy.spec.containers[0].env[2].value='true';assert.throws(()=>verifyRecoveryImage(wrongPolicy,sha,digest),/QUEUE_POLICY_MISMATCH/);
+const notReady=fixture();notReady.status.conditions[0].status='False';assert.throws(()=>verifyRecoveryImage(notReady,sha,digest),/REVISION_NOT_READY/);
+const extra=fixture();extra.spec.containers.push(extra.spec.containers[0]);assert.throws(()=>verifyRecoveryImage(extra,sha,digest),/CONTAINER_SCOPE_INVALID/);
+assert.throws(()=>verifyRecoveryImage(fixture(),sha,'bad'),/EXPECTED_PROVENANCE_INVALID/);
+console.log('Recovery provenance: strict observed digest, repo, SHA, readiness and queue policy passed.');
