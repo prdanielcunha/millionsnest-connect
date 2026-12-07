@@ -90,7 +90,7 @@ export function supportQueueReply(context: SupportContext | null, text: string, 
 
 
 /** Public product facts from the respective repositories' READMEs. */
-function publicSupportOverview(product: SupportContext['product'], locale: SupportLocale): string | null {
+export function publicSupportOverview(product: SupportContext['product'], locale: SupportLocale): string | null {
   const facts = {
     hub: {
       'pt-BR': 'O MillionsNest reúne seus aplicativos, contas, organizações, permissões e assinaturas em um só lugar.',
