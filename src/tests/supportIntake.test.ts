@@ -328,6 +328,10 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   assert.equal((await localThreads.load(sc))?.supportContext,undefined);
   await send('4');
   assert.equal(replies.at(-1).interactive.menuId,'home');
+  await send('Oi');
+  assert.equal(replies.at(-1).interactive.rows[0].title,'MusicScale','prior closed sessions must not trap a fresh bot-only menu');
+  await send('4');
+  assert.equal(replies.at(-1).interactive.menuId,'home');
   const lastMenu=replies.at(-1).interactive, lastId=records.at(-1).providerMessageId;
   await send('',{id:lastMenu.rows.at(-1).id,title:'Encerrar conversa',parentMessageId:lastId});
   assert.equal((await localThreads.load(sc))?.status,'resolved');

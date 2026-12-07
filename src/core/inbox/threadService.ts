@@ -111,8 +111,8 @@ export class ConnectThreadCommandService {
     if(history.length!==current.sourceEventCount)return false;
     if(current.mode==='human') {
       if(current.supportContext?.product!=='lumevia'||current.status!=='waiting_team')return false;
-      const lastReset=history.filter(e=>e.eventType==='THREAD_PRODUCT_NAVIGATION_RESTARTED').map(e=>e.occurredAt).sort().at(-1)??'';
-      const humanEvents=history.filter(e=>e.occurredAt>=lastReset&&['THREAD_ASSIGNED','HANDOFF_CREATED','HUMAN_REPLY_SENT','HUMAN_REVIEW_REQUESTED','THREAD_REOPENED'].includes(e.eventType));
+      const lastReset=history.filter(e=>e.eventType==='THREAD_PRODUCT_NAVIGATION_RESTARTED'||e.eventType==='THREAD_REOPENED'&&e.payload.reasonCode==='automated_session_reopened').map(e=>e.occurredAt).sort().at(-1)??'';
+      const humanEvents=history.filter(e=>e.occurredAt>=lastReset&&['THREAD_ASSIGNED','HANDOFF_CREATED','HUMAN_REPLY_SENT','HUMAN_REVIEW_REQUESTED','THREAD_REOPENED'].includes(e.eventType)&&!(e.eventType==='THREAD_REOPENED'&&e.payload.reasonCode==='automated_session_reopened'));
       const botOnly=new Set(['lumevia_website_quote_received','support_lumevia_help','support_lumevia_sales']);
       if(!humanEvents.length||humanEvents.some(e=>e.eventType!=='HUMAN_REVIEW_REQUESTED'||!botOnly.has(e.payload.reasonCode??'')))return false;
     }
