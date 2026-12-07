@@ -632,6 +632,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/production
+          source scripts/prove-connect-recovery-serving.sh
           bash scripts/provision-connect-recovery-scheduler.sh
           echo CONNECT_CORE_RELEASE_SIGNED_RECOVERY_REFRESH_OK
 

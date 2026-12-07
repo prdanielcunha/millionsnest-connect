@@ -61,3 +61,6 @@ for (const load of [() => '{bad-json', () => { throw new Error('PRIVATE mounted 
 }
 assert.equal(unsafeRequests, 0);
 console.log('Recovery mount: shared validation, explicit precedence, flags unchanged and zero requests on invalid/private mounts passed');
+
+assert.deepEqual(await invokeAutomationRecovery({...options,fetchImpl:async()=>new Response(JSON.stringify({processed:0,idleSessions:{scanned:3,closed:1,failed:0},private:'omit'}))}),{processed:0,idleSessions:{scanned:3,closed:1,failed:0}});
+for(const idleSessions of [null,{scanned:1,closed:2,failed:0},{scanned:101,closed:0,failed:0},{scanned:10,closed:0,failed:-1}])await assert.rejects(invokeAutomationRecovery({...options,fetchImpl:async()=>new Response(JSON.stringify({processed:0,idleSessions}))}),/INVALID_RECOVERY_IDLE_COUNTS/);
