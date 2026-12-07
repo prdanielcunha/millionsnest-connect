@@ -39,5 +39,20 @@ jobs:
           if(!images.some(i=>typeof i==='string'&&i.endsWith('connect-api:'+process.env.EXPECTED_CORE_SHA))) process.exit(1);
           console.log('RECOVERY_PINNED_JOB_IMAGE_OK');
           NODE
-          gcloud run jobs execute "$JOB" --project "$PROJECT" --region "$REGION" --wait --quiet
+          EXECUTION="$(gcloud run jobs execute "$JOB" --project "$PROJECT" --region "$REGION" --wait --quiet --format='value(metadata.name)')"
+          [[ "$EXECUTION" =~ ^connect-inbound-alert-recovery-v1-[a-z0-9-]+$ ]] || { echo RECOVERY_EXECUTION_ID_UNAVAILABLE >&2; exit 1; }
           echo RECOVERY_GITHUB_PROD_OIDC_SIGNED_JOB_OK
+          # Log only aggregate counts for this exact execution; never dump raw logs.
+          FILTER="resource.type=cloud_run_job AND resource.labels.job_name=$JOB AND labels.\"run.googleapis.com/execution_name\"=$EXECUTION AND jsonPayload.event=connect_automation_recovery_evaluated"
+          for attempt in 1 2 3 4 5; do
+            if gcloud logging read "$FILTER" --project "$PROJECT" --freshness=15m --limit=5 --format=json > /tmp/connect-recovery-counts.json 2>/dev/null && node - <<'NODE'
+          const fs=require('fs'); const logs=JSON.parse(fs.readFileSync('/tmp/connect-recovery-counts.json','utf8'));
+          const idle=logs.find(x=>x.jsonPayload?.event==='connect_automation_recovery_evaluated'&&x.jsonPayload?.idleSessions)?.jsonPayload.idleSessions;
+          if(!idle||!['scanned','closed','failed'].every(k=>Number.isInteger(idle[k])&&idle[k]>=0)||idle.scanned>100||idle.closed+idle.failed>Math.min(10,idle.scanned))process.exit(1);
+          console.log('RECOVERY_IDLE_COUNTS='+JSON.stringify({scanned:idle.scanned,closed:idle.closed,failed:idle.failed}));
+          NODE
+            then exit 0; fi
+            sleep 5
+          done
+          echo RECOVERY_IDLE_COUNTS_UNAVAILABLE >&2
+          exit 1
