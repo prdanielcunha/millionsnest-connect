@@ -263,7 +263,7 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   const firstButton = currentMenu()!.rows[1];
   await tap(2);
   assert.equal(currentMenu()?.menuId, 'home');
-  assert.equal(currentMenu()?.rows.length, 7);
+  assert.equal(currentMenu()?.rows.length, 8);
   await send('1');
   assert.equal(currentMenu()?.menuId, 'formats');
   await send('1');

@@ -212,8 +212,8 @@ deliveryUnavailable = false;
   const start=await receive('Olá',18,undefined,phone);
   await routing.route([start.event]);
   const menu=menuOutbox.at(-1);
-  assert.equal(menu.interactive.rows.length,7);
-  assert.deepEqual(menu.interactive.rows.map((row:any)=>row.title),['MusicScale','NestFinance','NestJourney','Lumévia Studio','NestLocal','NestAffiliate','MillionsNest']);
+  assert.equal(menu.interactive.rows.length,8);
+  assert.deepEqual(menu.interactive.rows.map((row:any)=>row.title),['MusicScale','NestFinance','NestJourney','Lumévia Studio','NestLocal','NestAffiliate','MillionsNest','Encerrar conversa']);
   const invalid=await receive('',19,undefined,phone);
   const before=sent.size;
   await routing.route([{...invalid.event,messageType:'interactive',interactiveReply:{id:menu.interactive.rows[4].id,title:'untrusted',parentMessageId:'wrong-parent'}}]);
@@ -256,9 +256,27 @@ deliveryUnavailable = false;
   await routing.route([first.event]);
   const greeting=await receive('Oi',31,undefined,phone);
   await routing.route([greeting.event]);
-  assert.equal(menuOutbox.at(-1).interactive.rows.length,7);
+  assert.equal(menuOutbox.at(-1).interactive.rows.length,8);
   assert.equal(states.get(routingId(greeting.scope.organizationId,greeting.scope.conversationId))?.product,null);
   const next=await receive('2',32,undefined,phone);
   await routing.route([next.event]);
   assert.equal((await threads.load(next.scope))?.supportContext?.product,'nestfinance');
+}
+
+
+// Close is bound to the latest actual menu, not a forged button/title.
+{
+  const phone='session-close-test';
+  const start=await receive('Oi',40,undefined,phone);
+  await routing.route([start.event]);
+  const menu=menuOutbox.at(-1),row=menu.interactive.rows.at(-1);
+  assert.equal(row.title,'Encerrar conversa');
+  const forgedClose=await receive('',41,undefined,phone);
+  await routing.route([{...forgedClose.event,messageType:'interactive',interactiveReply:{id:row.id,title:row.title,parentMessageId:'wrong'}}]);
+  assert.notEqual((await threads.load(start.scope))?.status,'resolved');
+  const close=await receive('',42,undefined,phone);
+  await routing.route([{...close.event,messageType:'interactive',interactiveReply:{id:row.id,title:row.title,parentMessageId:menu.providerMessageId}}]);
+  assert.equal((await threads.load(start.scope))?.status,'resolved');
+  assert.ok((await threads.load(start.scope))?.automatedSessionClosedAt);
+  assert.match([...sent.values()].at(-1)!,/Conversa encerrada/);
 }

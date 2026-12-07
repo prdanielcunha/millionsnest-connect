@@ -4,6 +4,7 @@ import {
   ConnectThreadProjection,
   CreateConnectThreadEventInput,
   createConnectThreadEvent,
+  canCloseAutomatedSession,
 } from './threadDomain';
 import {
   ConnectThreadAppendResult,
@@ -133,6 +134,16 @@ export class ConnectThreadCommandService {
   /** Queue an unresolved request without fabricating an assignee. */
   async requestHumanReview(command: ReasonedConnectThreadCommand): Promise<ConnectThreadCommandResult> {
     return this.execute('HUMAN_REVIEW_REQUESTED', command, { reasonCode: command.reasonCode });
+  }
+
+  async closeAutomatedSession(command: ReasonedConnectThreadCommand & {expectedVersion:number}):Promise<ConnectThreadProjection|null> {
+    const scope=scopeOf(command),current=await this.store.load(scope);
+    if(!current||current.sourceEventCount!==command.expectedVersion||current.lastEvidenceRef!==command.evidenceRef||!['automated_session_idle','automated_session_manual'].includes(command.reasonCode??''))return null;
+    const events=await this.store.readEvents(scope);
+    if(!canCloseAutomatedSession(current,events))return null;
+    const event=createConnectThreadEvent({...command,eventType:'THREAD_RESOLVED'});
+    const result=await this.store.append(event,current.sourceEventCount);
+    return result.kind==='appended'?result.projection:null;
   }
 
   async resolve(
