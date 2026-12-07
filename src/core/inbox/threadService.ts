@@ -102,6 +102,26 @@ export class ConnectThreadCommandService {
     });
   }
 
+  /** A user greeting/switch can leave a bot-only Lumévia sales queue, not a real human request. */
+  async restartProductNavigation(command: ConnectThreadCommandBase): Promise<boolean> {
+    const scope=scopeOf(command), current=await this.store.load(scope);
+    if(!current||current.assignedTo||['resolved','archived'].includes(current.status))return false;
+    const history=await this.store.readEvents(scope);
+    if(history.length!==current.sourceEventCount)return false;
+    if(current.mode==='human') {
+      if(current.supportContext?.product!=='lumevia'||current.status!=='waiting_team')return false;
+      const lastReset=history.filter(e=>e.eventType==='THREAD_PRODUCT_NAVIGATION_RESTARTED').map(e=>e.occurredAt).sort().at(-1)??'';
+      const humanEvents=history.filter(e=>e.occurredAt>=lastReset&&['THREAD_ASSIGNED','HANDOFF_CREATED','HUMAN_REPLY_SENT','HUMAN_REVIEW_REQUESTED','THREAD_REOPENED'].includes(e.eventType));
+      const botOnly=new Set(['lumevia_website_quote_received','support_lumevia_help','support_lumevia_sales']);
+      if(!humanEvents.length||humanEvents.some(e=>e.eventType!=='HUMAN_REVIEW_REQUESTED'||!botOnly.has(e.payload.reasonCode??'')))return false;
+    }
+    const event=createConnectThreadEvent({...command,eventType:'THREAD_PRODUCT_NAVIGATION_RESTARTED',reasonCode:'person_requested_ecosystem_navigation'});
+    // Compare-and-set against the exact snapshot audited above; a concurrent
+    // operator assignment or new review must not be bypassed.
+    await this.store.append(event,current.sourceEventCount);
+    return true;
+  }
+
   async waitForPerson(
     command: ReasonedConnectThreadCommand,
   ): Promise<ConnectThreadCommandResult> {

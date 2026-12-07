@@ -282,8 +282,20 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   assert.equal(menuReplies.at(-1)!.interactive, undefined);
   assert.match(records.filter(record => record.direction === 'inbound').at(-1)!.body!, /Pedir proposta · Filme \+ Interativo/);
   const previous = menuReplies.length;
+  await send('Oi');
+  assert.equal(menuReplies.length,previous,'real human handoff must not be interrupted by a greeting');
   await send('menu');
   await send('', { ...firstButton, parentMessageId: 'native-1' }, 'other-customer');
   assert.equal(menuReplies.length, previous, 'handoff and sender isolation prevent unexpected replies');
+  await send(fullQuote,undefined,'bot-only-customer');
+  // Resolve scope from stored canonical record (fixture registry is authoritative).
+  const last=records.filter(record=>record.direction==='inbound').at(-1)!;
+  const scope={organizationId:last.organizationId,conversationId:last.conversationId};
+  assert.equal((await activeThreads.load(scope))?.mode,'human');
+  const beforeGreeting=menuReplies.length;
+  await send('Oi',undefined,'bot-only-customer');
+  assert.equal(menuReplies.length,beforeGreeting,'bare greeting is not consumed by Lumévia');
+  assert.equal((await activeThreads.load(scope))?.mode,'approval');
+  assert.equal((await activeThreads.load(scope))?.supportContext,undefined);
   console.log('Lumévia native WhatsApp navigation passed.');
 }
