@@ -1,3 +1,4 @@
+import { WhatsAppIdleSessionSweep } from '../core/routing/whatsappSessionLifecycle';
 import { MusicScaleAttendanceHttpTool } from '../core/runtime/musicScaleAttendanceHttpTool';
 import { FirestoreLumeviaPricingStore } from '../core/routing/firestoreLumeviaPricingStore';
 import { LUMEVIA_PRICING_VERSION, type LumeviaCatalog } from '../core/routing/lumeviaPricing';
@@ -606,7 +607,8 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                 })
               : undefined;
             automationJobsReadHandler = createAutomationJobsReadHandler(automationJobs, inboxContextProvider, catchup);
-            automationWorkerHandler = createAutomationWorkerHandler(automationWorker, workerSecret, undefined, catchup);
+            automationWorkerHandler = createAutomationWorkerHandler(automationWorker, workerSecret, undefined, catchup,
+              registry&&assistReplyService&&productRouting&&env.CONNECT_SUPPORT_DRAFT_ENABLED==='true'&&env.CONNECT_HOMOLOGATION_READ_ONLY!=='true' ? new WhatsAppIdleSessionSweep({registry,threads:gatedStore,messages:messageStore,replies:assistReplyService}) : undefined);
           } catch {
             automationJobs = null; automationWorker = null; automationEventHandler = null; automationWorkerHandler = null; automationJobsReadHandler = null;
             logger.warn?.('CONNECT_AUTOMATION_CONFIGURATION_INVALID');

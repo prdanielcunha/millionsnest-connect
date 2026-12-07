@@ -5,14 +5,14 @@ import type { SupportContext } from './supportIntake';
 
 type FormatId = LumeviaCatalog['products'][number]['id'];
 type Choice = NonNullable<ReturnType<typeof lumeviaMenuChoice>>;
-type Action = Choice | `format-${FormatId}` | 'more' | 'conditions';
+type Action = Choice | 'close' | `format-${FormatId}` | 'more' | 'conditions';
 type Option = readonly [Action, string];
 export type LumeviaMenu = 'home' | 'formats' | 'conditions' | 'next' | `format-${FormatId}`;
 
 const menuOptions = [
   ['prices', 'Preços e formatos'], ['examples', 'Ver exemplos'], ['deadline', 'Prazo e personalização'],
   ['delivery', 'Entrega e recursos'], ['conditions', 'Pagamento e ajustes'],
-  ['tracking', 'Minha encomenda'], ['human', 'Falar com a equipe'],
+  ['tracking', 'Minha encomenda'], ['human', 'Falar com a equipe'], ['close','Encerrar conversa'],
 ] as const satisfies readonly Option[];
 
 const formatOptions = [
@@ -51,7 +51,7 @@ export function lumeviaActionLabel(action: Action, menu: LumeviaMenu): string {
 }
 
 export function lumeviaActionChoice(action: Action | undefined): Choice | null {
-  if (!action) return null;
+  if (!action || action==='close') return null;
   if (action.startsWith('format-')) return 'prices';
   if (action === 'conditions') return 'payment';
   if (action === 'more') return 'menu';

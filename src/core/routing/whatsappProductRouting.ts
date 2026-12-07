@@ -1,3 +1,4 @@
+import { closeCopy, isCloseCommand, matchesCloseSelection, sessionLocale } from './whatsappSessionLifecycle';
 import { attendanceIntent } from '../runtime/whatsappAttendance';
 import type { WhatsAppNormalizedEvent } from '../channels/whatsappOfficial';
 import type { WhatsAppConnectionRegistry } from '../channels/whatsappConnectionRegistry';
@@ -32,7 +33,7 @@ export class WhatsAppProductRouting {
     for (const event of events) {
       if (event.kind !== 'message') continue;
       // The Lumévia Inbox owns these selections, including obsolete buttons.
-      if (event.interactiveReply?.id.startsWith('lum:')) continue;
+      if (event.interactiveReply?.id.startsWith('lum:') && !event.interactiveReply.id.endsWith(':close')) continue;
       const connection = this.options.registry.resolve(event.phoneNumberId);
       if (!connection) continue;
       const scope = { organizationId: connection.organizationId, conversationId: createConversationIdFromChannelIdentity({
@@ -70,9 +71,34 @@ export class WhatsAppProductRouting {
           await send(requestId, text);
         }
       };
-      if(event.messageType==='text' && isEcosystemNavigation(original.body??'') && thread.mode!=='human' && !thread.assignedTo) {
-        const decision=await this.options.routes.decide({...scope,eventId:id,occurredAt:original.occurredAt,text:original.body??''},now.getTime(),this.options.originSecret);
+      const closeText=event.messageType==='text'&&isCloseCommand(original.body??'');
+      const closeTap=event.interactiveReply?.id.endsWith(':close');
+      const numeric=event.messageType==='text'&&/^\d{1,2}[.)]?$/.test((original.body??'').trim());
+      if((closeText||closeTap||numeric)&&this.options.messages.listConversation) {
+        const history=await this.options.messages.listConversation({...scope,limit:20});
+        const parent=[...history].reverse().find(x=>x.direction==='outbound'&&x.channel==='whatsapp'&&x.organizationId===scope.organizationId&&x.conversationId===scope.conversationId&&x.senderRef===event.phoneNumberId&&x.recipientRef===event.from);
+        const parentAge=parent?+now-Date.parse(parent.occurredAt):NaN;
+        const selectedClose=parent&&Number.isFinite(parentAge)&&parentAge>=-30000&&parentAge<60*60_000&&matchesCloseSelection(parent,event.interactiveReply?.id??original.body??'',Boolean(closeTap),event.interactiveReply?.parentMessageId);
+        if(closeText||selectedClose){
+          const locale=parent?sessionLocale(parent.body??''):localeFromText(original.body??'');
+          const requestId='session-close-'+id;
+          const result=await this.commands.closeAutomatedSession({...scope,requestId,evidenceRef,occurredAt:now,reasonCode:'automated_session_manual',expectedVersion:thread.sourceEventCount});
+          if(result){
+            const fresh=await this.options.threads.load(scope);
+            if(fresh?.lastEventId===result.lastEventId)await send(requestId,closeCopy[locale].manual);
+          }else if(!thread.assignedTo&&thread.mode==='human'){
+            const fresh=await this.options.threads.load(scope);
+            if(fresh?.lastEvidenceRef===evidenceRef&&!fresh.assignedTo&&fresh.mode==='human')await send(requestId,closeCopy[locale].pending);
+          }
+          continue;
+        }
+        if(closeTap)continue;
+      }
+      const justReopened=thread.automatedSessionReopenedEvidenceRef===evidenceRef;
+      if(event.messageType==='text' && (isEcosystemNavigation(original.body??'')||justReopened) && thread.mode!=='human' && !thread.assignedTo) {
+        const decision=await this.options.routes.decide({...scope,eventId:id,occurredAt:original.occurredAt,text:justReopened?'menu geral':original.body??''},now.getTime(),this.options.originSecret);
         if(!decision||decision.kind!=='clarify')continue;
+        if(justReopened)await this.options.routes.resetMusicDialogue?.({...scope,eventId:id,occurredAt:original.occurredAt},now.getTime());
         const menu=connectProductMenu(id,localeFromText(original.body??''));
         if(await send('product-route-'+id,menu.text,menu.interactive))await this.commands.waitForPerson({...scope,requestId:'wa-20-product-clarify-'+id,evidenceRef,reasonCode:'product_clarification_required'});
         continue;

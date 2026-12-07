@@ -46,6 +46,8 @@ export interface ConnectThreadEvent {
 
 export interface ConnectThreadProjection {
   supportContext?: SupportContext;
+  automatedSessionClosedAt?: string;
+  automatedSessionReopenedEvidenceRef?: string;
   schemaVersion: 1;
   organizationId: string;
   conversationId: string;
@@ -303,9 +305,17 @@ export function projectConnectThread(
         break;
       case 'THREAD_REOPENED':
         next.automationPaused = true;
-        next.mode = 'human';
+        if(state.automatedSessionClosedAt && event.payload.reasonCode==='automated_session_reopened') {
+          next.mode='approval'; delete next.supportContext; delete next.automatedSessionClosedAt;
+          next.automatedSessionReopenedEvidenceRef=event.evidenceRef;
+        } else { next.mode = 'human'; delete next.automatedSessionClosedAt; delete next.automatedSessionReopenedEvidenceRef; }
         break;
       case 'THREAD_RESOLVED':
+        if(['automated_session_idle','automated_session_manual'].includes(event.payload.reasonCode??'')) {
+          next.automatedSessionClosedAt=event.occurredAt; delete next.supportContext; delete next.automatedSessionReopenedEvidenceRef;
+        }
+        next.automationPaused=true;
+        break;
       case 'THREAD_ARCHIVED':
         next.automationPaused = true;
         break;
@@ -343,3 +353,15 @@ export function sameConnectThreadEventIntent(a: ConnectThreadEvent, b: ConnectTh
     && a.payload.reasonCode === b.payload.reasonCode
     && a.payload.resultingStatus === b.payload.resultingStatus;
 }
+
+export function canCloseAutomatedSession(thread:ConnectThreadProjection,events:readonly ConnectThreadEvent[]){
+  if(thread.assignedTo||['resolved','archived'].includes(thread.status)||events.length!==thread.sourceEventCount)return false;
+  // Never turn a real ticket or commercial quote into an inactivity closure.
+  if(thread.supportContext?.source==='website'||thread.supportContext?.topic==='sales')return false;
+  const lastBoundary=events.filter(e=>e.eventType==='THREAD_REOPENED'&&e.payload.reasonCode==='automated_session_reopened').map(e=>e.occurredAt).sort().at(-1)??'';
+  const human=events.filter(e=>e.occurredAt>=lastBoundary&&['THREAD_ASSIGNED','HANDOFF_CREATED','HUMAN_REPLY_SENT','HUMAN_REVIEW_REQUESTED','THREAD_REOPENED'].includes(e.eventType));
+  if(human.some(e=>!(e.eventType==='THREAD_REOPENED'&&e.payload.reasonCode==='automated_session_reopened')&&
+    !(e.eventType==='HUMAN_REVIEW_REQUESTED'&&e.payload.reasonCode==='support_lumevia_help'&&thread.supportContext?.product==='lumevia')))return false;
+  return thread.mode!=='human'&&thread.status!=='waiting_team'||thread.supportContext?.product==='lumevia'&&human.some(e=>e.payload.reasonCode==='support_lumevia_help');
+}
+
