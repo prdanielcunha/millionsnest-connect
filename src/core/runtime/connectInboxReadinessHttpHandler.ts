@@ -1,3 +1,4 @@
+import { createInstagramHumanReplyChannel } from '../channels/instagramReply';
 import express from 'express';
 import type { CanonicalContextProvider } from './connectCore';
 import { evaluateConnectInboxAuthority } from '../inbox/inboxAuthority';
@@ -120,6 +121,11 @@ export function createConnectInboxReadinessHttpHandler(
       organizationId: requestedOrganizationId,
       authoritySource: authority.source,
       ...evaluateConnectInboxReadiness(env, storage.state),
+      instagramReplyReady:
+        storage.state === 'read_write_confirmed' &&
+        env.CONNECT_INBOX_DURABLE_ENABLED?.trim().toLowerCase() === 'true' &&
+        env.CONNECT_INBOX_MESSAGE_CONTENT_ENABLED?.trim().toLowerCase() === 'true' &&
+        createInstagramHumanReplyChannel(env)?.organizationId === requestedOrganizationId,
       internalNotesEnabled:
         storage.state === 'read_write_confirmed' &&
         env.CONNECT_INBOX_DURABLE_ENABLED?.trim().toLowerCase() === 'true' &&

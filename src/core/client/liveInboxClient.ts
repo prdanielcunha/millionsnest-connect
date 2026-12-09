@@ -7,6 +7,7 @@ export type LiveInboxReadiness = {
   state: 'available' | 'controlled' | 'blocked';
   durableInboxEnabled: boolean;
   internalNotesEnabled?: boolean;
+  instagramReplyReady?: boolean;
   storageState: 'read_write_confirmed' | 'read_only' | 'denied_or_missing' | 'unknown';
   foundations: Array<{
     id:
@@ -284,6 +285,7 @@ export class LiveInboxClient {
       state: body.state || 'blocked',
       durableInboxEnabled: body.durableInboxEnabled === true,
       internalNotesEnabled: body.internalNotesEnabled === true,
+      instagramReplyReady: body.instagramReplyReady === true,
       storageState: body.storageState || 'unknown',
       foundations: Array.isArray(body.foundations) ? body.foundations : [],
       blockers: Array.isArray(body.blockers) ? body.blockers : [],

@@ -236,3 +236,11 @@ A transcrição admite até 60 áudios por número comercial em 32 dias, incluin
 falhas de processamento, com reserva idempotente antes do download. O limite
 mantém o consumo adicional previsível. A conta Cloud precisa ter margem para a
 imagem e processamento dentro da franquia antes do piloto no Cloud Run.
+
+### Instagram Direct
+
+The live Inbox supports one explicitly configured Instagram professional account
+using Meta's **Instagram API with Instagram Login**. This requires an approved
+Meta app setup and authorization from the owner of the Instagram account. No
+Facebook Page link is needed for this API. Setup and verification are in
+[Instagram Direct](docs/CONNECT_INSTAGRAM_DIRECT.md).
