@@ -116,7 +116,7 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   if (commercial === 'prices') {
     if (!catalog) return 'Claro! Aqui é o atendimento automático da Lumévia Studio. A equipe vai conferir os valores atualizados e preparar sua proposta por aqui. Responda *4* para falar com a equipe.';
     const format = matchingFormat(text);
-    const product = (format && catalog.products.find(item => item.id === format.id)) || catalog.products.find(item=>normalize(text).includes(normalize(item.name)));
+    const product = (format && catalog.products.find(item => item.id === format.id)) || [...catalog.products].sort((a,b)=>b.name.length-a.name.length).find(item=>normalize(text).includes(normalize(item.name)));
     if (product) {
       return `*${format?.id===product.id?format.label:product.name}* começa em ${lumeviaPrice(product.id, catalog)} no lançamento. ${product.scope} A equipe confirma o valor e a disponibilidade na proposta. Responda *4* para conversar com a gente ou *menu* para voltar.`;
     }

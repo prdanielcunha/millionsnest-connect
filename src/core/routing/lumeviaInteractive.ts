@@ -82,7 +82,7 @@ export function lumeviaInteractiveReply(input: {
   let menu: LumeviaMenu = 'home';
   let body = 'Olá! Aqui é a Lumévia Studio. Como podemos ajudar com seu convite? Escolha uma opção ou escreva sua pergunta por aqui.';
   const dynamicName=normalizeName(text.match(/^[ \t]*(?:\*Formato:\*|Formato:)[ \t]+([^\r\n]+)$/imu)?.[1]??text);
-  const dynamic=catalog?.products.find(p=>dynamicName===normalizeName(p.name)||dynamicName.includes(normalizeName(p.name)));
+  const dynamic=catalog&&[...catalog.products].sort((a,b)=>b.name.length-a.name.length).find(p=>dynamicName===normalizeName(p.name)||dynamicName.includes(normalizeName(p.name)));
   const format = action?.startsWith('format-') ? action.slice(7) : newQuote ? lumeviaQuoteDetails(text).selected?.id??dynamic?.id : matchingFormat(text)?.id??dynamic?.id;
   const greeting = newQuote ? lumeviaQuoteGreeting(text) : '';
   if (stale) {
@@ -124,7 +124,7 @@ export function lumeviaInteractiveReply(input: {
     menu = 'next';
   }
 
-  let items=options(menu,catalog).filter(([id])=>!(menu==='formats'||menuPage(menu))||!id.startsWith('format-')||catalog?.products.some(p=>p.id===id.slice(7)));if(!items.length){menu='home';items=options(menu,catalog);}body=body.slice(0,1000);
+  let items=options(menu,catalog).filter(([id])=>!(menu==='formats'||menuPage(menu))||!id.startsWith('format-')||catalog?.products.some(p=>p.id===id.slice(7)));if(!items.length){menu='home';items=[...options(menu,catalog)];}body=body.slice(0,1000);
   const useList = items.length > 3;
   const interactive: WhatsAppInteractive = {
     menuId: menu,
