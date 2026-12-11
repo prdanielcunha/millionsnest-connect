@@ -9,7 +9,7 @@ const copy = {
   'es-ES': {start:'Grabar audio',stop:'Finalizar grabación',cancel:'Cancelar grabación',recording:'Grabando',permission:'No se pudo acceder al micrófono. Comprueba los permisos.',unsupported:'Este navegador no graba en un formato compatible con WhatsApp. Puedes adjuntar un audio.',invalid:'No se pudo preparar el audio. Graba de nuevo o adjunta un archivo.'},
 } as const;
 
-export function InboxAudioRecorder({lang,disabled,onFile,onRecording}:{lang:LanguageCode;disabled:boolean;onFile:(file:File)=>void;onRecording:(active:boolean)=>void}) {
+export function InboxAudioRecorder({lang,disabled,onFile,onRecording}:{key?:string;lang:LanguageCode;disabled:boolean;onFile:(file:File)=>void;onRecording:(active:boolean)=>void}) {
   const t=copy[lang];
   const [state,setState]=useState<'idle'|'requesting'|'recording'>('idle');
   const [seconds,setSeconds]=useState(0);
