@@ -216,6 +216,19 @@ jobs:
           echo "::add-mask::$ACCESS_TOKEN"
           printf '%s' "$ACCESS_TOKEN" | node scripts/verify-product-routing-storage.mjs
           printf '%s' "$ACCESS_TOKEN" | node scripts/verify-internal-automation-storage.mjs
+          contact_ttl_url="https://firestore.googleapis.com/v1/projects/$PROJECT_ID/databases/(default)/collectionGroups/inboxContactProfiles/fields/expiresAt"
+          contact_state() {
+            curl -fsS --max-time 15 -H "Authorization: Bearer $ACCESS_TOKEN" "$contact_ttl_url" | jq -r '.ttlConfig.state // "DISABLED"'
+          }
+          profile_enabled=false
+          state="$(contact_state || true)"
+          if [ "$state" = DISABLED ]; then
+            gcloud firestore fields ttls update expiresAt --collection-group=inboxContactProfiles --project="$PROJECT_ID" --enable-ttl --async --quiet || echo "::warning::Could not configure contact retention"
+            state="$(contact_state || true)"
+          fi
+          if [ "$state" = ACTIVE ]; then profile_enabled=true; fi
+          echo "CONNECT_CONTACT_PROFILES_READY=$profile_enabled" >> "$GITHUB_ENV"
+          echo "Contact retention active: $profile_enabled"
           unset ACCESS_TOKEN
 
       - name: Configure Docker authentication
@@ -287,7 +300,7 @@ jobs:
             --timeout 60 \
             --allow-unauthenticated \
             --update-secrets /var/run/secrets/connect-execution.json=connect-execution-v1:1 \
-            --update-env-vars "NODE_ENV=production,MILLIONSNEST_HUB_ORIGIN=https://www.millionsnest.com,MUSICSCALE_ORIGIN=https://musicscale.millionsnest.com,CONNECT_PUBLIC_ORIGIN=$CONNECT_CANONICAL_ORIGIN,CONNECT_FIREBASE_API_KEY=$VITE_FIREBASE_API_KEY,CONNECT_RELEASE_SHA=${{ github.sha }},CONNECT_RELEASE_RUN_ID=$GITHUB_RUN_ID,CONNECT_EXECUTION_SECRET_FILE=/var/run/secrets/connect-execution.json,CONNECT_HOMOLOGATION_READ_ONLY=false,CONNECT_WEB_PUSH_ENABLED=false,CONNECT_WEB_PUSH_TEST_MODE=true,CONNECT_WEB_PUSH_TTL_CONFIRMED=true,CONNECT_WEB_PUSH_STORAGE_PRIVATE_CONFIRMED=true,CONNECT_SUPPORT_DRAFT_ENABLED=true,CONNECT_PRODUCT_ROUTING_ENABLED=true,CONNECT_PRODUCT_ROUTING_STORAGE_PRIVATE_CONFIRMED=true,CONNECT_PRODUCT_ROUTING_TTL_CONFIRMED=true,CONNECT_PRODUCT_AGENT_SETTINGS_ENABLED=true,CONNECT_PRODUCT_AGENT_SETTINGS_PRIVATE_CONFIRMED=true,CONNECT_PRODUCT_AGENT_SETTINGS_EDITING_ENABLED=true,CONNECT_AUTOMATION_EXECUTION_ENABLED=false,CONNECT_INTERNAL_ALERT_QUEUE_ENABLED=true,CONNECT_AUTOMATION_STORAGE_PRIVATE_CONFIRMED=true,CONNECT_AUTOMATION_TTL_CONFIRMED=true,CONNECT_NESTFINANCE_PENDING_DOCUMENTS_ENABLED=true,CONNECT_STORAGE_READINESS_PROBE_ENABLED=true,CONNECT_INBOX_DURABLE_ENABLED=true,CONNECT_INBOX_MESSAGE_CONTENT_ENABLED=true" \
+            --update-env-vars "NODE_ENV=production,MILLIONSNEST_HUB_ORIGIN=https://www.millionsnest.com,MUSICSCALE_ORIGIN=https://musicscale.millionsnest.com,CONNECT_PUBLIC_ORIGIN=$CONNECT_CANONICAL_ORIGIN,CONNECT_FIREBASE_API_KEY=$VITE_FIREBASE_API_KEY,CONNECT_RELEASE_SHA=${{ github.sha }},CONNECT_RELEASE_RUN_ID=$GITHUB_RUN_ID,CONNECT_EXECUTION_SECRET_FILE=/var/run/secrets/connect-execution.json,CONNECT_HOMOLOGATION_READ_ONLY=false,CONNECT_WEB_PUSH_ENABLED=false,CONNECT_INBOUND_PUSH_ENABLED=true,CONNECT_WEB_PUSH_TEST_MODE=true,CONNECT_WEB_PUSH_TTL_CONFIRMED=true,CONNECT_WEB_PUSH_STORAGE_PRIVATE_CONFIRMED=true,CONNECT_SUPPORT_DRAFT_ENABLED=true,CONNECT_PRODUCT_ROUTING_ENABLED=true,CONNECT_PRODUCT_ROUTING_STORAGE_PRIVATE_CONFIRMED=true,CONNECT_PRODUCT_ROUTING_TTL_CONFIRMED=true,CONNECT_PRODUCT_AGENT_SETTINGS_ENABLED=true,CONNECT_PRODUCT_AGENT_SETTINGS_PRIVATE_CONFIRMED=true,CONNECT_PRODUCT_AGENT_SETTINGS_EDITING_ENABLED=true,CONNECT_AUTOMATION_EXECUTION_ENABLED=false,CONNECT_INTERNAL_ALERT_QUEUE_ENABLED=true,CONNECT_AUTOMATION_STORAGE_PRIVATE_CONFIRMED=true,CONNECT_AUTOMATION_TTL_CONFIRMED=true,CONNECT_NESTFINANCE_PENDING_DOCUMENTS_ENABLED=true,CONNECT_STORAGE_READINESS_PROBE_ENABLED=true,CONNECT_INBOX_CONTACT_PROFILE_ENABLED=$CONNECT_CONTACT_PROFILES_READY,CONNECT_INBOX_CONTACT_TTL_CONFIRMED=$CONNECT_CONTACT_PROFILES_READY,CONNECT_INBOX_DURABLE_ENABLED=true,CONNECT_INBOX_MESSAGE_CONTENT_ENABLED=true" \
             --quiet
 
       - name: Route traffic to exact released revision

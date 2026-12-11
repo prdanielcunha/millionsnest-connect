@@ -26,6 +26,19 @@ function mockRes() {
   return state;
 }
 
+{
+  const events = normalizeWhatsAppWebhookEnvelope({object: 'whatsapp_business_account', entry: [{changes: [{value: {
+    metadata: {phone_number_id: 'phone'}, messages: [
+      {id: 'img', from: '123', type: 'image', image: {caption: 'Tema da festa'}},
+      {id: 'ad', from: '123', type: 'text', text: {body: 'Olá'}, referral: {source_type: 'ad', headline: 'Lumévia Studio'}},
+      {id: 'other', from: '123', type: 'unsupported', referral: {source_type: 'ad', headline: 'Outro produto'}},
+    ],
+  }}]}]});
+  equal(events[0].kind === 'message' && events[0].displayBody, 'Tema da festa', 'caption preserved for operator');
+  equal(events[1].kind === 'message' && events[1].lumeviaAd, true, 'branded ad carries product hint');
+  equal(events[2].kind === 'message' && events[2].lumeviaAd, undefined, 'unrelated ad stays unclassified');
+}
+
 console.log('--- Running Official WhatsApp Adapter Tests ---');
 
 {
