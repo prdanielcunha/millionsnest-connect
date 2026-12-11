@@ -226,6 +226,11 @@ jobs:
             gcloud firestore fields ttls update expiresAt --collection-group=inboxContactProfiles --project="$PROJECT_ID" --enable-ttl --async --quiet || echo "::warning::Could not configure contact retention"
             state="$(contact_state || true)"
           fi
+          for attempt in {1..12}; do
+            [ "$state" = CREATING ] || break
+            sleep 5
+            state="$(contact_state || true)"
+          done
           if [ "$state" = ACTIVE ]; then profile_enabled=true; fi
           echo "CONNECT_CONTACT_PROFILES_READY=$profile_enabled" >> "$GITHUB_ENV"
           echo "Contact retention active: $profile_enabled"

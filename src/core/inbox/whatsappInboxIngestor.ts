@@ -6,8 +6,8 @@ import { LUMEVIA_CATALOG, type LumeviaCatalog } from '../routing/lumeviaPricing'
 import type { WhatsAppAssistReplyService } from './whatsappAssistReplyService';
 import { additionalPublicSupportContext, parseSupportContext, supportQueueReply } from '../routing/supportIntake';
 import { createHash } from 'node:crypto';
-import type {
-  WhatsAppNormalizedEvent,
+import {
+  asWhatsAppConversationInput, type WhatsAppNormalizedEvent,
 } from '../channels/whatsappOfficial';
 import type { WhatsAppConnectionRegistry } from '../channels/whatsappConnectionRegistry';
 import type { WhatsAppWebhookIngestor } from '../runtime/whatsappOfficialWebhookHttpHandler';
@@ -87,8 +87,9 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
   }
 
   private async ingestMessage(
-    event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>,
+    rawEvent: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>,
   ): Promise<void> {
+    const event = asWhatsAppConversationInput(rawEvent);
     const binding = this.registry.resolve(event.phoneNumberId);
     if (!binding) throw new Error('WHATSAPP_CONNECTION_NOT_MAPPED');
 
@@ -137,7 +138,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       providerMessageId: event.providerMessageId,
       senderRef: event.from,
       recipientRef: event.phoneNumberId,
-      messageType: event.messageType,
+      messageType: rawEvent.messageType,
       body: action && activeMenu && selection ? lumeviaActionLabel(action, activeMenu) : event.text ?? event.interactiveReply?.title ?? event.displayBody,
       occurredAt,
       recordedAt: this.now().toISOString(),
