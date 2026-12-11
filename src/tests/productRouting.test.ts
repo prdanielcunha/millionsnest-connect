@@ -249,7 +249,7 @@ deliveryUnavailable = false;
   const {connectProductMenu,parseConnectMenu,connectMenuChoice}=await import('../core/routing/connectProductMenu');
   for(const locale of ['pt-BR','en-US','es-ES'] as const){
     const fresh=connectProductMenu('a'.repeat(64),locale);
-    assert.ok(fresh.interactive.listButton.length<=20);
+    assert.ok(Boolean(fresh.interactive.listButton)&&(fresh.interactive.listButton??'').length<=20);
     assert.ok(fresh.interactive.rows.every(row=>row.title.length<=24&&(row.description?.length??0)<=72));
     const parsed=parseConnectMenu('cn-menu:'+fresh.interactive.menuId)!;
     assert.deepEqual(['1','2','3','4'].map(n=>connectMenuChoice(parsed,n,false)),['lumevia','musicscale','hub','human']);
