@@ -20,7 +20,7 @@ export async function testLumeviaPricingStore() {
  assert.deepEqual(JSON.parse(saved.fields.recordJson.stringValue),{catalog:LUMEVIA_CATALOG,referenceMarkdown:LUMEVIA_REFERENCE});
  await store.initialize();assert.equal(writes,1);
  const catalog=await store.readVerified();
- assert.ok(lumeviaSalesReply('1',{product:'lumevia',source:'whatsapp',topic:'sales'},'prices',catalog).includes('R$ 179,90'));
+ assert.ok(lumeviaSalesReply('1',{product:'lumevia',source:'whatsapp',topic:'sales'},'prices',catalog).includes('R$ 99,90'));
  saved.fields.version.stringValue='2027-01-01.1';
  await assert.rejects(store.initialize(),/NEWER_REVISION/);assert.equal(writes,1);
  await assert.rejects(store.readVerified(),/NOT_VERIFIED/);

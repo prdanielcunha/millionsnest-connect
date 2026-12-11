@@ -18,7 +18,7 @@ function topic(text: string): SupportContext['topic'] {
 
 export function lumeviaSupportContext(text: string): SupportContext | null {
   const firstLine = text.trimStart().split(/\r?\n/, 1)[0].trim();
-  if (normalize(firstLine) === normalize(LUMEVIA_WEBSITE_QUOTE_GREETING)) {
+  if ([LUMEVIA_WEBSITE_QUOTE_GREETING, 'Oi, Lumévia! Vim pelo site e quero conhecer os convites de lançamento.'].some(greeting => normalize(firstLine) === normalize(greeting))) {
     return { product: 'lumevia', source: 'website', topic: 'sales' };
   }
   const marked = parseSupportContext(text);
@@ -93,7 +93,8 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
       'Cena adicional': /cena adicional|cenas extras?/,
       'Mascote personalizado': /mascote/,
       'Save the date animado': /save the date/,
-      'Lembrete animado': /lembrete/,
+      'Lembrete animado': /lembrete(?: animado)?/,
+      'Lembrete digital': /lembrete(?: digital)?/,
       'Vídeo de agradecimento': /agradecimento/,
       'Abertura para telão': /telao/,
       'Retrospectiva': /retrospectiva/,
@@ -110,7 +111,7 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   }
   if (commercial === 'policy') {
     if (!catalog) return fallback;
-    return 'Aqui é o atendimento automático da Lumévia. Nossa referência inclui '+catalog.policy.minorRevisionRounds+' rodadas de pequenos ajustes; corrigimos erros nossos sem cobrança. Mudanças de escopo são orçadas à parte. Entrega urgente tem acréscimo de '+catalog.policy.urgentSurchargePercent+'%, quando disponível. Prazo, validade e recursos ficam definidos na proposta. Responda *4* para falar com a equipe.';
+    return 'Aqui é o atendimento automático da Lumévia. Nossa referência inclui '+catalog.policy.minorRevisionRounds+' rodada de pequenos ajustes; corrigimos erros nossos sem cobrança. Mudanças de escopo são orçadas à parte. Entrega urgente tem acréscimo de '+catalog.policy.urgentSurchargePercent+'%, quando disponível. Prazo, validade e recursos ficam definidos na proposta. Responda *4* para falar com a equipe.';
   }
   if (commercial === 'prices') {
     if (!catalog) return 'Claro! Aqui é o atendimento automático da Lumévia Studio. A equipe vai conferir os valores atualizados e preparar sua proposta por aqui. Responda *4* para falar com a equipe.';
@@ -119,7 +120,9 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
     if (format && product) {
       return `*${format.label}* começa em ${lumeviaPrice(format.id, catalog)} no lançamento. ${product.scope} A equipe confirma o valor e a disponibilidade na proposta. Responda *4* para conversar com a gente ou *menu* para voltar.`;
     }
-    return `Claro! Aqui é o atendimento automático da Lumévia Studio. Trabalhamos com convites feitos para o tema da sua celebração. Estes são nossos valores iniciais de lançamento:\n\n• *Filme de Convite:* a partir de ${lumeviaPrice('cinema', catalog)} — MP4 de modelo personalizável.\n• *Filme + Convite Interativo:* a partir de ${lumeviaPrice('cinema-experience', catalog)} — filme e link com revelação pelo toque.\n• *Revelação sem filme:* a partir de ${lumeviaPrice('magic', catalog)}.\n• *Digital com botões:* a partir de ${lumeviaPrice('digital', catalog)}.\n\nProjetos exclusivos partem de ${lumeviaPrice('signature', catalog)} (filme) ou ${lumeviaPrice('signature-experience', catalog)} (filme + interação). O valor final e a disponibilidade dependem da personalização. Responda *4* para a equipe preparar a proposta, ou *menu* para voltar.`;
+    const labels: Record<string,string> = Object.fromEntries(formats.map(f=>[f.id,f.label]));
+    const rows = [...catalog.products].sort((a,b)=>Number(!catalog.policy.publicFormats.includes(a.id as typeof catalog.policy.publicFormats[number]))-Number(!catalog.policy.publicFormats.includes(b.id as typeof catalog.policy.publicFormats[number]))).map(p=>`• *${labels[p.id] ?? p.name}:* a partir de ${money(p.launchCents)} — ${p.scope}`);
+    return 'Claro! Aqui é o atendimento automático da Lumévia Studio. Estes são nossos valores iniciais de lançamento:\n\n'+rows.join('\n')+'\n\nO valor final e a disponibilidade dependem da personalização. Responda *4* para a equipe preparar a proposta, ou *menu* para voltar.';
   }
   if (commercial === 'examples') return 'Veja os convites em ação no nosso portfólio: https://lumevia.millionsnest.com/#trabalhos\n\nResponda *4* se quiser conversar sobre uma dessas ideias, ou *menu* para voltar.';
   if (commercial === 'deadline') return 'O prazo depende da data do evento e da personalização. Podemos conversar sobre tema, história e o jeito de revelar o convite. Responda *4* para a equipe conferir a disponibilidade, ou *menu* para voltar.';

@@ -104,30 +104,30 @@ assert.match(replies[1].text, /MP4.*link/);
 await directIngest.ingest([{ ...direct, from: 'stale-sales-caller', providerMessageId: 'sales-stale', timestamp: String(+now / 1000 - 86400) }]);
 assert.equal(replies.length, 2, 'expired inbound events do not cause outbound messages');
 await directIngest.ingest([{ ...direct, from: 'first-price-caller', providerMessageId: 'sales-first-price', text: 'Lumévia, quanto custa um convite?' }]);
-assert.ok(replies.at(-1)!.text.includes('R$ 179,90'), 'first direct price inquiry receives actual prices');
+assert.ok(replies.at(-1)!.text.includes('R$ 99,90'), 'first direct price inquiry receives actual prices');
 
 const option = (providerMessageId: string, text: string) => ({ ...quote, providerMessageId, text });
 await salesIngest.ingest([option('sales-new-quote', quote.text)]);
 assert.match(replies.at(-1)!.text, /Recebemos seu pedido/);
 await salesIngest.ingest([option('sales-prices', '1'), option('sales-portfolio', '2'), option('sales-deadline', '3')]);
 assert.match(replies.at(-3)!.text, /Filme de Convite/);
-assert.ok(replies.at(-3)!.text.includes('R$ 119,90'));
-assert.ok(replies.at(-3)!.text.includes('R$ 179,90'));
-assert.ok(replies.at(-3)!.text.includes('R$ 349,90'));
+assert.ok(replies.at(-3)!.text.includes('R$ 59,90'));
+assert.ok(replies.at(-3)!.text.includes('R$ 99,90'));
+assert.ok(replies.at(-3)!.text.includes('R$ 189,90'));
 assert.match(replies.at(-2)!.text, /#trabalhos/);
 assert.match(replies.at(-1)!.text, /prazo depende/);
 await salesIngest.ingest([option('sales-natural-price', 'Preços?')]);
-assert.ok(replies.at(-1)!.text.includes('R$ 179,90'));
+assert.ok(replies.at(-1)!.text.includes('R$ 99,90'));
 await salesIngest.ingest([option('sales-extra', 'Quanto custa uma cena adicional?')]);
-assert.ok(replies.at(-1)!.text.includes('R$ 39,90'));
-assert.ok(!replies.at(-1)!.text.includes('R$ 349,90'));
+assert.ok(replies.at(-1)!.text.includes('R$ 29,90'));
+assert.ok(!replies.at(-1)!.text.includes('R$ 189,90'));
 await salesIngest.ingest([option('sales-payment', 'Como funciona o pagamento?')]);
 assert.match(replies.at(-1)!.text,/50% na encomenda/);
 await salesIngest.ingest([option('sales-policy', 'Quantos ajustes estão incluídos?')]);
-assert.match(replies.at(-1)!.text,/2 rodadas/);
+assert.match(replies.at(-1)!.text,/1 rodada/);
 await salesIngest.ingest([option('sales-specific-price', 'Qual o preço do convite interativo?')]);
-assert.match(replies.at(-1)!.text, /Filme \+ Convite Interativo[\s\S]*R\$ 179,90/);
-assert.doesNotMatch(replies.at(-1)!.text, /R\$ 119,90/);
+assert.match(replies.at(-1)!.text, /Filme \+ Convite Interativo[\s\S]*R\$ 99,90/);
+assert.doesNotMatch(replies.at(-1)!.text, /R\$ 59,90/);
 await salesIngest.ingest([option('sales-delivery', 'Como recebo o convite?')]);
 assert.match(replies.at(-1)!.text, /MP4[\s\S]*link/);
 await salesIngest.ingest([option('sales-deadline-natural', 'Dá tempo pra sábado?')]);
@@ -144,7 +144,7 @@ await salesIngest.ingest([{ ...later, providerMessageId: 'sales-quote-after-old-
 assert.equal(replies.length, beforeStop + 1, 'a new quote resets an older handoff');
 assert.match(replies.at(-1)!.text, /^Oi, Daniel!/);
 await salesIngest.ingest([{ ...later, providerMessageId: 'sales-price-after-new-quote', text: 'Preços?' }]);
-assert.ok(replies.at(-1)!.text.includes('R$ 179,90'));
+assert.ok(replies.at(-1)!.text.includes('R$ 99,90'));
 
 const previouslyQueued = { ...direct, from: 'previously-queued-caller', providerMessageId: 'sales-prior-support',
   text: supportMarker({ product: 'hub', source: 'website', topic: 'help' }) };
@@ -259,7 +259,7 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   };
   await send(fullQuote);
   assert.equal(currentMenu()?.menuId, 'format-cinema');
-  assert.match(currentMenu()!.body, /Daniel[\s\S]+19\/12\/2026[\s\S]+R\$ 119,90/);
+  assert.match(currentMenu()!.body, /Daniel[\s\S]+19\/12\/2026[\s\S]+R\$ 59,90/);
   const firstButton = currentMenu()!.rows[1];
   await tap(2);
   assert.equal(currentMenu()?.menuId, 'home');

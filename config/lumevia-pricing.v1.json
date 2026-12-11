@@ -1,65 +1,73 @@
 {
-  "version": "2026-12-05.1",
+  "version": "2026-12-11.1",
   "brand": "Lumévia Studio",
   "currency": "BRL",
-  "status": "referencia_de_lancamento_a_validar",
-  "firstOrdersTarget": 10,
+  "status": "lancamento_comercial",
+  "firstOrdersTarget": 20,
   "products": [
     {
       "id": "digital",
       "name": "Digital",
-      "launchCents": 3990,
-      "regularCents": 4990,
-      "scope": "Arte personalizada e botões; sem filme ou revelação."
+      "launchCents": 2990,
+      "regularCents": 3490,
+      "scope": "Arte personalizada e botões; sem filme ou revelação.",
+      "previousLaunchCents": 3990
     },
     {
       "id": "magic",
       "name": "Magic",
-      "launchCents": 7990,
-      "regularCents": 9990,
-      "scope": "Arte, efeito de revelação disponível, música e menu; sem filme."
+      "launchCents": 4490,
+      "regularCents": 5490,
+      "scope": "Arte, efeito de revelação disponível, música e menu; sem filme.",
+      "previousLaunchCents": 7990
     },
     {
       "id": "cinema",
       "name": "Cinema",
-      "launchCents": 11990,
-      "regularCents": 14990,
-      "scope": "Modelo adaptado, até 30 s, falas, trilha, edição e MP4."
+      "launchCents": 5990,
+      "regularCents": 7990,
+      "scope": "Modelo de catálogo adaptado, até 20 s, trilha, edição e MP4.",
+      "previousLaunchCents": 11990,
+      "previousScope": "até 30 s"
     },
     {
       "id": "cinema-experience",
       "name": "Cinema Experience",
-      "launchCents": 17990,
-      "regularCents": 21990,
-      "scope": "Modelo adaptado, até 40 s, transição, efeito, link e menu conforme escopo."
+      "launchCents": 9990,
+      "regularCents": 11990,
+      "scope": "Modelo de catálogo adaptado, até 30 s, transição, efeito existente, link e menu conforme escopo.",
+      "previousLaunchCents": 17990,
+      "previousScope": "até 40 s"
     },
     {
       "id": "signature",
       "name": "Signature",
-      "launchCents": 24990,
-      "regularCents": 29990,
-      "scope": "Roteiro, personagens, cenários e falas do zero; MP4; orçamento conforme complexidade."
+      "launchCents": 14990,
+      "regularCents": 18990,
+      "scope": "Roteiro, personagens, cenários e falas do zero; MP4; orçamento conforme complexidade.",
+      "previousLaunchCents": 24990
     },
     {
       "id": "signature-experience",
       "name": "Signature Experience",
-      "launchCents": 34990,
-      "regularCents": 44990,
-      "scope": "Filme original, interação sob medida, link, menu e minivídeo; orçamento conforme complexidade."
+      "launchCents": 18990,
+      "regularCents": 24990,
+      "scope": "Filme original, interação sob medida, link, menu e minivídeo; orçamento conforme complexidade.",
+      "previousLaunchCents": 34990
     }
   ],
   "extras": [
     {
       "name": "Cena adicional",
-      "minCents": 3990
+      "minCents": 2990
     },
     {
       "name": "Mascote personalizado",
-      "minCents": 4990
+      "minCents": 3990
     },
     {
       "name": "Save the date animado",
-      "minCents": 2990
+      "minCents": 1990
     },
     {
       "name": "Lembrete animado",
@@ -67,26 +75,26 @@
     },
     {
       "name": "Vídeo de agradecimento",
-      "minCents": 4990
+      "minCents": 2990
     },
     {
       "name": "Abertura para telão",
-      "minCents": 9990,
+      "minCents": 7990,
       "maxCents": 24990
     },
     {
       "name": "Retrospectiva",
-      "minCents": 9990,
+      "minCents": 8990,
       "maxCents": 29990
     },
     {
       "name": "Identidade visual",
-      "minCents": 14990,
+      "minCents": 11990,
       "maxCents": 29990
     },
     {
       "name": "Experiência digital completa",
-      "minCents": 39990,
+      "minCents": 24990,
       "maxCents": 69990
     },
     {
@@ -96,12 +104,16 @@
     {
       "name": "Novo efeito exclusivo",
       "minCents": 9990
+    },
+    {
+      "name": "Lembrete digital",
+      "minCents": 990
     }
   ],
   "policy": {
     "depositPercent": 50,
     "approvalBalancePercent": 50,
-    "minorRevisionRounds": 2,
+    "minorRevisionRounds": 1,
     "ownErrorsFree": true,
     "urgentSurchargePercent": 30,
     "finalQuoteRequired": true,

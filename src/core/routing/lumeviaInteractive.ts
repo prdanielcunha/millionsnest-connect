@@ -112,7 +112,7 @@ export function lumeviaInteractiveReply(input: {
     menu = 'next';
   }
 
-  const items = options(menu);
+  const items = options(menu).filter(([id]) => menu !== 'formats' || !id.startsWith('format-') || catalog?.products.some(p=>p.id===id.slice(7)));
   const useList = items.length > 3;
   const interactive: WhatsAppInteractive = {
     menuId: menu,
