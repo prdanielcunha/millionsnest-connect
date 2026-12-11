@@ -227,3 +227,9 @@ via the registered official Meta number and runs FFmpeg and a multilingual
 Whisper model on the same host. Keep the text/menu fallback, the reply budget,
 the account-link precondition and server-side storage isolation. No external
 transcription provider or production runtime dependency is enabled by default.
+
+## Autoridade comercial MillionsNest — leitura obrigatória
+
+Antes de modificar preços, produtos, serviços, planos, promoções, vitrine, orçamento, checkout ou atendimento comercial, leia a [norma comercial permanente do Hub](https://github.com/prdanielcunha/millionsnest/blob/main/docs/ECOSYSTEM_COMMERCIAL_CATALOG_STANDARD.md). O Connect é consumidor, nunca autoridade comercial. Para Lumévia, use `GET https://www.millionsnest.com/api/v1/public/commercial/catalogs/lumevia` via `src/core/routing/hubLumeviaPricingStore.ts`. Alterar valores exclusivamente no painel do Hub. Não editar o JSON histórico, textos/respostas manuais ou `lumeviaPricing.ts` para mudar preços vigentes. Preserve menus dinâmicos, paginação e revisão; falha da API encaminha à equipe sem preço antigo. Ver [docs/LUMEVIA_PRICING_STORAGE.md](docs/LUMEVIA_PRICING_STORAGE.md). Outros apps devem consultar a autoridade comercial apropriada do Hub; não afirmar integração ainda não certificada.
+
+Não crie tabelas comerciais paralelas. Preserve contratos existentes, regras de segurança e release deste repositório; valide a fonte vigente e a paridade dos canais. Esta diretriz não autoriza novas cobranças ou mudanças de infraestrutura.
