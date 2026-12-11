@@ -8,6 +8,8 @@ export type WhatsAppInboundMessage = {
   timestamp: string;
   messageType: string;
   text?: string;
+  displayBody?: string;
+  lumeviaAd?: true;
   audioMediaId?: string;
   interactiveReply?: { id: string; title: string; parentMessageId: string };
   /** Self-reported profile label, not a verified legal identity. */
@@ -101,6 +103,13 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
         if (!providerMessageId || !from || !phoneNumberId) continue;
 
         const text = messageType === 'text' ? clean(message?.text?.body, 4096) : '';
+        const displayBody = messageType === 'button' ? clean(message.button?.text, 256)
+          : ['image', 'video', 'document'].includes(messageType) ? clean(message[messageType]?.caption, 4096) || (messageType === 'document' ? clean(message.document?.filename, 256) : '')
+          : messageType === 'reaction' ? clean(message.reaction?.emoji, 32)
+          : messageType === 'location' ? clean(message.location?.name, 256) || clean(message.location?.address, 512) : '';
+        const referral = message.referral;
+        const lumeviaAd = referral?.source_type === 'ad' && /\blum[eé]via\b/i.test(
+          [clean(referral.headline, 512), clean(referral.body, 2048)].join(' '));
         const replyType = message.interactive?.type;
         const selection = messageType === 'interactive' && ['button_reply', 'list_reply'].includes(replyType)
           ? message.interactive[replyType] : undefined;
@@ -124,6 +133,8 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
           timestamp,
           messageType,
           ...(text ? { text } : {}),
+          ...(displayBody ? { displayBody } : {}),
+          ...(lumeviaAd ? { lumeviaAd: true } : {}),
           ...(interactiveReply ? { interactiveReply } : {}),
           ...(mediaId ? { audioMediaId: mediaId } : {}),
           ...(senderDisplayName ? { senderDisplayName } : {}),

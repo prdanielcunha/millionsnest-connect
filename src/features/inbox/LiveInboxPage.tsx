@@ -60,7 +60,7 @@ const copy = {
     searchIndex: 'Buscando nomes com segurança…',
     searchLocal: 'Busca nesta lista; índice de nomes ainda não ativado.',
     conversation: 'Conversa',
-    unidentified: 'Pessoa sem identificação',
+    unidentified: 'Contato',
     profileLabel: 'Nome do perfil do WhatsApp',
     conversations: 'Conversas',
     noConversation: 'Nenhuma conversa neste filtro',
@@ -178,7 +178,7 @@ const copy = {
     searchIndex: 'Searching names securely…',
     searchLocal: 'Searching this list; the name index is not enabled yet.',
     conversation: 'Conversation',
-    unidentified: 'Unidentified contact',
+    unidentified: 'Contact',
     profileLabel: 'WhatsApp profile name',
     conversations: 'Conversations',
     noConversation: 'No conversations in this filter',
@@ -296,7 +296,7 @@ const copy = {
     searchIndex: 'Buscando nombres de forma segura…',
     searchLocal: 'Buscando en esta lista; el índice de nombres aún no está activo.',
     conversation: 'Conversación',
-    unidentified: 'Contacto sin identificar',
+    unidentified: 'Contacto',
     profileLabel: 'Nombre del perfil de WhatsApp',
     conversations: 'Conversaciones',
     noConversation: 'No hay conversaciones en este filtro',
@@ -399,6 +399,38 @@ const copy = {
     },
   },
 } satisfies Record<LanguageCode, any>;
+
+const typeLabels: Record<string, [string, string, string]> = {
+  image: ['Imagem', 'Image', 'Imagen'], video: ['Vídeo', 'Video', 'Vídeo'],
+  audio: ['Áudio', 'Audio', 'Audio'], document: ['Documento', 'Document', 'Documento'],
+  sticker: ['Figurinha', 'Sticker', 'Sticker'], location: ['Localização', 'Location', 'Ubicación'],
+  contacts: ['Contato compartilhado', 'Shared contact', 'Contacto compartido'],
+  reaction: ['Reação', 'Reaction', 'Reacción'], interactive: ['Resposta interativa', 'Interactive reply', 'Respuesta interactiva'],
+};
+function inboxMessageLabel(message: LiveInboxMessage, lang: LanguageCode) {
+  if (message.body && message.body !== '[unsupported]') return message.body;
+  const fallback = ['Conteúdo indisponível no WhatsApp', 'Content unavailable from WhatsApp', 'Contenido no disponible en WhatsApp'];
+  return (Object.hasOwn(typeLabels, message.messageType) ? typeLabels[message.messageType] : fallback)[lang === 'pt-BR' ? 0 : lang === 'en-US' ? 1 : 2];
+}
+
+function InboxPreview({ client, conversation, lang }: { client: LiveInboxClient; conversation: LiveInboxConversation; lang: LanguageCode }) {
+  const element = useRef<HTMLSpanElement>(null);
+  const [message, setMessage] = useState<LiveInboxMessage>();
+  useEffect(() => {
+    setMessage(undefined);
+    let active = true;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      void client.listMessages(conversation.conversationId, 1).then(messages => {
+        if (active) setMessage(messages.at(-1));
+      }).catch(() => {});
+    });
+    if (element.current) observer.observe(element.current);
+    return () => { active = false; observer.disconnect(); };
+  }, [client, conversation.conversationId, conversation.lastEvidenceRef]);
+  return <span ref={element} className="block min-h-4 truncate">{message && inboxMessageLabel(message, lang)}</span>;
+}
 
 function shortConversationId(value: string): string {
   return value.length > 16 ? `…${value.slice(-10)}` : value;
@@ -966,7 +998,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
             <UserRound size={17} />
           </span>
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-[#EAF1F6]">{selected.contact?.displayName || t.unidentified}</div>
+            <div className="truncate text-sm font-semibold text-[#EAF1F6]">{selected.contact?.displayName || `${t.unidentified} · ${selected.conversationId.slice(-6).toUpperCase()}`}</div>
             <div className="mt-1 text-[11px] text-[#8096AA]">{selected.contact ? t.profileLabel : session.context.activeOrganization.name}</div>
           </div>
         </div>
@@ -1265,7 +1297,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center justify-between gap-2">
-                              <span className="truncate text-[13px] font-semibold text-[#E8EFF5]">{conversation.contact?.displayName || t.unidentified}</span>
+                              <span className="truncate text-[13px] font-semibold text-[#E8EFF5]">{conversation.contact?.displayName || `${t.unidentified} · ${conversation.conversationId.slice(-6).toUpperCase()}`}</span>
                               <span className="shrink-0 text-[11px] text-[#93A5B8]">{new Date(conversation.updatedAt).toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit' })}</span>
                             </span>
                             <span className="mt-1 block truncate text-[12px] text-[#8295AA]">
@@ -1273,7 +1305,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               {t.status[conversation.status]} · {conversation.assignedTo?.ref === session.context.user.uid ? t.mine : conversation.assignedTo ? t.responsible : t.unassigned}
                             </span>
                             <span className="mt-1 block truncate text-[10px] text-[#64788D]">
-                              {conversation.contact ? t.profileLabel : shortConversationId(conversation.conversationId)}
+                              <InboxPreview client={client} conversation={conversation} lang={currentLang} />
                             </span>
                           </span>
                         </div>
@@ -1322,7 +1354,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                     <MessageSquareText size={14} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-[#EEF4F8]">{selected.contact?.displayName || t.unidentified}</div>
+                    <div className="truncate text-sm font-semibold text-[#EEF4F8]">{selected.contact?.displayName || `${t.unidentified} · ${selected.conversationId.slice(-6).toUpperCase()}`}</div>
                     <div className="mt-0.5 text-[11px] text-[#899AAF]">{t.status[selected.status]} · {t.modes[selected.mode]}{selected.contact ? ` · ${t.profileLabel}` : ''}</div>
                   </div>
                   {canManage && selected.status !== 'archived' && (
@@ -1383,7 +1415,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                             <article className={`max-w-[88%] rounded-[14px] border px-3.5 py-3 sm:max-w-[76%] ${outbound
                               ? 'border-[#315064] bg-[#163442]/55'
                               : 'border-[#2B3A4D] bg-[#111A27]'}`}>
-                              <p className="whitespace-pre-wrap break-words text-[13px] leading-5 text-[#E1E9F0]">{message.body || `[${message.messageType}]`}</p>
+                              <p className="whitespace-pre-wrap break-words text-[13px] leading-5 text-[#E1E9F0]">{inboxMessageLabel(message, currentLang)}</p>
                               <div className="mt-2 flex items-center justify-end gap-2 text-[8px] text-[#677B90]">
                                 <span>{new Date(message.occurredAt).toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit' })}</span>
                                 <span className={message.deliveryStatus === 'failed' ? 'text-[#FF9AA7]' : ''}>{t.delivery[message.deliveryStatus]}</span>

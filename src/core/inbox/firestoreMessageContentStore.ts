@@ -84,6 +84,16 @@ function immutableMessageFingerprint(record: ConnectMessageContentRecord): strin
   return fingerprint(identity);
 }
 
+// Older records omitted these WhatsApp descriptions. A provider retry can
+// carry the same envelope after an upgrade; keep the original durable record.
+function sameStoredMessage(existing: ConnectMessageContentRecord, incoming: ConnectMessageContentRecord) {
+  const legacy = !existing.body && incoming.direction === 'inbound' && incoming.channel === 'whatsapp' &&
+    ['image', 'video', 'document', 'location', 'reaction', 'button'].includes(incoming.messageType);
+  const comparable = legacy ? { ...incoming } : incoming;
+  if (legacy) delete comparable.body;
+  return immutableMessageFingerprint(existing) === immutableMessageFingerprint(comparable);
+}
+
 function stringValue(value: string): Record<string, unknown> {
   return { stringValue: value };
 }
@@ -233,7 +243,7 @@ export class FirestoreMessageContentStore implements ConnectMessageContentStore 
     }).catch(() => null);
 
     if (providerExisting) {
-      if (immutableMessageFingerprint(providerExisting) !== immutableMessageFingerprint(record)) {
+      if (!sameStoredMessage(providerExisting, record)) {
         throw new Error('PROVIDER_MESSAGE_ID_COLLISION');
       }
       return { kind: 'duplicate', record: providerExisting };
@@ -241,7 +251,7 @@ export class FirestoreMessageContentStore implements ConnectMessageContentStore 
 
     const directExisting = await this.get(record).catch(() => null);
     if (directExisting) {
-      if (immutableMessageFingerprint(directExisting) !== immutableMessageFingerprint(record)) {
+      if (!sameStoredMessage(directExisting, record)) {
         throw new Error('MESSAGE_ID_COLLISION');
       }
       return { kind: 'duplicate', record: directExisting };

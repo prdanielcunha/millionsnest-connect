@@ -106,7 +106,8 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     let current = await this.threadService.getThread(scope);
     const useMenus = this.lumevia?.interactiveMenus === true && this.registry.size === 1;
     const incomingText = event.text ?? '';
-    const ecosystemNavigation = event.messageType === 'text' && isEcosystemNavigation(incomingText);
+    const adEntry = this.registry.size === 1 && event.lumeviaAd && !parseSupportContext(incomingText);
+    const ecosystemNavigation = !adEntry && event.messageType === 'text' && isEcosystemNavigation(incomingText);
     const selection = useMenus && event.interactiveReply?.id.startsWith('lum:') ? event.interactiveReply : undefined;
     const closing = event.messageType==='text'&&isCloseCommand(incomingText)||event.interactiveReply?.id.endsWith(':close');
     const usePrevious = !closing && !ecosystemNavigation && useMenus && current?.supportContext?.product === 'lumevia' &&
@@ -137,7 +138,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       senderRef: event.from,
       recipientRef: event.phoneNumberId,
       messageType: event.messageType,
-      body: action && activeMenu && selection ? lumeviaActionLabel(action, activeMenu) : event.text ?? event.interactiveReply?.title,
+      body: action && activeMenu && selection ? lumeviaActionLabel(action, activeMenu) : event.text ?? event.interactiveReply?.title ?? event.displayBody,
       occurredAt,
       recordedAt: this.now().toISOString(),
       deliveryStatus: 'received',
@@ -181,7 +182,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       return;
     }
     const body = event.text ?? '';
-    const salesContext = event.messageType === 'text' && this.registry.size === 1 ? lumeviaSupportContext(body) : null;
+    const salesContext = adEntry ? { product: 'lumevia', source: 'whatsapp', topic: 'sales' } as const : event.messageType === 'text' && this.registry.size === 1 ? lumeviaSupportContext(body) : null;
     const markedContext = event.messageType === 'text' ? parseSupportContext(body) : null;
     const additionalContext = event.messageType === 'text' && this.registry.size === 1 && !markedContext && !salesContext
       ? additionalPublicSupportContext(body) : null;
