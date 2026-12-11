@@ -70,7 +70,7 @@ let state: ProductRoutingState | null = null;
 const input = { organizationId: 'channel-org', conversationId: 'opaque-thread', eventId: 'one', occurredAt: now.toISOString(), text: 'MusicScale' };
 const offered = applyProductRoute(null, { ...input, text: 'oi' }, +now).state;
 const followUp = { ...input, occurredAt: new Date(+now + 1000).toISOString(), eventId: 'selected', text: '2' };
-assert.equal(applyProductRoute(offered, followUp, +now + 1000).decision?.product, 'nestfinance');
+assert.equal(applyProductRoute(offered, followUp, +now + 1000).decision?.product, null);
 assert.equal(applyProductRoute(offered, followUp, +now + 16 * 60_000).decision?.product, null);
 assert.equal(applyProductRoute(null, followUp, +now + 1000).decision?.product, null);
 state = applyProductRoute(state, input, +now).state;
@@ -205,82 +205,84 @@ assert((await threads.readEvents(current.scope)).some(event => event.payload.rea
 deliveryUnavailable = false;
 
 
-// Native ecosystem selection keeps all seven products discoverable and never
-// treats a button title or a foreign menu as identity / domain authorization.
+// Public catalog: only commercial choices; forged and obsolete menus cannot misroute.
 {
   const phone='native-selector-phone';
   const start=await receive('Olá',18,undefined,phone);
   await routing.route([start.event]);
   const menu=menuOutbox.at(-1);
-  assert.equal(menu.interactive.rows.length,8);
-  assert.deepEqual(menu.interactive.rows.map((row:any)=>row.title),['MusicScale','NestFinance','NestJourney','Lumévia Studio','NestLocal','NestAffiliate','MillionsNest','Encerrar conversa']);
+  assert.equal(menu.interactive.rows.length,4);
+  assert.deepEqual(menu.interactive.rows.map((row:any)=>row.title),['Lumévia Studio','MusicScale','MillionsNest','Falar com atendente']);
   const invalid=await receive('',19,undefined,phone);
   const before=sent.size;
-  await routing.route([{...invalid.event,messageType:'interactive',interactiveReply:{id:menu.interactive.rows[4].id,title:'untrusted',parentMessageId:'wrong-parent'}}]);
+  await routing.route([{...invalid.event,messageType:'interactive',interactiveReply:{id:menu.interactive.rows[3].id,title:'untrusted',parentMessageId:'wrong-parent'}}]);
   assert.equal(sent.size,before);
   assert.notEqual((await threads.load(invalid.scope))?.mode,'human');
-  const local=await receive('',20,undefined,phone);
-  await routing.route([{...local.event,messageType:'interactive',interactiveReply:{id:menu.interactive.rows[4].id,title:'MusicScale',parentMessageId:menu.providerMessageId}}]);
-  assert.equal((await threads.load(local.scope))?.supportContext?.product,'nestlocal');
-  assert.notEqual((await threads.load(local.scope))?.mode,'human');
-  assert.match([...sent.values()].at(-1)!,/NestLocal/);
-  const localMenu=menuOutbox.at(-1);
-  assert.equal(localMenu.interactive.rows[4].title,'Falar com a equipe');
-  const ask=await receive('',25,undefined,phone);
-  await routing.route([{...ask.event,messageType:'interactive',interactiveReply:{id:localMenu.interactive.rows[4].id,title:'Falar com a equipe',parentMessageId:localMenu.providerMessageId}}]);
-  assert.equal((await threads.load(ask.scope))?.supportContext?.product,'nestlocal');
-  assert.equal((await threads.load(ask.scope))?.status,'waiting_team');
-  const finance=await receive('Olá',21,undefined,'native-finance-phone');
-  await routing.route([finance.event]);
+  const help=await receive('',20,undefined,phone);
+  await routing.route([{...help.event,messageType:'interactive',interactiveReply:{id:menu.interactive.rows[3].id,title:'MusicScale',parentMessageId:menu.providerMessageId}}]);
+  assert.equal((await threads.load(help.scope))?.status,'waiting_team');
+  assert.equal((await threads.load(help.scope))?.mode,'human');
+  assert.match([...sent.values()].at(-1)!,/Encaminhei/);
+  const hub=await receive('Olá',21,undefined,'native-hub-phone');
+  await routing.route([hub.event]);
   const otherMenu=menuOutbox.at(-1);
-  const pick=await receive('',22,undefined,'native-finance-phone');
-  await routing.route([{...pick.event,messageType:'interactive',interactiveReply:{id:otherMenu.interactive.rows[1].id,title:'NestJourney',parentMessageId:otherMenu.providerMessageId}}]);
-  assert.equal((await threads.load(pick.scope))?.supportContext?.product,'nestfinance');
-  assert.match([...sent.values()].at(-1)!,/NestFinance/);
+  const pick=await receive('',22,undefined,'native-hub-phone');
+  await routing.route([{...pick.event,messageType:'interactive',interactiveReply:{id:otherMenu.interactive.rows[2].id,title:'NestJourney',parentMessageId:otherMenu.providerMessageId}}]);
+  assert.equal((await threads.load(pick.scope))?.supportContext?.product,'hub');
+  assert.match([...sent.values()].at(-1)!,/MillionsNest/);
   const lum=await receive('Olá',23,undefined,'native-lumevia-phone');
   await routing.route([lum.event]);
   const lumMenu=menuOutbox.at(-1);
-  const chooseLum=await receive('4',24,undefined,'native-lumevia-phone');
+  const chooseLum=await receive('1',24,undefined,'native-lumevia-phone');
   await routing.route([chooseLum.event]);
   assert.equal((await threads.load(chooseLum.scope))?.supportContext?.product,'lumevia');
   assert.equal(menuOutbox.at(-1).interactive.menuId,'home');
   assert.notEqual(lumMenu.providerMessageId,menuOutbox.at(-1).providerMessageId);
+  const old=await receive('Olá',25,undefined,'obsolete-menu-phone');
+  await routing.route([old.event]);
+  const oldMenu=menuOutbox.at(-1);
+  oldMenu.messageType=oldMenu.messageType.replace(/-v2$/,'');
+  const stale=await receive('2',26,undefined,'obsolete-menu-phone');
+  await routing.route([stale.event]);
+  assert.equal((await threads.load(stale.scope))?.supportContext?.product,undefined);
+  assert.match(menuOutbox.at(-1).messageType,/-v2$/);
+  const {connectProductMenu,parseConnectMenu,connectMenuChoice}=await import('../core/routing/connectProductMenu');
+  for(const locale of ['pt-BR','en-US','es-ES'] as const){
+    const fresh=connectProductMenu('a'.repeat(64),locale);
+    assert.ok(fresh.interactive.listButton.length<=20);
+    assert.ok(fresh.interactive.rows.every(row=>row.title.length<=24&&(row.description?.length??0)<=72));
+    const parsed=parseConnectMenu('cn-menu:'+fresh.interactive.menuId)!;
+    assert.deepEqual(['1','2','3','4'].map(n=>connectMenuChoice(parsed,n,false)),['lumevia','musicscale','hub','human']);
+    assert.equal(connectMenuChoice(parsed,'5',false),undefined);
+  }
 }
-
-
-// Returning to the ecosystem after an automated product conversation does not
-// silently preserve the previous product as a routing default.
 {
   const phone='greeting-after-music';
   const first=await receive('MusicScale',30,undefined,phone);
   await routing.route([first.event]);
   const greeting=await receive('Oi',31,undefined,phone);
   await routing.route([greeting.event]);
-  assert.equal(menuOutbox.at(-1).interactive.rows.length,8);
+  assert.equal(menuOutbox.at(-1).interactive.rows.length,4);
   assert.equal(states.get(routingId(greeting.scope.organizationId,greeting.scope.conversationId))?.product,null);
   const next=await receive('2',32,undefined,phone);
   await routing.route([next.event]);
-  assert.equal((await threads.load(next.scope))?.supportContext?.product,'nestfinance');
+  assert.equal((await threads.load(next.scope))?.supportContext?.product,'musicscale');
 }
-
-
-// Close is bound to the latest actual menu, not a forged button/title.
+// Manual closing stays available by text; a forged old close is not a menu action.
 {
   const phone='session-close-test';
   const start=await receive('Oi',40,undefined,phone);
   await routing.route([start.event]);
-  const menu=menuOutbox.at(-1),row=menu.interactive.rows.at(-1);
-  assert.equal(row.title,'Encerrar conversa');
+  const menu=menuOutbox.at(-1);
   const forgedClose=await receive('',41,undefined,phone);
-  await routing.route([{...forgedClose.event,messageType:'interactive',interactiveReply:{id:row.id,title:row.title,parentMessageId:'wrong'}}]);
+  await routing.route([{...forgedClose.event,messageType:'interactive',interactiveReply:{id:menu.interactive.rows[3].id.replace(/:human$/,':close'),title:'Encerrar conversa',parentMessageId:menu.providerMessageId}}]);
   assert.notEqual((await threads.load(start.scope))?.status,'resolved');
-  const close=await receive('',42,undefined,phone);
-  await routing.route([{...close.event,messageType:'interactive',interactiveReply:{id:row.id,title:row.title,parentMessageId:menu.providerMessageId}}]);
+  const close=await receive('Encerrar',42,undefined,phone);
+  await routing.route([close.event]);
   assert.equal((await threads.load(start.scope))?.status,'resolved');
   assert.ok((await threads.load(start.scope))?.automatedSessionClosedAt);
   assert.match([...sent.values()].at(-1)!,/Conversa encerrada/);
 }
-
 
 // The same worker path closes only an idle menu and never an assigned or real
 // human ticket. No real Meta transport or customer data is used in this test.
@@ -292,6 +294,7 @@ deliveryUnavailable = false;
   const store=new InMemoryConnectThreadStore(),records=new Map<string,any[]>(),messagesSent:any[]=[];
   const binding=registry.singleActiveBinding()!;
   const at=new Date('2026-12-01T12:00:00Z');
+  assert.equal(SESSION_IDLE_MS,12*60*60_000);
   let tick=new Date(+at+SESSION_IDLE_MS-1);
   const service=new ConnectThreadCommandService(store,()=>tick);
   const create=async (sender:string,human:boolean,webQuote=false)=>{
@@ -304,7 +307,7 @@ deliveryUnavailable = false;
     else await service.waitForPerson({...scope,requestId:'wait-'+sender,evidenceRef,occurredAt:at});
     records.set(scope.conversationId,[
       {...scope,channel:'whatsapp',direction:'inbound',providerMessageId:'in-'+sender,senderRef:sender,recipientRef:binding.phoneNumberId,occurredAt:at.toISOString(),evidenceRef},
-      {...scope,channel:'whatsapp',direction:'outbound',providerMessageId:'out-'+sender,senderRef:binding.phoneNumberId,recipientRef:sender,occurredAt:at.toISOString(),messageType:'cn-menu:cn-'+'a'.repeat(32)+'-pt',deliveryStatus:'sent',body:'8. Encerrar conversa'}
+      {...scope,channel:'whatsapp',direction:'outbound',providerMessageId:'out-'+sender,senderRef:binding.phoneNumberId,recipientRef:sender,occurredAt:at.toISOString(),messageType:'cn-menu:cn-'+'a'.repeat(32)+'-pt-v2',deliveryStatus:'sent',body:'4. Falar com atendente'}
     ]);
     return scope;
   };
@@ -313,7 +316,7 @@ deliveryUnavailable = false;
   assert.equal((await sweep.run(10)).closed,0);
   tick=new Date(+at+SESSION_IDLE_MS+1000);
   assert.equal((await sweep.run(10)).closed,1);
-  assert.equal(messagesSent.length,1);assert.match(messagesSent[0].text,/60 minutos/);
+  assert.equal(messagesSent.length,1);assert.match(messagesSent[0].text,/12 horas/);
   assert.equal((await store.load(idle))?.status,'resolved');
   assert.equal((await store.load(human))?.status,'waiting_team');
   assert.notEqual((await store.load(quote))?.status,'resolved');

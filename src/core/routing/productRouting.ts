@@ -110,12 +110,8 @@ export function applyProductRoute(state: ProductRoutingState | null, input: Para
   if (state && Object.hasOwn(state.decisions, input.eventId)) return { state, decision: state.decisions[input.eventId], duplicate: true };
   const order = `${new Date(input.occurredAt).toISOString()}:${input.eventId}`;
   if (state && order.slice(0, 24) < state.lastOrder.slice(0, 24)) return { state, decision: null, duplicate: true };
-  const previous = state && Object.values(state.decisions).at(-1);
-  const choice = /^([1-3])[.)]?$/.exec(input.text.trim())?.[1];
-  const selected = choice && previous && previous.kind === 'clarify' && nowMs - Date.parse(state.lastOrder.slice(0, 24)) < 15 * 60_000
-    ? (['musicscale', 'nestfinance', 'nestjourney'] as const)[Number(choice) - 1] : null;
-  const decision: ProductRouteDecision = selected ? { product: selected, kind: 'route', source: 'menu_selection' }
-    : routeProduct(input.text, state?.product ?? null, nowMs, originSecret);
+  // Numeric public choices are resolved against the actual delivered, versioned menu by the channel router.
+  const decision: ProductRouteDecision = routeProduct(input.text, state?.product ?? null, nowMs, originSecret);
   const next: ProductRoutingState = state ? { ...state, decisions: { ...state.decisions }, history: [...state.history] } : {
     organizationId: input.organizationId, conversationId: input.conversationId, product: null, lastOrder: '', decisions: {}, history: [],
   };

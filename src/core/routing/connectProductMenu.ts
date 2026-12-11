@@ -2,11 +2,12 @@ import { closeLabels } from './whatsappSessionLifecycle';
 import type { WhatsAppInteractive } from '../channels/metaWhatsAppProvider';
 import { SUPPORT_PRODUCTS, type SupportLocale } from './supportIntake';
 export type ProductMenuChoice = keyof typeof SUPPORT_PRODUCTS;
-const choices = ['musicscale','nestfinance','nestjourney','lumevia','nestlocal','nestaffiliate','hub'] as const;
+const choices = ['lumevia','musicscale','hub'] as const;
+export type PublicMenuChoice = typeof choices[number] | 'human';
 const copy = {
-  'pt-BR': { body: 'Olá! Sou o assistente da MillionsNest. Sobre qual aplicativo você quer conversar? Escolha uma opção ou escreva sua pergunta.', button: 'Escolher aplicativo', human: 'Falar com a equipe', descriptions: ['Escalas, repertórios e presença','Organização financeira','Acolhimento e discipulado','Convites e filmes personalizados','Pedidos, serviços e orçamentos','Campanhas e oportunidades','Conta, aplicativos e assinaturas','Atendimento humano'] },
-  'en-US': { body: 'Hello! I am the MillionsNest assistant. Which app can I help with? Select an option or type your question.', button: 'Choose an app', human: 'Talk to the team', descriptions: ['Schedules, setlists and attendance','Financial workflows','Welcoming and discipleship','Personalized invitations and films','Requests, services and quotes','Campaigns and opportunities','Account, apps and subscriptions','Human support'] },
-  'es-ES': { body: '¡Hola! Soy el asistente de MillionsNest. ¿Con qué aplicación te ayudo? Elige una opción o escribe tu pregunta.', button: 'Elegir aplicación', human: 'Hablar con el equipo', descriptions: ['Turnos, repertorios y asistencia','Gestión financiera','Acogida y discipulado','Invitaciones y películas','Pedidos, servicios y presupuestos','Campañas y oportunidades','Cuenta, apps y suscripciones','Atención humana'] },
+  'pt-BR': { body: 'Olá! Que bom ter você por aqui! Sou o assistente da MillionsNest. Sobre qual aplicativo ou serviço você precisa de ajuda? Escolha uma opção ou escreva sua dúvida.', button: 'Como podemos ajudar?', human: 'Falar com atendente', descriptions: ['Convites digitais interativos, filmes personalizados, temas e orçamentos','Escalas de louvor, repertórios, cifras, tons e confirmação de presença','Portal Hub: acesso à conta, aplicativos, organizações e assinaturas','Não sabe qual opção escolher ou precisa de ajuda? Fale com nossa equipe.'] },
+  'en-US': { body: 'Hello! Welcome to MillionsNest. Which app or service can I help you with? Select an option or type your question.', button: 'How can we help?', human: 'Talk to an agent', descriptions: ['Interactive digital invitations, custom films, themes and quotes','Worship schedules, setlists, chords, keys and attendance','Hub portal: account access, apps, organizations and subscriptions','Not sure which option to choose? Our team can help.'] },
+  'es-ES': { body: '¡Hola! Bienvenido a MillionsNest. ¿Con qué aplicación o servicio necesitas ayuda? Elige una opción o escribe tu pregunta.', button: '¿Cómo te ayudamos?', human: 'Hablar con un agente', descriptions: ['Invitaciones digitales interactivas, películas, temas y presupuestos','Turnos de alabanza, repertorios, acordes, tonos y asistencia','Portal Hub: cuenta, aplicaciones, organizaciones y suscripciones','¿No sabes qué opción elegir? Nuestro equipo puede ayudarte.'] },
 } as const;
 const locales = {'pt-BR':'pt','en-US':'en','es-ES':'es'} as const;
 export function connectProductMenu(eventId: string, locale: SupportLocale): {text:string;interactive:WhatsAppInteractive} {
@@ -14,22 +15,23 @@ export function connectProductMenu(eventId: string, locale: SupportLocale): {tex
   const c = copy[locale], token = eventId.slice(0,32);
   const rows = choices.map((choice,index) => ({ id: 'cn:' + token + ':' + choice,
     title: SUPPORT_PRODUCTS[choice], description: c.descriptions[index] }));
-  const allRows=[...rows,{id:'cn:'+token+':close',title:closeLabels[locale],description:''}];
+  const allRows=[...rows,{id:'cn:'+token+':human',title:c.human,description:c.descriptions[3]}];
   return {text: c.body + '\n\n' + allRows.map((row,index) => (index+1)+'. '+row.title+(row.description?' · '+row.description:'')).join('\n'),
-    interactive:{menuId:'cn-'+token+'-'+locales[locale],body:c.body,listButton:c.button,rows:allRows}};
+    interactive:{menuId:'cn-'+token+'-'+locales[locale]+'-v2',body:c.body,listButton:c.button,rows:allRows}};
 }
 export function parseConnectMenu(messageType: string) {
-  const match = /^cn-menu:cn-([a-f0-9]{32})-(pt|en|es)$/.exec(messageType);
+  const match = /^cn-menu:cn-([a-f0-9]{32})-(pt|en|es)(-v2)?$/.exec(messageType);
   if (!match) return null;
   const locale:SupportLocale = match[2] === 'en' ? 'en-US' : match[2] === 'es' ? 'es-ES' : 'pt-BR';
-  return {token:match[1],locale};
+  return {token:match[1],locale,version:match[3] ? 2 : 1};
 }
-export function connectMenuChoice(menu: NonNullable<ReturnType<typeof parseConnectMenu>>, value: string, native: boolean): ProductMenuChoice | undefined {
-  if (native) return choices.find(choice => value === 'cn:'+menu.token+':'+choice);
-  const number = /^([1-7])[.)]?$/.exec(value.trim())?.[1];
-  return number ? choices[Number(number)-1] : undefined;
+export function connectMenuChoice(menu: NonNullable<ReturnType<typeof parseConnectMenu>>, value: string, native: boolean): PublicMenuChoice | undefined {
+  if (menu.version !== 2) return undefined;
+  const options = [...choices, 'human'] as const;
+  if (native) return options.find(choice => value === 'cn:'+menu.token+':'+choice);
+  const number = /^([1-4])[.)]?$/.exec(value.trim())?.[1];
+  return number ? options[Number(number)-1] : undefined;
 }
-
 
 const supportActions = ['overview','access','error','billing','human','back'] as const;
 export type ProductSupportAction = typeof supportActions[number];

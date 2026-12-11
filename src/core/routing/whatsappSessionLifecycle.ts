@@ -8,20 +8,20 @@ import type { WhatsAppAssistReplyService } from '../inbox/whatsappAssistReplySer
 import type { SupportLocale } from './supportIntake';
 import { createHash } from 'node:crypto';
 
-export const SESSION_IDLE_MS=60*60_000;
+export const SESSION_IDLE_MS=12*60*60_000;
 export const closeLabels={'pt-BR':'Encerrar conversa','en-US':'End conversation','es-ES':'Cerrar conversación'} as const;
 export const closeCopy={
-  'pt-BR':{manual:'Conversa encerrada. Obrigado pelo contato! Quando precisar, é só enviar uma nova mensagem. Estaremos por aqui.',idle:'Encerramos esta conversa automática após 60 minutos sem interação. Quando precisar, basta enviar uma nova mensagem. Estaremos por aqui.',pending:'Seu atendimento está registrado para nossa equipe. Você pode aguardar ou escrever “Encerrar” para fechar esta conversa e iniciar outra depois. Isso não cancela pedidos ou pagamentos.'},
-  'en-US':{manual:'Conversation closed. Thank you for reaching out! Send a new message whenever you need us.',idle:'We closed this automated conversation after 60 minutes of inactivity. Send a new message whenever you need us.',pending:'Your request is recorded for our team. You can wait or type “End conversation” to close this chat and start another later. This does not cancel orders or payments.'},
-  'es-ES':{manual:'Conversación cerrada. ¡Gracias por contactarnos! Envíanos un nuevo mensaje cuando lo necesites.',idle:'Cerramos esta conversación automática tras 60 minutos sin interacción. Envíanos un nuevo mensaje cuando lo necesites.',pending:'Tu solicitud está registrada para nuestro equipo. Puedes esperar o escribir “Cerrar conversación” para cerrar este chat y comenzar otro después. Esto no cancela pedidos ni pagos.'},
+  'pt-BR':{manual:'Conversa encerrada. Obrigado pelo contato! Quando precisar, é só enviar uma nova mensagem. Estaremos por aqui.',idle:'Encerramos esta conversa automática após 12 horas sem interação. Quando precisar, basta enviar uma nova mensagem. Estaremos por aqui.',pending:'Seu atendimento está registrado para nossa equipe. Você pode aguardar ou escrever “Encerrar” para fechar esta conversa e iniciar outra depois. Isso não cancela pedidos ou pagamentos.'},
+  'en-US':{manual:'Conversation closed. Thank you for reaching out! Send a new message whenever you need us.',idle:'We closed this automated conversation after 12 hours of inactivity. Send a new message whenever you need us.',pending:'Your request is recorded for our team. You can wait or type “End conversation” to close this chat and start another later. This does not cancel orders or payments.'},
+  'es-ES':{manual:'Conversación cerrada. ¡Gracias por contactarnos! Envíanos un nuevo mensaje cuando lo necesites.',idle:'Cerramos esta conversación automática tras 12 horas sin interacción. Envíanos un nuevo mensaje cuando lo necesites.',pending:'Tu solicitud está registrada para nuestro equipo. Puedes esperar o escribir “Cerrar conversación” para cerrar este chat y comenzar otro después. Esto no cancela pedidos ni pagos.'},
 } as const;
 export function isCloseCommand(text:string){
   const clean=text.normalize('NFD').replace(/\p{Mark}/gu,'').toLowerCase().trim().replace(/[.!?;,]+$/g,'').trim().replace(/\s+/g,' ');
   return /^(?:(?:quero |gostaria de |pode |por favor,? )?(?:encerrar|finalizar|terminar|fechar)(?: (?:a |o |esta |este )?(?:conversa|atendimento|chat|sessao))?|sair(?: (?:da conversa|do atendimento|do chat))?|fim|tchau|ate logo|ate mais|(?:please )?(?:end|close|finish)(?: (?:the )?(?:conversation|chat|session))?|bye|goodbye|cerrar(?: (?:la )?(?:conversacion|sesion|chat))?|finalizar(?: (?:la )?(?:conversacion|sesion))?|salir|adios|hasta luego)(?:,? por favor)?$/.test(clean);
 }
 export function sessionLocale(text:string):SupportLocale{
-  if(/End conversation/i.test(text))return 'en-US';
-  if(/Cerrar conversación/i.test(text))return 'es-ES';
+  if(/End conversation|Talk to an agent/i.test(text))return 'en-US';
+  if(/Cerrar conversación|Hablar con un agente/i.test(text))return 'es-ES';
   return 'pt-BR';
 }
 export function closeMenuNumber(body:string):string|undefined{
@@ -29,10 +29,10 @@ export function closeMenuNumber(body:string):string|undefined{
 }
 export function isSessionMenu(message:ConnectMessageContentRecord){
   return message.direction==='outbound'&&['sent','delivered','read'].includes(message.deliveryStatus)&&
-    /^(?:cn-menu:cn-|ms-menu:ms-|lum-menu:home$)/.test(message.messageType)&&Boolean(closeMenuNumber(message.body??''));
+    /^(?:cn-menu:cn-|ms-menu:ms-|lum-menu:home$)/.test(message.messageType)&&(Boolean(closeMenuNumber(message.body??''))||/^cn-menu:cn-[a-f0-9]{32}-(?:pt|en|es)-v2$/.test(message.messageType));
 }
 export function matchesCloseSelection(parent:ConnectMessageContentRecord,value:string,interactive:boolean,parentId?:string){
-  if(!isSessionMenu(parent))return false;
+  if(!isSessionMenu(parent)||!closeMenuNumber(parent.body??''))return false;
   if(!interactive)return value.trim().replace(/[.)]$/,'')===closeMenuNumber(parent.body??'');
   if(parentId!==parent.providerMessageId)return false;
   const type=parent.messageType;

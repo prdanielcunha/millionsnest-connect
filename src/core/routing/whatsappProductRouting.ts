@@ -1,4 +1,4 @@
-import { closeCopy, isCloseCommand, matchesCloseSelection, sessionLocale } from './whatsappSessionLifecycle';
+import { SESSION_IDLE_MS, closeCopy, isCloseCommand, matchesCloseSelection, sessionLocale } from './whatsappSessionLifecycle';
 import { attendanceIntent } from '../runtime/whatsappAttendance';
 import { asWhatsAppConversationInput, type WhatsAppNormalizedEvent } from '../channels/whatsappOfficial';
 import type { WhatsAppConnectionRegistry } from '../channels/whatsappConnectionRegistry';
@@ -118,7 +118,7 @@ export class WhatsAppProductRouting {
       let musicHuman = false;
       // A native reply is a public routing choice only. Bind it to the actual
       // latest outbound menu, same tenant/phone, and a short validity window.
-      if ((ecosystemSelection || event.interactiveReply?.id.endsWith(':human') || event.messageType === 'text' && /^(?:[1-7]|12)[.)]?$/.test((original.body ?? '').trim())) &&
+      if ((ecosystemSelection || event.interactiveReply?.id.endsWith(':human') || event.messageType === 'text' && /^(?:[1-8]|12)[.)]?$/.test((original.body ?? '').trim())) &&
           thread.mode !== 'human' && thread.assignedTo?.type !== 'user' && this.options.messages.listConversation) {
         const history = await this.options.messages.listConversation({...scope,limit:20});
         const parent = [...history].reverse().find(message => message.channel === 'whatsapp' && message.direction === 'outbound' &&
@@ -127,11 +127,26 @@ export class WhatsAppProductRouting {
         const menu = parent && parseConnectMenu(parent.messageType);
         const supportMenu = parent && parseProductSupportMenu(parent.messageType);
         const menuAge = parent ? now.getTime() - Date.parse(parent.occurredAt) : NaN;
-        if (parent && Number.isFinite(menuAge) && menuAge >= -30000 && menuAge < 15*60000 &&
+        if (parent && Number.isFinite(menuAge) && menuAge >= -30000 && menuAge < (menu ? SESSION_IDLE_MS : 15*60000) &&
           (!event.interactiveReply || event.interactiveReply.parentMessageId === parent.providerMessageId)) {
           const value = event.interactiveReply?.id ?? original.body ?? '';
           if (menu) {
-            selected = connectMenuChoice(menu,value,Boolean(event.interactiveReply));
+            const choice = connectMenuChoice(menu,value,Boolean(event.interactiveReply));
+            if (choice === 'human') {
+              await this.commands.requestHumanReview({...scope,requestId:'wa-20-general-human-'+id,evidenceRef,reasonCode:'public_menu_human_requested'});
+              await acknowledgeReview('product-human-'+id, {
+                'pt-BR':'Claro! Encaminhei sua conversa para nossa equipe. Conte por aqui como podemos ajudar você.',
+                'en-US':'Of course! I have forwarded your conversation to our team. Tell us how we can help.',
+                'es-ES':'¡Claro! He enviado tu conversación a nuestro equipo. Cuéntanos cómo podemos ayudarte.',
+              }[menu.locale]);
+              continue;
+            }
+            if (!choice) {
+              const freshMenu = connectProductMenu(id,menu.locale);
+              if(await send('product-menu-refresh-'+id,freshMenu.text,freshMenu.interactive)) await this.commands.waitForPerson({...scope,requestId:'wa-20-menu-refresh-'+id,evidenceRef,reasonCode:'product_clarification_required'});
+              continue;
+            }
+            selected = choice;
             selectedLocale = menu.locale;
           } else if (supportMenu && thread.supportContext?.product===supportMenu.product) {
             supportAction=productSupportChoice(supportMenu,value,Boolean(event.interactiveReply));
@@ -142,6 +157,11 @@ export class WhatsAppProductRouting {
             selected='musicscale';musicHuman=true;supportAction='human';
             selectedLocale=localeFromText(parent.body??'');
           }
+        }
+        if (menu && !selected && !event.interactiveReply && numeric) {
+          const freshMenu = connectProductMenu(id,menu.locale);
+          if(await send('product-menu-refresh-'+id,freshMenu.text,freshMenu.interactive)) await this.commands.waitForPerson({...scope,requestId:'wa-20-menu-refresh-'+id,evidenceRef,reasonCode:'product_clarification_required'});
+          continue;
         }
       }
       if ((ecosystemSelection || event.interactiveReply?.id.endsWith(':human')) && !selected) continue;
@@ -281,9 +301,9 @@ export class WhatsAppProductRouting {
         }
       }
       const labels = {
-        'pt-BR': { clarify: 'Oi! Sou o atendimento automático da MillionsNest. Sobre qual aplicativo você quer conversar?\n1. MusicScale · escalas e louvor\n2. NestFinance · gestão financeira\n3. NestJourney · acolhimento e discipulado\nPara convites e orçamentos, escreva *Lumévia*.\nPara NestLocal, NestAffiliate ou MillionsNest, escreva o nome.\nOutro assunto? Escreva *atendente*.', human: 'Entendi! Sua solicitação sobre {product} precisa de atendimento humano e já está registrada para nossa equipe. Pode me contar mais detalhes por aqui, sem enviar senhas ou códigos de acesso.' },
-        'en-US': { clarify: 'Hi! Which app can I help with?\n1. MusicScale\n2. NestFinance\n3. NestJourney\nFor invitations, type *Lumévia*.\nFor NestLocal, NestAffiliate or MillionsNest, type its name.\nSomething else? Type *human support*.', human: 'Your {product} request needs human support. It is recorded in this conversation for the team to follow up.' },
-        'es-ES': { clarify: '¡Hola! ¿Con qué aplicación te ayudo?\n1. MusicScale\n2. NestFinance\n3. NestJourney\nPara invitaciones, escribe *Lumévia*.\nPara NestLocal, NestAffiliate o MillionsNest, escribe su nombre.\n¿Otro asunto? Escribe *hablar con alguien*.', human: 'Tu solicitud de {product} necesita atención humana. Está registrada en esta conversación para que el equipo la atienda.' },
+        'pt-BR': { human: 'Entendi! Sua solicitação sobre {product} precisa de atendimento humano e já está registrada para nossa equipe. Pode me contar mais detalhes por aqui, sem enviar senhas ou códigos de acesso.' },
+        'en-US': { human: 'Your {product} request needs human support. It is recorded in this conversation for the team to follow up.' },
+        'es-ES': { human: 'Tu solicitud de {product} necesita atención humana. Está registrada en esta conversación para que el equipo la atienda.' },
       };
       const menu = decision.kind === 'clarify' ? connectProductMenu(id, locale) : null;
       const text = menu?.text ?? labels[locale].human.replace('{product}', CONNECT_PRODUCTS[product!].label);
