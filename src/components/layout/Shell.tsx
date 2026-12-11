@@ -246,7 +246,7 @@ export const Shell: React.FC<ShellProps> = ({
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[#0B1018] overflow-x-hidden">
+    <div data-live={isLive} className="min-h-[100dvh] flex flex-col bg-[#0B1018] overflow-x-hidden data-[live=true]:h-[100dvh] lg:data-[live=true]:h-auto">
       {!isLive && <DemoBanner currentLang={currentLang} />}
 
       <div className="flex-1 min-h-0 flex flex-col">
@@ -500,7 +500,7 @@ export const Shell: React.FC<ShellProps> = ({
               </div>
             )}
 
-            <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden flex flex-col p-3 pb-24 sm:p-4 md:p-5 lg:p-6 lg:pb-6">
+            <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden flex flex-col p-3 sm:p-4 md:p-5 lg:p-6">
               {children}
             </main>
           </section>
@@ -508,7 +508,7 @@ export const Shell: React.FC<ShellProps> = ({
       </div>
 
       {isLive && (
-        <nav className="fixed inset-x-3 bottom-[max(.75rem,env(safe-area-inset-bottom))] z-30 mx-auto grid max-w-md grid-cols-4 rounded-[18px] border border-[#304256] bg-[#0D151F]/95 p-1.5 shadow-[0_24px_70px_rgba(0,0,0,.5)] backdrop-blur-2xl lg:hidden" aria-label="Navegação rápida">
+        <nav className="relative z-30 mx-auto mb-[max(.75rem,env(safe-area-inset-bottom))] grid w-[calc(100%-1.5rem)] max-w-md shrink-0 grid-cols-4 rounded-[18px] border border-[#304256] bg-[#0D151F]/95 p-1.5 shadow-[0_24px_70px_rgba(0,0,0,.5)] backdrop-blur-2xl lg:hidden" aria-label="Navegação rápida">
           {[
             { id: 'overview', label: mobileLabels[currentLang].home, icon: LayoutDashboard, action: () => onNavigate('overview') },
             { id: 'inbox', label: mobileLabels[currentLang].conversations, icon: MessageSquare, action: () => onNavigate('inbox') },
