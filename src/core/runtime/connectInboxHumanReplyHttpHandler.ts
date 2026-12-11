@@ -1,3 +1,4 @@
+import { mediaFilename, mediaMime, whatsappUploadFormat, type WhatsAppMediaUpload } from '../channels/whatsappMedia';
 import express from 'express';
 import type {
   CanonicalContextProvider,
@@ -11,6 +12,7 @@ export interface ConnectInboxHumanReplyHttpHandlerOptions {
   contextProvider: CanonicalContextProvider;
   service?: HumanReplyService;
   env?: NodeJS.ProcessEnv;
+  attachment?: boolean;
   logger?: {
     info(message: string, meta?: Record<string, unknown>): void;
     warn?(message: string, meta?: Record<string, unknown>): void;
@@ -78,6 +80,8 @@ function publicFailure(error: unknown): { status: number; code: string } {
   return { status: 503, code: 'HUMAN_REPLY_UNAVAILABLE' };
 }
 
+const parseAttachment = express.raw({ type: '*/*', limit: '16mb', inflate: false });
+
 export function createConnectInboxHumanReplyHttpHandler(
   options: ConnectInboxHumanReplyHttpHandlerOptions,
 ) {
@@ -96,22 +100,22 @@ export function createConnectInboxHumanReplyHttpHandler(
       return res.status(401).json({ success: false, code: 'AUTH_REQUIRED' });
     }
 
-    const organizationId = safeId(req.body?.organizationId);
+    const organizationId = safeId(options.attachment ? req.query.organizationId : req.body?.organizationId);
     const conversationId = safeId(req.params.conversationId);
-    const requestId = safeId(req.body?.requestId);
+    const requestId = safeId(options.attachment ? req.query.requestId : req.body?.requestId);
     const text = safeText(req.body?.text);
 
-    if (!organizationId || !conversationId || !requestId || !text) {
+    if (!organizationId || !conversationId || !requestId || (!options.attachment && !text)) {
       return res.status(400).json({ success: false, code: 'HUMAN_REPLY_REQUEST_INVALID' });
     }
 
     const allowedFields = new Set(['organizationId', 'requestId', 'text']);
-    if (
+    if (!options.attachment && (
       !req.body ||
       typeof req.body !== 'object' ||
       Array.isArray(req.body) ||
       Object.keys(req.body).some((key) => !allowedFields.has(key))
-    ) {
+    )) {
       return res.status(400).json({ success: false, code: 'UNKNOWN_FIELD' });
     }
 
@@ -162,12 +166,35 @@ export function createConnectInboxHumanReplyHttpHandler(
       });
     }
 
+    let file: WhatsAppMediaUpload | undefined;
+    if (options.attachment) {
+      const mime = mediaMime(req.get('content-type') || '');
+      const format = whatsappUploadFormat(mime);
+      if (!format) return res.status(415).json({ success: false, code: 'WHATSAPP_MEDIA_FORMAT_UNSUPPORTED' });
+      const parseError = await new Promise<{ status?: number } | undefined>(resolve => parseAttachment(req, res, resolve));
+      if (parseError?.status === 413) return res.status(413).json({ success: false, code: 'WHATSAPP_MEDIA_TOO_LARGE' });
+      if (parseError || !Buffer.isBuffer(req.body) || !req.body.length) {
+        return res.status(415).json({ success: false, code: 'WHATSAPP_MEDIA_FORMAT_UNSUPPORTED' });
+      }
+      const [kind, limit, extension] = format;
+      if (req.body.length > limit * 1024 * 1024) {
+        return res.status(413).json({ success: false, code: 'WHATSAPP_MEDIA_TOO_LARGE' });
+      }
+      let filename: string;
+      try {
+        filename = mediaFilename(decodeURIComponent(req.get('x-connect-file-name') || ''));
+      } catch {
+        return res.status(400).json({ success: false, code: 'HUMAN_REPLY_REQUEST_INVALID' });
+      }
+      file = { bytes: req.body, mime, kind, filename: filename || `anexo.${extension}` };
+    }
+
     try {
       const result = await options.service.send({
         organizationId,
         conversationId,
         requestId,
-        text,
+        ...(file ? { file } : { text }),
       });
 
       logger.info('CONNECT_INBOX_HUMAN_REPLY', {

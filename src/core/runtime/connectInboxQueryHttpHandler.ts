@@ -1,3 +1,6 @@
+import type { MetaWhatsAppProvider } from '../channels/metaWhatsAppProvider';
+import type { WhatsAppConnectionRegistry } from '../channels/whatsappConnectionRegistry';
+import { whatsappUploadFormat } from '../channels/whatsappMedia';
 import express from 'express';
 import type {
   CanonicalContextProvider,
@@ -296,6 +299,7 @@ export function createConnectInboxMessageListHttpHandler(
         direction: record.direction,
         messageType: record.messageType,
         body: record.body ?? null,
+        ...(record.media ? { attachment: { filename: record.media.filename ?? null } } : {}),
         occurredAt: record.occurredAt,
         deliveryStatus: record.deliveryStatus,
         deliveryUpdatedAt: record.deliveryUpdatedAt ?? null,
@@ -381,6 +385,44 @@ export function createConnectInboxContactSearchHttpHandler(
     } catch (error) {
       const mapped = storageFailure(error);
       return res.status(mapped.status).json({ success: false, code: mapped.code });
+    }
+  };
+}
+
+export function createConnectInboxMediaHttpHandler(options: ConnectInboxQueryHttpHandlerOptions & {
+  provider: Pick<MetaWhatsAppProvider, 'downloadMedia'>;
+  registry: WhatsAppConnectionRegistry;
+}) {
+  return async (req: express.Request, res: express.Response) => {
+    setPrivateHeaders(res);
+    const organizationId = safeId(req.query.organizationId);
+    const conversationId = safeId(req.params.conversationId);
+    const messageId = safeId(req.params.messageId, 300);
+    if (!organizationId || !conversationId || !messageId) {
+      return res.status(400).json({ code: 'INBOX_SCOPE_REQUIRED' });
+    }
+    if (!await resolveReadContext(req, res, options, organizationId)) return;
+    const scope = { organizationId, conversationId };
+    try {
+      const thread = await options.threadStore.load(scope);
+      const record = thread && await options.messageStore.get({ ...scope, messageId });
+      if (!record?.media || record.channel !== 'whatsapp' || record.organizationId !== organizationId ||
+          record.conversationId !== conversationId || record.messageId !== messageId) {
+        return res.status(404).json({ code: 'INBOX_MEDIA_NOT_FOUND' });
+      }
+      const numberId = record.direction === 'inbound' ? record.recipientRef : record.senderRef;
+      if (!numberId || options.registry.resolve(numberId)?.organizationId !== organizationId) {
+        return res.status(404).json({ code: 'INBOX_MEDIA_NOT_FOUND' });
+      }
+      const media = await options.provider.downloadMedia(numberId, record.media.id);
+      const extension = whatsappUploadFormat(media.mime)?.[2] ?? (media.mime === 'image/webp' ? 'webp' : 'bin');
+      const filename = record.media.filename ?? `whatsapp-${record.messageType}.${extension}`;
+      res.setHeader('Content-Type', media.mime);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename).replace(/[!'()*]/g, char => '%' + char.charCodeAt(0).toString(16))}`);
+      return res.send(media.bytes);
+    } catch {
+      return res.status(502).json({ code: 'INBOX_MEDIA_UNAVAILABLE' });
     }
   };
 }

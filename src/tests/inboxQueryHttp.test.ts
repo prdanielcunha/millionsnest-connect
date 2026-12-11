@@ -1,6 +1,8 @@
+import { WhatsAppConnectionRegistry } from '../core/channels/whatsappConnectionRegistry';
 import {
   createConnectInboxConversationListHttpHandler,
   createConnectInboxMessageListHttpHandler,
+  createConnectInboxMediaHttpHandler,
 } from '../core/runtime/connectInboxQueryHttpHandler';
 import type { CanonicalContextProvider } from '../core/runtime/connectCore';
 import { InMemoryConnectThreadStore } from '../core/inbox/threadStore';
@@ -21,6 +23,7 @@ function mockRes() {
   const state: any = { statusCode: 200, body: null, headers: {} };
   state.setHeader = (key: string, value: string) => { state.headers[key.toLowerCase()] = value; return state; };
   state.status = (code: number) => { state.statusCode = code; return state; };
+  state.send = (body: unknown) => { state.body = body; return state; };
   state.json = (body: unknown) => { state.body = body; return state; };
   return state;
 }
@@ -47,7 +50,7 @@ function contextProvider(role: string | null): CanonicalContextProvider {
 class QueryMessageStore implements ConnectMessageContentStore {
   constructor(private readonly records: ConnectMessageContentRecord[]) {}
   async put(record: ConnectMessageContentRecord) { return { kind: 'created' as const, record }; }
-  async get() { return null; }
+  async get(): Promise<ConnectMessageContentRecord | null> { return null; }
   async getByProviderMessageId() { return null; }
   async listConversation(input: { organizationId: string; conversationId: string; limit?: number }) {
     return this.records.filter((record) =>
@@ -158,6 +161,35 @@ const messageStore = new QueryMessageStore([{
   } as any, res);
   equal(res.statusCode, 401, 'conversation list requires a canonical bearer');
   equal(res.body.code, 'AUTH_REQUIRED', 'missing bearer fails closed');
+}
+
+{
+  const [record] = await messageStore.listConversation({ organizationId: 'org-1', conversationId: 'conversation-1' });
+  const media = Buffer.from('synthetic-image');
+  let lookups = 0;
+  const handler = createConnectInboxMediaHttpHandler({
+    contextProvider: contextProvider('admin'),
+    threadStore,
+    messageStore: new class extends QueryMessageStore {
+      async get() { return { ...record, messageType: 'image', media: { id: '555' } }; }
+    }([record]),
+    registry: new WhatsAppConnectionRegistry([{ organizationId: 'org-1', phoneNumberId: 'phone-number-id', connectionRef: 'official', enabled: true }]),
+    provider: { async downloadMedia(numberId, mediaId) {
+      lookups++;
+      equal(numberId, 'phone-number-id', 'media uses the scoped business number');
+      equal(mediaId, '555', 'media id is read from the stored message');
+      return { bytes: media, mime: 'image/png' };
+    } },
+  });
+  const params = { conversationId: 'conversation-1', messageId: 'whatsapp:abc' };
+  const res = mockRes();
+  await handler({ headers: { authorization: 'Bearer token' }, params, query: { organizationId: 'org-1' } } as any, res);
+  equal(res.body, media, 'authorized reader receives the file');
+  equal(res.headers['x-content-type-options'], 'nosniff', 'file response disables sniffing');
+  const foreign = mockRes();
+  await handler({ headers: { authorization: 'Bearer token' }, params, query: { organizationId: 'org-2' } } as any, foreign);
+  equal(foreign.statusCode, 404, 'the same message URL cannot cross organization boundaries');
+  equal(lookups, 1, 'a denied request never contacts Meta');
 }
 
 console.log(`✅ Passed ${passed} / ${total} tests.`);

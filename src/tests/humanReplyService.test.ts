@@ -237,6 +237,43 @@ const service = new HumanReplyService({
 });
 
 {
+  let uploads = 0;
+  let sends = 0;
+  const fileService = new HumanReplyService({
+    registry: new WhatsAppConnectionRegistry([{ organizationId: 'org-1', phoneNumberId: 'phone-1', connectionRef: 'primary', enabled: true }]),
+    messageStore,
+    dispatchStore,
+    threadStore,
+    provider: {
+      sendText: async () => { throw new Error('attachment must not be sent as text'); },
+      async uploadMedia(number, file) {
+        uploads++;
+        equal(number, 'phone-1', 'attachment uploads to the conversation number');
+        equal(file.filename, 'voz.mp3', 'upload receives the chosen file');
+        return '777';
+      },
+      async sendMedia({ mediaId, recipientPhone }) {
+        sends++;
+        equal(mediaId, '777', 'the media uploaded to Meta is used in the send');
+        equal(recipientPhone, '5543999999999', 'the stored inbound record fixes the recipient');
+        return { providerMessageId: 'wamid.out.attachment' };
+      },
+    },
+    now: () => new Date(nowTick += 1000),
+  });
+  const request = {
+    organizationId: 'org-1', conversationId: 'conversation-1', requestId: 'operator-file',
+    file: { kind: 'audio' as const, bytes: Buffer.from('synthetic audio'), mime: 'audio/mpeg', filename: 'voz.mp3' },
+  };
+  await fileService.send(request);
+  equal((await fileService.send(request)).kind, 'duplicate', 'repeated attachment send reuses the recorded result');
+  equal(uploads, 1, 'a retry does not reupload');
+  equal(sends, 1, 'a retry does not send the file twice');
+  const outbound = await messageStore.getByProviderMessageId({ channel: 'whatsapp', providerMessageId: 'wamid.out.attachment' });
+  equal(outbound?.media?.id, '777', 'the attachment is available in the timeline after sending');
+}
+
+{
   const sent = await service.send({
     organizationId: 'org-1',
     conversationId: 'conversation-1',

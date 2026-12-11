@@ -53,6 +53,7 @@ import {
   createConnectInboxConversationListHttpHandler,
   createConnectInboxContactSearchHttpHandler,
   createConnectInboxMessageListHttpHandler,
+  createConnectInboxMediaHttpHandler,
 } from '../core/runtime/connectInboxQueryHttpHandler';
 import { createConnectInboxHumanReplyHttpHandler } from '../core/runtime/connectInboxHumanReplyHttpHandler';
 import { createConnectOperationalReadinessHttpHandler } from '../core/runtime/connectOperationalReadinessHttpHandler';
@@ -185,6 +186,8 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   let inboxCommandHandler: ReturnType<typeof createConnectInboxThreadCommandHttpHandler> | null = null;
   let inboxConversationListHandler: ReturnType<typeof createConnectInboxConversationListHttpHandler> | null = null;
   let inboxContactSearchHandler: ReturnType<typeof createConnectInboxContactSearchHttpHandler> | null = null;
+  let inboxMediaHandler: ReturnType<typeof createConnectInboxMediaHttpHandler> | null = null;
+  let inboxAttachmentReplyHandler: ReturnType<typeof createConnectInboxHumanReplyHttpHandler> | null = null;
   let inboxMessageListHandler: ReturnType<typeof createConnectInboxMessageListHttpHandler> | null = null;
   let inboxHumanReplyHandler: ReturnType<typeof createConnectInboxHumanReplyHttpHandler> | null = null;
   let inboxNoteHandler: ReturnType<typeof createInboxInternalNoteHttpHandler> | null = null;
@@ -382,6 +385,13 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
           registry && registry.size > 0 && isWhatsAppHumanReplyConfigured(env)
             ? createMetaWhatsAppProviderFromEnv(env, options.fetchImpl)
             : null;
+
+        if (registry && officialWhatsAppProvider) {
+          inboxMediaHandler = createConnectInboxMediaHttpHandler({
+            contextProvider: inboxContextProvider, threadStore: gatedStore, messageStore,
+            registry, provider: officialWhatsAppProvider,
+          });
+        }
 
         const assistReplyService = officialWhatsAppProvider ? new WhatsAppAssistReplyService({
           messageStore,
@@ -661,6 +671,13 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
           env,
           logger,
         });
+        inboxAttachmentReplyHandler = createConnectInboxHumanReplyHttpHandler({
+          contextProvider: inboxContextProvider,
+          attachment: true,
+          service: humanReplyService,
+          env,
+          logger,
+        });
       }
     } catch (error) {
       logger.error?.('CONNECT_INBOX_CONFIGURATION_ERROR', {
@@ -704,6 +721,16 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   app.post('/api/core/automations/worker', express.raw({ type: 'application/json', limit: '1kb' }), (req, res) => {
     if (!automationWorkerHandler) { res.status(404).json({ code: 'AUTOMATION_EXECUTION_DISABLED' }); return; }
     return automationWorkerHandler(req, res);
+  });
+
+  app.post('/api/core/inbox/threads/:conversationId/reply-attachment', (req, res) => {
+    if (!inboxAttachmentReplyHandler) return res.status(503).json({ code: 'INBOX_RUNTIME_CONFIGURATION_MISSING' });
+    return inboxAttachmentReplyHandler(req, res);
+  });
+
+  app.get('/api/core/inbox/threads/:conversationId/messages/:messageId/media', (req, res) => {
+    if (!inboxMediaHandler) return res.status(503).json({ code: 'INBOX_RUNTIME_CONFIGURATION_MISSING' });
+    return inboxMediaHandler(req, res);
   });
 
   app.use(express.json({ limit: '32kb' }));

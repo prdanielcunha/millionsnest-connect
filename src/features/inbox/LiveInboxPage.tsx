@@ -1,3 +1,5 @@
+import { InboxMessageAttachment } from './InboxMessageAttachment';
+import { whatsappUploadFormat, whatsappUploadFormats, mediaMime } from '../../core/channels/whatsappMedia';
 import { supportDescription } from '../../core/routing/supportIntake';
 import { useInboxDialogA11y } from './useInboxDialogA11y';
 import { InboxPushControls } from '../notifications/InboxPushControls';
@@ -13,6 +15,7 @@ import {
   LockKeyhole,
   MessageSquareText,
   PanelRightOpen,
+  Paperclip,
   RefreshCw,
   RotateCcw,
   Search,
@@ -400,6 +403,16 @@ const copy = {
   },
 } satisfies Record<LanguageCode, any>;
 
+const attachmentCopy = {
+  'pt-BR': { attach: 'Anexar arquivo', remove: 'Remover anexo', invalid: 'Escolha uma foto JPG/PNG, um áudio, um vídeo ou um documento compatível. Limite de 5 MB para fotos e 16 MB para os demais arquivos.', pending: 'Envie ou remova o anexo para continuar escrevendo.' },
+  'en-US': { attach: 'Attach file', remove: 'Remove attachment', invalid: 'Choose a supported picture, audio, video or document. Limit: 5 MB for images, 16 MB for other files.', pending: 'Send or remove the attachment to continue writing.' },
+  'es-ES': { attach: 'Adjuntar archivo', remove: 'Quitar adjunto', invalid: 'Elige una imagen, audio, vídeo o documento compatible. Límite de 5 MB para imágenes y 16 MB para otros archivos.', pending: 'Envía o quita el archivo para seguir escribiendo.' },
+};
+
+function contactInitials(name: string | undefined) {
+  return name?.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase();
+}
+
 const typeLabels: Record<string, [string, string, string]> = {
   image: ['Imagem', 'Image', 'Imagen'], video: ['Vídeo', 'Video', 'Vídeo'],
   audio: ['Áudio', 'Audio', 'Audio'], document: ['Documento', 'Document', 'Documento'],
@@ -453,6 +466,8 @@ function nextStep(status: LiveInboxConversation['status'], t: typeof copy['pt-BR
 
 export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigate }) => {
   const t = copy[currentLang];
+  const mediaCopy = attachmentCopy[currentLang];
+  const [attachment, setAttachment] = useState<{ scope: string; file: File; mime: string; requestId: string } | null>(null);
   const client = useMemo(() => new LiveInboxClient(session), [session]);
   useEffect(() => {
     const link = readInboxPushLink(window.location.href);
@@ -750,6 +765,20 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     return () => { active = false; };
   }, [pushClient, selectedId, selectedUnread?.eventId, messages, timelineLoading]);
   const draftKey = selected ? `${session.expectedOrganizationId}:${selected.conversationId}` : '';
+  const selectedAttachment = attachment?.scope === draftKey ? attachment : null;
+  const chooseAttachment = (file: File) => {
+    const extension = file.name.split('.').at(-1)?.toLowerCase();
+    const inferred = Object.entries(whatsappUploadFormats).find(([, format]) => format[2] === extension)?.[0];
+    const mime = whatsappUploadFormat(file.type) ? mediaMime(file.type) : inferred ?? '';
+    const format = whatsappUploadFormat(mime);
+    if (!format || !file.size || file.size > format[1] * 1024 * 1024) {
+      setError(mediaCopy.invalid);
+      return;
+    }
+    setError('');
+    setAttachment({ scope: draftKey, file, mime, requestId: crypto.randomUUID() });
+  };
+
   const replyText = draftKey ? drafts[draftKey] || '' : '';
   const activeSuggestion = suggestion?.scopeKey === draftKey ? suggestion.text : '';
 
@@ -801,10 +830,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   };
 
   const sendReply = async () => {
-    if (!selected || !isOpenConversation(selected) || !humanReplyReady || !replyText.trim() || replySending) return;
+    if (!selected || !isOpenConversation(selected) || !humanReplyReady || (!selectedAttachment && !replyText.trim()) || replySending) return;
     const submittedConversationId = selected.conversationId;
     const submittedOrgId = session.expectedOrganizationId;
-    const attempt = prepareInboxReplyAttempt(
+    const attempt = selectedAttachment ? null : prepareInboxReplyAttempt(
       pendingReplyRef.current,
       draftKey,
       replyText,
@@ -815,15 +844,14 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     setError('');
     setNotice('');
     try {
-      const result = await client.sendReply({
-        conversationId: submittedConversationId,
-        requestId: attempt.requestId,
-        text: attempt.text,
-      });
+      const result = selectedAttachment
+        ? await client.sendAttachment(submittedConversationId, selectedAttachment.requestId, selectedAttachment.file, selectedAttachment.mime)
+        : await client.sendReply({ conversationId: submittedConversationId, requestId: attempt!.requestId, text: attempt!.text });
+      if (selectedAttachment) setAttachment(current => current === selectedAttachment ? null : current);
       // A successful provider request is different from refreshing the timeline.
       pendingReplyRef.current = null;
       setSuggestion((current) => current?.scopeKey === draftKey ? null : current);
-      setDrafts((current) => current[draftKey]?.trim() === attempt.text ? { ...current, [draftKey]: '' } : current);
+      if (attempt) setDrafts((current) => current[draftKey]?.trim() === attempt.text ? { ...current, [draftKey]: '' } : current);
       if (selectedScopeRef.current === draftKey) {
         setNotice(result.kind === 'duplicate' ? t.alreadySent : t.sent);
       }
@@ -1293,7 +1321,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border ${active ? 'border-[#66D9EF]/24 bg-[#163442] text-[#66D9EF]' : 'border-[#324659] bg-[#111A27] text-[#71869A]'}`}>
                             {unreadMarkers[conversation.conversationId]
                               ? <span role="img" aria-label={currentLang === 'pt-BR' ? 'Mensagem não lida' : currentLang === 'es-ES' ? 'Mensaje sin leer' : 'Unread message'} className="h-2.5 w-2.5 rounded-full bg-[#66D9EF]" />
-                              : <MessageSquareText size={14} />}
+                              : contactInitials(conversation.contact?.displayName) || <MessageSquareText size={14} />}
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center justify-between gap-2">
@@ -1351,7 +1379,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                     <ArrowLeft size={17} />
                   </button>
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#315064] bg-[#163442] text-[#66D9EF]">
-                    <MessageSquareText size={14} />
+                    {contactInitials(selected.contact?.displayName) || <MessageSquareText size={14} />}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-semibold text-[#EEF4F8]">{selected.contact?.displayName || `${t.unidentified} · ${selected.conversationId.slice(-6).toUpperCase()}`}</div>
@@ -1415,6 +1443,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                             <article className={`max-w-[88%] rounded-[14px] border px-3.5 py-3 sm:max-w-[76%] ${outbound
                               ? 'border-[#315064] bg-[#163442]/55'
                               : 'border-[#2B3A4D] bg-[#111A27]'}`}>
+                              {message.attachment && <InboxMessageAttachment client={client} conversationId={selected.conversationId} message={message} lang={currentLang} />}
                               <p className="whitespace-pre-wrap break-words text-[13px] leading-5 text-[#E1E9F0]">{inboxMessageLabel(message, currentLang)}</p>
                               <div className="mt-2 flex items-center justify-end gap-2 text-[8px] text-[#677B90]">
                                 <span>{new Date(message.occurredAt).toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit' })}</span>
@@ -1463,8 +1492,18 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         </div>
                       )}
                       <div className="rounded-[12px] border border-[#31465A] bg-[#101A27] p-2 focus-within:border-[#66D9EF]/35">
+                        {selectedAttachment && (
+                          <div className="flex items-center gap-2 px-2 py-1 text-sm">
+                            <Paperclip size={15} /><span className="min-w-0 flex-1 truncate">{selectedAttachment.file.name}</span>
+                            <button type="button" aria-label={mediaCopy.remove} disabled={replySending}
+                              className="connect-focus grid h-9 w-9 shrink-0 place-items-center rounded-lg"
+                              onClick={() => setAttachment(null)}><X size={16} /></button>
+                          </div>
+                        )}
                         <textarea
                           value={replyText}
+                          disabled={Boolean(selectedAttachment)}
+                          title={selectedAttachment ? mediaCopy.pending : undefined}
                           aria-label={t.replyPlaceholder}
                           onChange={(event) => {
                             const next = event.target.value.slice(0, 4096);
@@ -1478,6 +1517,16 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           className="w-full resize-none bg-transparent px-2 py-1.5 text-base leading-6 text-[#EEF4F8] outline-none placeholder:text-[#5A6E82] md:text-sm"
                         />
                         <div className="mt-1 flex items-center justify-between gap-3 border-t border-[#27394B] pt-2">
+                          <label className="connect-focus relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-[#315064] text-[#B8EEF7] focus-within:ring-2 focus-within:ring-[#66D9EF]" title={mediaCopy.attach}>
+                            <Paperclip size={17} aria-hidden="true" />
+                            <input type="file" aria-label={mediaCopy.attach} disabled={replySending}
+                              accept={Object.keys(whatsappUploadFormats).join(',')} className="absolute inset-0 cursor-pointer opacity-0"
+                              onChange={event => {
+                                const file = event.currentTarget.files?.[0];
+                                if (file) chooseAttachment(file);
+                                event.currentTarget.value = '';
+                              }} />
+                          </label>
                           <span className="hidden text-[9px] text-[#5F7388] sm:block">{t.replyHint}</span>
                           <div className="ml-auto flex items-center gap-2">
                             <button
@@ -1493,7 +1542,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                             <button
                               type="button"
                               onClick={() => void sendReply()}
-                              disabled={!replyText.trim() || replySending}
+                              disabled={(!selectedAttachment && !replyText.trim()) || replySending}
                               className="connect-accent-button connect-focus inline-flex min-h-9 items-center justify-center gap-2 rounded-[9px] px-4 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-35"
                             >
                               {replySending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}

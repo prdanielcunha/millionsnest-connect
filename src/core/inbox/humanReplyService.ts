@@ -1,3 +1,4 @@
+import type { WhatsAppMediaUpload } from '../channels/whatsappMedia';
 import { createHash } from 'node:crypto';
 import type { WhatsAppProvider } from '../channels/metaWhatsAppProvider';
 import type { WhatsAppConnectionRegistry } from '../channels/whatsappConnectionRegistry';
@@ -76,9 +77,14 @@ export class HumanReplyService {
     organizationId: string;
     conversationId: string;
     requestId: string;
-    text: string;
+    text?: string;
+    file?: WhatsAppMediaUpload;
   }): Promise<HumanReplyResult> {
-    const text = safeText(input.text);
+    const file = input.file;
+    const text = file ? undefined : safeText(input.text ?? '');
+    const fingerprint = file
+      ? createHash('sha256').update(JSON.stringify([file.mime, file.filename])).update(file.bytes).digest('hex')
+      : fingerprintReplyBody(text!);
     const requestId = safeRequestId(input.requestId);
     const thread = await this.threadService.getThread({
       organizationId: input.organizationId,
@@ -116,7 +122,7 @@ export class HumanReplyService {
       organizationId: input.organizationId,
       conversationId: input.conversationId,
       requestId,
-      bodyFingerprint: fingerprintReplyBody(text),
+      bodyFingerprint: fingerprint,
       now,
     });
 
@@ -142,14 +148,20 @@ export class HumanReplyService {
 
     const dispatchRecord = begun.record;
     let providerMessageId = '';
+    let mediaId: string | undefined;
 
     try {
-      const providerResult = await this.options.provider.sendText({
-        phoneNumberId: latestInbound.recipientRef,
-        recipientPhone: latestInbound.senderRef,
-        text,
-      });
-      providerMessageId = providerResult.providerMessageId;
+      const phoneNumberId = latestInbound.recipientRef;
+      const recipientPhone = latestInbound.senderRef;
+      if (file) {
+        if (!this.options.provider.uploadMedia || !this.options.provider.sendMedia) throw new Error('WHATSAPP_MEDIA_UPLOAD_UNAVAILABLE');
+        mediaId = await this.options.provider.uploadMedia(phoneNumberId, file);
+        const result = await this.options.provider.sendMedia({ phoneNumberId, recipientPhone, mediaId, file });
+        providerMessageId = result.providerMessageId;
+      } else {
+        const result = await this.options.provider.sendText({ phoneNumberId, recipientPhone, text: text! });
+        providerMessageId = result.providerMessageId;
+      }
     } catch (error) {
       await this.safeMarkFailed(dispatchRecord, errorCode(error));
       throw error;
@@ -170,8 +182,9 @@ export class HumanReplyService {
         providerMessageId,
         senderRef: latestInbound.recipientRef,
         recipientRef: latestInbound.senderRef,
-        messageType: 'text',
+        messageType: file?.kind ?? 'text',
         body: text,
+        ...(file && mediaId ? { media: { id: mediaId, filename: file.filename } } : {}),
         occurredAt: sentAt,
         recordedAt: sentAt,
         deliveryStatus: 'sent',

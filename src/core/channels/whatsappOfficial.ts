@@ -1,3 +1,4 @@
+import { mediaFilename, type WhatsAppStoredMedia } from './whatsappMedia';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export type WhatsAppInboundMessage = {
@@ -12,6 +13,7 @@ export type WhatsAppInboundMessage = {
   userCaption?: string;
   lumeviaAd?: true;
   audioMediaId?: string;
+  media?: WhatsAppStoredMedia;
   interactiveReply?: { id: string; title: string; parentMessageId: string };
   /** Self-reported profile label, not a verified legal identity. */
   senderDisplayName?: string;
@@ -123,8 +125,11 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
         const parentMessageId = clean(message.context?.id, 300);
         const interactiveReply = replyId && parentMessageId
           ? { id: replyId, title: clean(selection?.title, 100), parentMessageId } : undefined;
-        const mediaId = messageType === 'audio' && typeof message?.audio?.id === 'string' && /^\d{1,32}$/.test(message.audio.id)
-          ? message.audio.id : '';
+        const attachment = ['image', 'video', 'audio', 'document', 'sticker'].includes(messageType)
+          ? message[messageType] : undefined;
+        const mediaId = clean(attachment?.id, 64);
+        const filename = messageType === 'document' ? mediaFilename(attachment?.filename) : '';
+        const media = /^\d{1,32}$/.test(mediaId) ? { id: mediaId, ...(filename ? { filename } : {}) } : undefined;
         // Only trust the contact object whose wa_id matches this actual sender.
         // Do not transfer a label from another contact in the same envelope.
         const matchingContact = contacts.find((contact: any) =>
@@ -143,7 +148,8 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
           ...(displayBody ? { displayBody } : {}),
           ...(lumeviaAd ? { lumeviaAd: true } : {}),
           ...(interactiveReply ? { interactiveReply } : {}),
-          ...(mediaId ? { audioMediaId: mediaId } : {}),
+          ...(media ? { media } : {}),
+          ...(media && messageType === 'audio' ? { audioMediaId: media.id } : {}),
           ...(senderDisplayName ? { senderDisplayName } : {}),
         });
       }

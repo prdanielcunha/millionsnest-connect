@@ -1,3 +1,5 @@
+import { mediaMime, whatsappUploadFormat, WHATSAPP_MEDIA_LIMIT, type WhatsAppMediaUpload } from './whatsappMedia';
+
 export type WhatsAppInteractiveRow = { id: string; title: string; description?: string };
 export type WhatsAppInteractive = {
   menuId: string;
@@ -19,6 +21,8 @@ export type WhatsAppProviderSendResult = {
 
 export interface WhatsAppProvider {
   sendText(input: WhatsAppProviderSendTextInput): Promise<WhatsAppProviderSendResult>;
+  sendMedia?(input: { phoneNumberId: string; recipientPhone: string; mediaId: string; file: WhatsAppMediaUpload }): Promise<WhatsAppProviderSendResult>;
+  uploadMedia?(phoneNumberId: string, file: WhatsAppMediaUpload): Promise<string>;
 }
 
 export type MetaWhatsAppProviderOptions = {
@@ -115,8 +119,13 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
 
   /** Retrieves only a bounded Ogg voice message from this registered number. */
   async downloadVoiceMessage(phoneNumberId: string, mediaId: string): Promise<Buffer> {
-    if (!/^\d{1,32}$/.test(mediaId)) throw new Error('WHATSAPP_AUDIO_ID_INVALID');
-    const limit = 512 * 1024;
+    const { bytes } = await this.downloadMedia(phoneNumberId, mediaId, 512 * 1024, true);
+    if (bytes.toString('ascii', 0, 4) !== 'OggS') throw new Error('WHATSAPP_AUDIO_FORMAT_DENIED');
+    return bytes;
+  }
+
+  async downloadMedia(phoneNumberId: string, mediaId: string, limit = WHATSAPP_MEDIA_LIMIT, voiceOnly = false) {
+    if (!/^\d{1,32}$/.test(mediaId)) throw new Error('WHATSAPP_MEDIA_ID_INVALID');
     const metadataUrl = new URL(`https://graph.facebook.com/${this.graphApiVersion}/${mediaId}`);
     metadataUrl.searchParams.set('phone_number_id', safeId(phoneNumberId, 128));
     const options: RequestInit = {
@@ -127,7 +136,7 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
     if (!response.ok) throw new Error('WHATSAPP_AUDIO_METADATA_UNAVAILABLE');
     const metadata = await response.json();
     if (metadata?.id !== mediaId || typeof metadata.url !== 'string' ||
-        !/^audio\/ogg(?:;|$)/i.test(metadata.mime_type ?? '') ||
+        (voiceOnly && !/^audio\/ogg(?:;|$)/i.test(metadata.mime_type ?? '')) ||
         !Number.isSafeInteger(Number(metadata.file_size)) || Number(metadata.file_size) < 1 || Number(metadata.file_size) > limit) {
       throw new Error('WHATSAPP_AUDIO_METADATA_INVALID');
     }
@@ -156,9 +165,9 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
       await reader.cancel().catch(() => {});
     }
     if (bytes !== Number(metadata.file_size)) throw new Error('WHATSAPP_AUDIO_DOWNLOAD_INVALID');
-    const audio = Buffer.concat(chunks, bytes);
-    if (audio.toString('ascii', 0, 4) !== 'OggS') throw new Error('WHATSAPP_AUDIO_FORMAT_DENIED');
-    return audio;
+    const mime = mediaMime(typeof metadata.mime_type === 'string' ? metadata.mime_type : '');
+    const type = whatsappUploadFormat(mime) || mime === 'image/webp' ? mime : 'application/octet-stream';
+    return { bytes: Buffer.concat(chunks, bytes), mime: type };
   }
 
   /** Only Meta-approved, parameter-free templates; never arbitrary first-contact text. */
@@ -213,9 +222,38 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
 
 
   async sendText(input: WhatsAppProviderSendTextInput): Promise<WhatsAppProviderSendResult> {
-    const phoneNumberId = safeId(input.phoneNumberId, 128);
-    const recipientPhone = safePhone(input.recipientPhone);
     const text = safeText(input.text);
+    return this.sendMessage(input.phoneNumberId, input.recipientPhone, input.interactive
+      ? { type: 'interactive', interactive: interactivePayload(input.interactive) }
+      : { type: 'text', text: { preview_url: false, body: text } });
+  }
+
+  async uploadMedia(phoneNumberId: string, file: WhatsAppMediaUpload) {
+    const data = new FormData();
+    data.set('messaging_product', 'whatsapp');
+    data.set('file', new Blob([new Uint8Array(file.bytes)], { type: file.mime }), file.filename);
+    const response = await this.fetchImpl(
+      `https://graph.facebook.com/${this.graphApiVersion}/${safeId(phoneNumberId, 128)}/media`,
+      { method: 'POST', headers: { Authorization: `Bearer ${this.accessToken}` }, body: data,
+        signal: AbortSignal.timeout(30000), redirect: 'error', cache: 'no-store' },
+    );
+    const result = await response.json().catch(() => null);
+    if (!response.ok || typeof result?.id !== 'string' || !/^\d{1,32}$/.test(result.id)) {
+      throw new Error('WHATSAPP_MEDIA_UPLOAD_UNAVAILABLE');
+    }
+    return result.id;
+  }
+
+  async sendMedia(input: { phoneNumberId: string; recipientPhone: string; mediaId: string; file: WhatsAppMediaUpload }) {
+    const { kind, filename } = input.file;
+    return this.sendMessage(input.phoneNumberId, input.recipientPhone, {
+      type: kind, [kind]: { id: input.mediaId, ...(kind === 'document' ? { filename } : {}) },
+    });
+  }
+
+  private async sendMessage(numberId: string, recipient: string, message: Record<string, unknown>) {
+    const phoneNumberId = safeId(numberId, 128);
+    const recipientPhone = safePhone(recipient);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
 
@@ -233,9 +271,7 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
             messaging_product: 'whatsapp',
             recipient_type: 'individual',
             to: recipientPhone,
-            ...(input.interactive
-              ? { type: 'interactive', interactive: interactivePayload(input.interactive) }
-              : { type: 'text', text: { preview_url: false, body: text } }),
+            ...message,
           }),
           signal: controller.signal,
           cache: 'no-store',

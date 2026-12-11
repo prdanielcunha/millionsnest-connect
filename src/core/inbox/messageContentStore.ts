@@ -1,3 +1,4 @@
+import { mediaFilename, type WhatsAppStoredMedia } from '../channels/whatsappMedia';
 import { createHash } from 'node:crypto';
 
 export type ConnectMessageChannel = 'whatsapp' | 'inapp' | 'instagram' | 'telegram' | string;
@@ -16,6 +17,7 @@ export type ConnectMessageContentRecord = {
   recipientRef?: string;
   messageType: string;
   body?: string;
+  media?: WhatsAppStoredMedia;
   occurredAt: string;
   recordedAt: string;
   deliveryStatus: ConnectMessageDeliveryStatus;
@@ -138,6 +140,12 @@ export function normalizeMessageContentRecord(
       : undefined,
     evidenceRef: cleanSegment(input.evidenceRef, 300),
   };
+
+  if (input.media) {
+    if (!/^\d{1,32}$/.test(input.media.id)) throw new Error('INVALID_MESSAGE_MEDIA_ID');
+    const filename = mediaFilename(input.media.filename);
+    record.media = { id: input.media.id, ...(filename ? { filename } : {}) };
+  }
 
   if (!['inbound', 'outbound'].includes(record.direction)) {
     throw new Error('INVALID_MESSAGE_DIRECTION');

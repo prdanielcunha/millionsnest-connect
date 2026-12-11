@@ -55,6 +55,7 @@ export type LiveInboxMessage = {
   direction: 'inbound' | 'outbound';
   messageType: string;
   body: string | null;
+  attachment?: { filename: string | null };
   occurredAt: string;
   deliveryStatus: 'received' | 'queued' | 'sent' | 'delivered' | 'read' | 'failed';
   deliveryUpdatedAt: string | null;
@@ -192,6 +193,29 @@ export class LiveInboxClient {
           text: input.text,
         }),
       },
+    );
+    return await parse(response);
+  }
+
+  async downloadAttachment(conversationId: string, messageId: string, signal: AbortSignal) {
+    const query = new URLSearchParams({ organizationId: this.session.expectedOrganizationId });
+    const response = await fetch(
+      `/api/core/inbox/threads/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/media?${query}`,
+      { headers: this.headers(), cache: 'no-store', signal },
+    );
+    if (!response.ok) await parse(response);
+    const disposition = response.headers.get('content-disposition') ?? '';
+    const name = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+    return { blob: await response.blob(), filename: name ? decodeURIComponent(name) : undefined };
+  }
+
+  async sendAttachment(conversationId: string, requestId: string, file: File, mime: string): ReturnType<LiveInboxClient['sendReply']> {
+    const query = new URLSearchParams({ organizationId: this.session.expectedOrganizationId, requestId });
+    const response = await fetch(
+      `/api/core/inbox/threads/${encodeURIComponent(conversationId)}/reply-attachment?${query}`,
+      { method: 'POST', cache: 'no-store', headers: {
+        ...this.headers(), 'Content-Type': mime, 'X-Connect-File-Name': encodeURIComponent(file.name),
+      }, body: file },
     );
     return await parse(response);
   }
