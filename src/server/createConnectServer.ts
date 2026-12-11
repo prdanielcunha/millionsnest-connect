@@ -1,7 +1,7 @@
 import { WhatsAppIdleSessionSweep } from '../core/routing/whatsappSessionLifecycle';
 import { MusicScaleAttendanceHttpTool } from '../core/runtime/musicScaleAttendanceHttpTool';
-import { FirestoreLumeviaPricingStore } from '../core/routing/firestoreLumeviaPricingStore';
-import { LUMEVIA_PRICING_VERSION, type LumeviaCatalog } from '../core/routing/lumeviaPricing';
+import { HubLumeviaPricingStore } from '../core/routing/hubLumeviaPricingStore';
+import { type LumeviaCatalog } from '../core/routing/lumeviaPricing';
 import { createPublicSupportContactHttpHandler } from '../core/routing/publicSupportContactHttpHandler';
 import { resolveExecutionSecretBundle } from './executionSecretBundle';
 import { createNestFinancePendingDocumentsHttpHandler, createNestFinanceEntitiesHttpHandler } from '../core/runtime/nestFinancePendingDocumentsHttpHandler';
@@ -160,7 +160,8 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   let whatsappWebhookIngressHandler = createWhatsAppWebhookIngressHandler({ env, logger });
   let whatsappIngestor: WhatsAppInboxIngestor | null = null;
   let lumeviaPricingStatus: 'disabled' | 'pending' | 'verified' | 'unavailable' = 'disabled';
-  let lumeviaPricingStore: FirestoreLumeviaPricingStore | null = null;
+  let lumeviaPricingStore: HubLumeviaPricingStore | null = null;
+  let lumeviaPricingVersion:string|undefined;
   let lumeviaPricingBoot: Promise<LumeviaCatalog | null> | null = null;
   let inboundPush: InboxPushService | null = null;
   let inboxPush: InboxPushService | null = null;
@@ -404,15 +405,16 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
             // Only the already-authorized, unambiguous official channel scope.
             const binding = registry.singleActiveBinding();
             if (binding && assistReplyService && env.CONNECT_SUPPORT_DRAFT_ENABLED === 'true' && env.NODE_ENV === 'production' && env.CONNECT_HOMOLOGATION_READ_ONLY !== 'true' && releaseSha) {
-              lumeviaPricingStore = new FirestoreLumeviaPricingStore(projectId, binding.organizationId, options.fetchImpl);
+              lumeviaPricingStore = new HubLumeviaPricingStore(options.fetchImpl);
               lumeviaPricingStatus = 'pending';
               lumeviaPricingBoot = lumeviaPricingStore.initialize().then(catalog => {
                 lumeviaPricingStatus = 'verified';
-                logger.info('CONNECT_LUMEVIA_PRICING_FIRESTORE_VERIFIED', { version: LUMEVIA_PRICING_VERSION });
+                lumeviaPricingVersion=catalog.version;
+                logger.info('CONNECT_LUMEVIA_PRICING_HUB_VERIFIED', { version: catalog.version });
                 return catalog;
               }).catch(() => {
                 lumeviaPricingStatus = 'unavailable';
-                logger.warn?.('CONNECT_LUMEVIA_PRICING_FIRESTORE_UNAVAILABLE');
+                logger.warn?.('CONNECT_LUMEVIA_PRICING_HUB_UNAVAILABLE');
                 return null;
               });
             }
@@ -428,9 +430,10 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                 onFailure: reason => logger.warn?.('CONNECT_LUMEVIA_SALES_REPLY_FAILED', { reason }),
                 onSent: () => logger.info('CONNECT_LUMEVIA_SALES_REPLY_SENT'),
                 onSkipped: reason => logger.info('CONNECT_LUMEVIA_SALES_REPLY_SKIPPED', { reason }),
-                ...(lumeviaPricingStore ? {readPricing: async () => {
+                ...(env.NODE_ENV==='production' ? {readPricing: async () => {
+                  if(!lumeviaPricingStore)return null;
                   await lumeviaPricingBoot;
-                  try { const catalog = await lumeviaPricingStore!.readVerified(); lumeviaPricingStatus = 'verified'; return catalog; }
+                  try { const catalog = await lumeviaPricingStore!.readVerified(); lumeviaPricingStatus = 'verified'; lumeviaPricingVersion=catalog.version; return catalog; }
                   catch { lumeviaPricingStatus = 'unavailable'; logger.warn?.('CONNECT_LUMEVIA_PRICING_READ_UNAVAILABLE'); return null; }
                 }} : {}),
               } : undefined,
@@ -801,7 +804,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
       service: 'millionsnest-connect-core',
       protocolVersion: '1.0.0',
       releaseSha: releaseSha || undefined,
-      lumeviaPricing: {state: lumeviaPricingStatus, ...(lumeviaPricingStatus === 'verified' ? {version:LUMEVIA_PRICING_VERSION}: {})},
+      lumeviaPricing: {state: lumeviaPricingStatus, source:'hub', ...(lumeviaPricingStatus === 'verified' ? {version:lumeviaPricingVersion}: {})},
       productRouting: {
         requested: env.CONNECT_PRODUCT_ROUTING_ENABLED === 'true',
         mounted: productRouting !== null,

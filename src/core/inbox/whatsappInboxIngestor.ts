@@ -122,11 +122,13 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
 
     const activeMenu = lastOutbound && this.now().getTime() - Date.parse(lastOutbound.occurredAt) < 24 * 3600_000
       ? storedLumeviaMenu(lastOutbound.messageType) : undefined;
+    const dynamicMenu=!!activeMenu&&activeMenu.startsWith('formats-r');
+    const selectionCatalog=dynamicMenu&&this.lumevia?.readPricing?await this.lumevia.readPricing():undefined;
     const action = activeMenu && (!selection || selection.parentMessageId === lastOutbound?.providerMessageId)
-      ? lumeviaInteractiveAction(activeMenu, selection?.id ?? incomingText, Boolean(selection))
+      ? lumeviaInteractiveAction(activeMenu, selection?.id ?? incomingText, Boolean(selection), selectionCatalog)
       : undefined;
     const staleSelection = Boolean(usePrevious && (selection?.id.startsWith('lum:') && !action ||
-      activeMenu && !action && /^[1-9][.)]?$/.test(incomingText.trim())));
+      activeMenu && !action && /^([1-9]|10)[.)]?$/.test(incomingText.trim())));
 
     await this.contentStore.put({
       schemaVersion: 1,
@@ -140,7 +142,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       recipientRef: event.phoneNumberId,
       messageType: rawEvent.messageType,
       ...(rawEvent.media ? { media: rawEvent.media } : {}),
-      body: action && activeMenu && selection ? lumeviaActionLabel(action, activeMenu) : event.text ?? event.interactiveReply?.title ?? event.displayBody,
+      body: action && activeMenu && selection ? lumeviaActionLabel(action, activeMenu, selectionCatalog) : event.text ?? event.interactiveReply?.title ?? event.displayBody,
       occurredAt,
       recordedAt: this.now().toISOString(),
       deliveryStatus: 'received',
@@ -276,7 +278,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
           evidenceRef, occurredAt: new Date(occurredAt), reasonCode: LUMEVIA_HUMAN_REVIEW_REASON });
       }
       const needsPricing = useMenus && (newQuote || staleSelection) || lumeviaNeedsPricing(body, replyContext, choice);
-      const catalog = needsPricing && this.lumevia.readPricing ? await this.lumevia.readPricing() : LUMEVIA_CATALOG;
+      const catalog = dynamicMenu&&selectionCatalog!==undefined?selectionCatalog:needsPricing && this.lumevia.readPricing ? await this.lumevia.readPricing() : LUMEVIA_CATALOG;
       // Recheck human ownership after I/O; do not interrupt an operator.
       const latest = await this.threadService.getThread(scope);
       if (latest?.status !== 'waiting_team' || latest.assignedTo ||

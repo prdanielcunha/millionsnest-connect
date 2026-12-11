@@ -472,11 +472,12 @@ jobs:
           test "$CORE_MATCHED" = "true"
           node -e "const fs=require('fs');const x=JSON.parse(fs.readFileSync('/tmp/connect-health.json','utf8'));if(x.productRouting?.requested!==true||x.productRouting?.mounted!==true)process.exit(1)"
           echo CONNECT_CANONICAL_PRODUCT_ROUTING_MOUNTED_OK
-          # Exact release and read-after-write proof; no public endpoint mutates data.
+          # Exact release and shared Hub catalog read proof; no public endpoint mutates data.
+          curl --fail --silent --show-error --max-time 10 'https://www.millionsnest.com/api/v1/public/commercial/catalogs/lumevia' -o /tmp/hub-lumevia-pricing.json
           LUMEVIA_PRICING_READY=false
           for attempt in {1..20}; do
             if curl --fail --silent --show-error --max-time 10 -H 'Cache-Control: no-cache, no-store' "$BASE/api/health?release=$GITHUB_SHA&pricingAttempt=$attempt" -o /tmp/connect-lumevia-pricing.json; then
-              if node -e "const fs=require('fs');const x=JSON.parse(fs.readFileSync('/tmp/connect-lumevia-pricing.json'));const d=JSON.parse(fs.readFileSync('config/lumevia-pricing.v1.json'));if(x.releaseSha!==process.env.GITHUB_SHA||x.lumeviaPricing?.state!=='verified'||x.lumeviaPricing?.version!==d.version)process.exit(1)"; then
+              if node -e "const fs=require('fs');const x=JSON.parse(fs.readFileSync('/tmp/connect-lumevia-pricing.json'));const d=JSON.parse(fs.readFileSync('/tmp/hub-lumevia-pricing.json'));if(x.releaseSha!==process.env.GITHUB_SHA||x.lumeviaPricing?.state!=='verified'||x.lumeviaPricing?.source!=='hub'||x.lumeviaPricing?.version!==d.version)process.exit(1)"; then
                 LUMEVIA_PRICING_READY=true
                 break
               fi
@@ -484,7 +485,7 @@ jobs:
             sleep 3
           done
           test "$LUMEVIA_PRICING_READY" = true
-          echo CONNECT_LUMEVIA_FIRESTORE_READBACK_VERIFIED
+          echo CONNECT_LUMEVIA_HUB_READBACK_VERIFIED
           AGENT_PROFILES_STATUS="$(curl --silent --show-error --max-time 30 -o /tmp/connect-agent-profiles-auth.json -w '%{http_code}' "$BASE/api/core/agents/product-profiles?organizationId=release-smoke")"
           test "$AGENT_PROFILES_STATUS" = 401
           echo CONNECT_PRODUCT_AGENT_PROFILES_AUTHORITY_OK

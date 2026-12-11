@@ -1,3 +1,4 @@
+import {testHubPricing} from './hubLumeviaPricing.test';
 import { testLumeviaPricingStore } from './lumeviaPricingStore.test';
 import { readFileSync } from 'node:fs';
 import { LUMEVIA_PRICES, LUMEVIA_PRICING_VERSION, LUMEVIA_CATALOG, LUMEVIA_REFERENCE } from '../core/routing/lumeviaPricing';
@@ -172,6 +173,7 @@ assert.deepEqual(pricingSource.products, LUMEVIA_PRICES);
 assert.deepEqual(pricingSource,LUMEVIA_CATALOG);
 assert.equal(readFileSync(new URL('../../docs/LUMEVIA_PRICING.md',import.meta.url),'utf8'),LUMEVIA_REFERENCE);
 await testLumeviaPricingStore();
+await testHubPricing();
 
 assert.equal(lumeviaMenuChoice('Qual o andamento do meu projeto?'), 'tracking');
 assert.equal(lumeviaMenuChoice('Minhas tarefas'), 'studio');

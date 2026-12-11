@@ -101,9 +101,9 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
       'Identidade visual': /identidade visual/,
       'Novo efeito exclusivo': /efeito exclusivo/
     };
-    const selected=catalog.extras.filter(e=>aliases[e.name]?.test(clean));
+    const selected=catalog.extras.filter(e=>aliases[e.name]?.test(clean)||clean.includes(normalize(e.name)));
     const extras=selected.length?selected:catalog.extras;
-    return 'Claro! Aqui é o atendimento automático da Lumévia. Temos estes adicionais como referência de lançamento:\n\n'+extras.map(e=>'• *'+e.name+'*: '+money(e.minCents)+('maxCents' in e?' a '+money(e.maxCents):'')).join('\n')+'\n\nA equipe confirma o valor conforme seu projeto e a disponibilidade. Responda *4* para conversar com a gente.';
+    return 'Claro! Aqui é o atendimento automático da Lumévia. Temos estes adicionais como referência de lançamento:\n\n'+extras.map(e=>'• *'+e.name+'*: '+money(e.minCents)+(e.maxCents!==undefined?' a '+money(e.maxCents):'')).join('\n')+'\n\nA equipe confirma o valor conforme seu projeto e a disponibilidade. Responda *4* para conversar com a gente.';
   }
   if (commercial === 'payment') {
     if (!catalog) return fallback;
@@ -111,17 +111,17 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   }
   if (commercial === 'policy') {
     if (!catalog) return fallback;
-    return 'Aqui é o atendimento automático da Lumévia. Nossa referência inclui '+catalog.policy.minorRevisionRounds+' rodada de pequenos ajustes; corrigimos erros nossos sem cobrança. Mudanças de escopo são orçadas à parte. Entrega urgente tem acréscimo de '+catalog.policy.urgentSurchargePercent+'%, quando disponível. Prazo, validade e recursos ficam definidos na proposta. Responda *4* para falar com a equipe.';
+    return 'Aqui é o atendimento automático da Lumévia. Nossa referência inclui '+catalog.policy.minorRevisionRounds+' rodada(s) de pequenos ajustes; '+(catalog.policy.ownErrorsFree?'corrigimos erros nossos sem cobrança. ':'')+'Mudanças de escopo são orçadas à parte. Entrega urgente tem acréscimo de '+catalog.policy.urgentSurchargePercent+'%, quando disponível. Prazo, validade e recursos ficam definidos na proposta. Responda *4* para falar com a equipe.';
   }
   if (commercial === 'prices') {
     if (!catalog) return 'Claro! Aqui é o atendimento automático da Lumévia Studio. A equipe vai conferir os valores atualizados e preparar sua proposta por aqui. Responda *4* para falar com a equipe.';
     const format = matchingFormat(text);
-    const product = format && catalog.products.find(item => item.id === format.id);
-    if (format && product) {
-      return `*${format.label}* começa em ${lumeviaPrice(format.id, catalog)} no lançamento. ${product.scope} A equipe confirma o valor e a disponibilidade na proposta. Responda *4* para conversar com a gente ou *menu* para voltar.`;
+    const product = (format && catalog.products.find(item => item.id === format.id)) || [...catalog.products].sort((a,b)=>b.name.length-a.name.length).find(item=>normalize(text).includes(normalize(item.name)));
+    if (product) {
+      return `*${format?.id===product.id?format.label:product.name}* começa em ${lumeviaPrice(product.id, catalog)} no lançamento. ${product.scope} A equipe confirma o valor e a disponibilidade na proposta. Responda *4* para conversar com a gente ou *menu* para voltar.`;
     }
     const labels: Record<string,string> = Object.fromEntries(formats.map(f=>[f.id,f.label]));
-    const rows = [...catalog.products].sort((a,b)=>Number(!catalog.policy.publicFormats.includes(a.id as typeof catalog.policy.publicFormats[number]))-Number(!catalog.policy.publicFormats.includes(b.id as typeof catalog.policy.publicFormats[number]))).map(p=>`• *${labels[p.id] ?? p.name}:* a partir de ${money(p.launchCents)} — ${p.scope}`);
+    const rows = [...catalog.products].sort((a,b)=>Number(!catalog.policy.publicFormats.includes(a.id as typeof catalog.policy.publicFormats[number]))-Number(!catalog.policy.publicFormats.includes(b.id as typeof catalog.policy.publicFormats[number]))).map(p=>`• *${(LUMEVIA_CATALOG.products.find(x=>x.id===p.id)?.name===p.name?labels[p.id]:undefined) ?? p.name}:* a partir de ${money(p.launchCents)} — ${p.scope}`);
     return 'Claro! Aqui é o atendimento automático da Lumévia Studio. Estes são nossos valores iniciais de lançamento:\n\n'+rows.join('\n')+'\n\nO valor final e a disponibilidade dependem da personalização. Responda *4* para a equipe preparar a proposta, ou *menu* para voltar.';
   }
   if (commercial === 'examples') return 'Veja os convites em ação no nosso portfólio: https://lumevia.millionsnest.com/#trabalhos\n\nResponda *4* se quiser conversar sobre uma dessas ideias, ou *menu* para voltar.';
