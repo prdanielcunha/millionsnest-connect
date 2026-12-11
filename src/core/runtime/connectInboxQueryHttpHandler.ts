@@ -415,7 +415,7 @@ export function createConnectInboxMediaHttpHandler(options: ConnectInboxQueryHtt
         return res.status(404).json({ code: 'INBOX_MEDIA_NOT_FOUND' });
       }
       const media = await options.provider.downloadMedia(numberId, record.media.id);
-      const extension = whatsappUploadFormat(media.mime)?.[2] ?? (media.mime === 'image/webp' ? 'webp' : 'bin');
+      const extension = whatsappUploadFormat(media.mime)?.[2] ?? (media.mime === 'image/webp' ? 'webp' : media.mime === 'image/gif' ? 'gif' : 'bin');
       const filename = record.media.filename ?? `whatsapp-${record.messageType}.${extension}`;
       res.setHeader('Content-Type', media.mime);
       res.setHeader('X-Content-Type-Options', 'nosniff');

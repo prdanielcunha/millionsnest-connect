@@ -21,6 +21,7 @@ export function InboxMessageAttachment({ client, conversationId, message, lang }
   const [error, setError] = useState(false);
   const [open, loading, save, retry] = copy[lang];
   const image = message.messageType === 'image' || message.messageType === 'sticker';
+  const inlineMedia = image || message.messageType === 'audio' || message.messageType === 'video';
 
   useEffect(() => {
     if (!attempt) return;
@@ -42,7 +43,7 @@ export function InboxMessageAttachment({ client, conversationId, message, lang }
   }, [attempt, client, conversationId, message.messageId]);
 
   useEffect(() => {
-    if (!image || attempt || !trigger.current || typeof IntersectionObserver === 'undefined') return;
+    if (!inlineMedia || attempt || !trigger.current || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
@@ -50,7 +51,7 @@ export function InboxMessageAttachment({ client, conversationId, message, lang }
     });
     observer.observe(trigger.current);
     return () => observer.disconnect();
-  }, [image, attempt]);
+  }, [inlineMedia, attempt]);
 
   if (!asset) {
     return <button ref={trigger} type="button" disabled={!error && Boolean(attempt)} onClick={() => setAttempt(value => value + 1)}
@@ -61,7 +62,7 @@ export function InboxMessageAttachment({ client, conversationId, message, lang }
 
   const filename = asset.filename ?? message.attachment?.filename ?? 'WhatsApp';
   return <div className="mb-2 space-y-2">
-    {image && /^image\/(jpeg|png|webp)$/.test(asset.mime) && (
+    {image && /^image\/(jpeg|png|webp|gif)$/.test(asset.mime) && (
       <a href={asset.url} target="_blank" rel="noreferrer"><img src={asset.url} alt={message.body || filename}
         className="max-h-80 w-auto max-w-full rounded-lg object-contain" /></a>
     )}

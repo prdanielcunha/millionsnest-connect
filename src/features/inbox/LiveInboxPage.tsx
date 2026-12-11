@@ -1,4 +1,5 @@
 import { InboxMessageAttachment } from './InboxMessageAttachment';
+import { InboxAudioRecorder, InboxAttachmentPreview } from './InboxAudioRecorder';
 import { whatsappUploadFormat, whatsappUploadFormats, mediaMime } from '../../core/channels/whatsappMedia';
 import { supportDescription } from '../../core/routing/supportIntake';
 import { useInboxDialogA11y } from './useInboxDialogA11y';
@@ -509,6 +510,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const [directoryLoading, setDirectoryLoading] = useState(false);
   const [directoryError, setDirectoryError] = useState(false);
   const [aiSuggesting, setAiSuggesting] = useState(false);
+  const [suggestionError, setSuggestionError] = useState<{scopeKey:string; code:string} | null>(null);
+  const [recordingScope, setRecordingScope] = useState('');
   const [suggestion, setSuggestion] = useState<{ scopeKey: string; text: string } | null>(null);
   const [showContext, setShowContext] = useState(false);
   const [internalNotes, setInternalNotes] = useState<LiveInboxInternalNote[]>([]);
@@ -807,6 +810,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const suggestReply = async () => {
     if (!selected || aiSuggesting || messages.length === 0 || !isOpenConversation(selected)) return;
     setAiSuggesting(true);
+    setSuggestionError(null);
     setError('');
     setNotice('');
     const requestedScope = draftKey;
@@ -822,7 +826,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       }
     } catch (e) {
       if (selectedScopeRef.current === requestedScope) {
-        setError(e instanceof Error ? e.message : 'NESTAI_REPLY_SUGGESTION_FAILED');
+        setSuggestionError({scopeKey:requestedScope,code:e instanceof Error && /^[A-Z0-9_]{1,100}$/.test(e.message) ? e.message : 'NESTAI_REPLY_SUGGESTION_FAILED'});
       }
     } finally {
       setAiSuggesting(false);
@@ -1461,6 +1465,13 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                 <div className="border-t connect-divider bg-[#0B121B]/80 p-3 sm:p-4">
                   {humanReplyReady && isOpenConversation(selected) ? (
                     <div className="mx-auto max-w-3xl">
+                      {suggestionError?.scopeKey === draftKey && (
+                        <div role="alert" className="mb-3 rounded-lg border border-[#FF9AA7]/30 p-3 text-xs text-[#FFD0D5]">
+                          {currentLang === 'pt-BR' ? 'Não foi possível gerar uma sugestão agora. Seu rascunho foi preservado. Tente novamente.' : currentLang === 'es-ES' ? 'No se pudo generar una sugerencia. Tu borrador se conserva. Inténtalo de nuevo.' : 'Could not generate a suggestion. Your draft is preserved. Try again.'}
+                          <span className="mt-1 block text-[10px] opacity-80">{suggestionError.code}</span>
+                          <button type="button" onClick={() => void suggestReply()} disabled={aiSuggesting} className="mt-2 min-h-9 rounded border px-3">{currentLang === 'pt-BR' ? 'Tentar novamente' : currentLang === 'es-ES' ? 'Reintentar' : 'Try again'}</button>
+                        </div>
+                      )}
                       {activeSuggestion && (
                         <div className="mb-3 rounded-[12px] border border-[#315064] bg-[#122334] p-3" aria-live="polite">
                           <div className="flex items-center gap-2 text-xs font-semibold text-[#B6F1F9]">
@@ -1492,6 +1503,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         </div>
                       )}
                       <div className="rounded-[12px] border border-[#31465A] bg-[#101A27] p-2 focus-within:border-[#66D9EF]/35">
+                        {selectedAttachment && <InboxAttachmentPreview file={selectedAttachment.file} mime={selectedAttachment.mime} />}
                         {selectedAttachment && (
                           <div className="flex items-center gap-2 px-2 py-1 text-sm">
                             <Paperclip size={15} /><span className="min-w-0 flex-1 truncate">{selectedAttachment.file.name}</span>
@@ -1502,7 +1514,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         )}
                         <textarea
                           value={replyText}
-                          disabled={Boolean(selectedAttachment)}
+                          disabled={Boolean(selectedAttachment) || recordingScope === draftKey}
                           title={selectedAttachment ? mediaCopy.pending : undefined}
                           aria-label={t.replyPlaceholder}
                           onChange={(event) => {
@@ -1516,10 +1528,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           rows={2}
                           className="w-full resize-none bg-transparent px-2 py-1.5 text-base leading-6 text-[#EEF4F8] outline-none placeholder:text-[#5A6E82] md:text-sm"
                         />
-                        <div className="mt-1 flex items-center justify-between gap-3 border-t border-[#27394B] pt-2">
+                        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[#27394B] pt-2">
                           <label className="connect-focus relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-[#315064] text-[#B8EEF7] focus-within:ring-2 focus-within:ring-[#66D9EF]" title={mediaCopy.attach}>
                             <Paperclip size={17} aria-hidden="true" />
-                            <input type="file" aria-label={mediaCopy.attach} disabled={replySending}
+                            <input type="file" aria-label={mediaCopy.attach} disabled={replySending || recordingScope === draftKey}
                               accept={Object.keys(whatsappUploadFormats).join(',')} className="absolute inset-0 cursor-pointer opacity-0"
                               onChange={event => {
                                 const file = event.currentTarget.files?.[0];
@@ -1527,6 +1539,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                 event.currentTarget.value = '';
                               }} />
                           </label>
+                          <InboxAudioRecorder key={draftKey} lang={currentLang} disabled={replySending || Boolean(selectedAttachment)}
+                            onRecording={active => setRecordingScope(current => active ? draftKey : current === draftKey ? '' : current)}
+                            onFile={file => { if (selectedScopeRef.current === draftKey) chooseAttachment(file); }} />
                           <span className="hidden text-[9px] text-[#5F7388] sm:block">{t.replyHint}</span>
                           <div className="ml-auto flex items-center gap-2">
                             <button
@@ -1542,7 +1557,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                             <button
                               type="button"
                               onClick={() => void sendReply()}
-                              disabled={(!selectedAttachment && !replyText.trim()) || replySending}
+                              disabled={(!selectedAttachment && !replyText.trim()) || replySending || recordingScope === draftKey}
                               className="connect-accent-button connect-focus inline-flex min-h-9 items-center justify-center gap-2 rounded-[9px] px-4 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-35"
                             >
                               {replySending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}

@@ -166,7 +166,7 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
     }
     if (bytes !== Number(metadata.file_size)) throw new Error('WHATSAPP_AUDIO_DOWNLOAD_INVALID');
     const mime = mediaMime(typeof metadata.mime_type === 'string' ? metadata.mime_type : '');
-    const type = whatsappUploadFormat(mime) || mime === 'image/webp' ? mime : 'application/octet-stream';
+    const type = whatsappUploadFormat(mime) || mime === 'image/webp' || mime === 'image/gif' ? mime : 'application/octet-stream';
     return { bytes: Buffer.concat(chunks, bytes), mime: type };
   }
 

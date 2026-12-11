@@ -19,6 +19,7 @@ function clientFor(session: LiveConnectSession, language: LanguageCode) {
     getAppCheckToken: getConnectAppCheckToken,
     baseUrl: 'https://ai.millionsnest.com/v1/',
     hubBaseUrl: 'https://www.millionsnest.com/',
+    fetcher: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(25000) }),
   });
 }
 
@@ -59,8 +60,9 @@ export class ConnectNestAiClient {
       }))
       .filter((message) => message.body);
 
-    let text = '';
-    for await (const event of client.stream({
+    // A suggestion is a single reviewed draft. Use the structured HTTP response
+    // instead of depending on streaming events or the extra ai:stream grant.
+    const response = await client.run<string>({
       task: 'connect.reply.suggest',
       input: {
         conversationId: input.conversationId,
@@ -73,16 +75,8 @@ export class ConnectNestAiClient {
           humanReviewRequired: true,
         },
       },
-    })) {
-      if (event.event === 'delta' && typeof event.data.text === 'string') {
-        text += event.data.text;
-      }
-      if (event.event === 'error') {
-        throw new Error(String(event.data.error || 'NESTAI_REPLY_SUGGESTION_FAILED'));
-      }
-    }
-
-    const suggestion = text.trim();
+    });
+    const suggestion = typeof response.result === 'string' ? response.result.trim() : '';
     if (!suggestion) throw new Error('NESTAI_EMPTY_REPLY_SUGGESTION');
     return suggestion.slice(0, 4096);
   }
