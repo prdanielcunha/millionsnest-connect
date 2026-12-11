@@ -43,9 +43,10 @@ interface Props {
   session: LiveConnectSession;
   currentLang: LanguageCode;
   onNavigate?: (route: string) => void;
+  initialConversationId?: string;
 }
 
-type ConversationFilter = 'all' | 'open' | 'resolved';
+type ConversationFilter = 'all' | 'unread' | 'read' | 'open' | 'waiting_team' | 'resolved';
 
 const copy = {
   'pt-BR': {
@@ -410,6 +411,9 @@ const attachmentCopy = {
   'es-ES': { attach: 'Adjuntar archivo', remove: 'Quitar adjunto', invalid: 'Elige una imagen, audio, vídeo o documento compatible. Límite de 5 MB para imágenes y 16 MB para otros archivos.', pending: 'Envía o quita el archivo para seguir escribiendo.' },
 };
 
+function contactTitle(conversation:LiveInboxConversation, fallback:string) {
+  return conversation.contact?.displayName || conversation.contact?.phone || fallback;
+}
 function contactInitials(name: string | undefined) {
   return name?.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase();
 }
@@ -465,13 +469,13 @@ function nextStep(status: LiveInboxConversation['status'], t: typeof copy['pt-BR
   }
 }
 
-export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigate }) => {
+export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigate, initialConversationId }) => {
   const t = copy[currentLang];
   const mediaCopy = attachmentCopy[currentLang];
   const [attachment, setAttachment] = useState<{ scope: string; file: File; mime: string; requestId: string } | null>(null);
   const client = useMemo(() => new LiveInboxClient(session), [session]);
   useEffect(() => {
-    const link = readInboxPushLink(window.location.href);
+    const link = initialConversationId ? {organizationId:session.expectedOrganizationId,conversationId:initialConversationId} : readInboxPushLink(window.location.href);
     if (!link || link.organizationId !== session.expectedOrganizationId) return;
     let active = true;
     void client.getConversation(link.conversationId).then(thread => {
@@ -480,14 +484,16 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       setSelectedId(thread.conversationId);
     }).catch(() => { if (active) setError('INBOX_CONVERSATION_UNAVAILABLE'); });
     return () => { active = false; };
-  }, [client, session.expectedOrganizationId]);
+  }, [client, session.expectedOrganizationId, initialConversationId]);
   const pushClient = useMemo(() => new ConnectPushClient(session), [session]);
   const [unreadMarkers, setUnreadMarkers] = useState<InboxUnreadMarkers>({});
   const nestAi = useMemo(() => new ConnectNestAiClient(session, currentLang), [session, currentLang]);
   const [readiness, setReadiness] = useState<LiveInboxReadiness | null>(null);
   const [conversations, setConversations] = useState<LiveInboxConversation[]>([]);
   const [selectedId, setSelectedId] = useState('');
-  const pushLink = readInboxPushLink(window.location.href);
+  const pushLink = initialConversationId ? {organizationId:session.expectedOrganizationId,conversationId:initialConversationId} : readInboxPushLink(window.location.href);
+  const [timelineContact,setTimelineContact] = useState<{conversationId:string; contact:NonNullable<LiveInboxConversation['contact']>} | null>(null);
+  const [readStatusReady,setReadStatusReady] = useState(false);
   const [messages, setMessages] = useState<LiveInboxMessage[]>([]);
   const [filter, setFilter] = useState<ConversationFilter>('all');
   const [query, setQuery] = useState('');
@@ -649,6 +655,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     const sequence = ++timelineSequenceRef.current;
     setOlderCursor(null);
     setOlderLoading(false);
+    setTimelineContact(null);
     setMessages([]);
     if (!selectedId) {
       setTimelineLoading(false);
@@ -663,6 +670,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
         if (cancelled || sequence !== timelineSequenceRef.current) return;
         setMessages(page.messages);
         setOlderCursor(page.olderCursor);
+        if(page.contact) setTimelineContact({conversationId:selectedId,contact:page.contact});
       })
       .catch((e) => {
         if (!cancelled && sequence === timelineSequenceRef.current) {
@@ -730,14 +738,16 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     }
   };
 
-  const selected = conversations.find((conversation) => conversation.conversationId === selectedId)
+  const selectedThread = conversations.find((conversation) => conversation.conversationId === selectedId)
     ?? (openedRemote?.conversationId === selectedId ? openedRemote : null);
+  const selected = selectedThread && timelineContact?.conversationId === selectedId ? {...selectedThread,contact:{...timelineContact.contact,displayName:timelineContact.contact.displayName || selectedThread.contact?.displayName || '',phone:timelineContact.contact.phone || selectedThread.contact?.phone}} : selectedThread;
   useEffect(() => {
     let active = true;
     setUnreadMarkers({});
+    setReadStatusReady(false);
     const ids = [...new Set([...conversations, ...remoteConversations, ...(openedRemote ? [openedRemote] : [])].map(c => c.conversationId))].slice(0, 100);
     if (!ids.length) return;
-    void pushClient.unread(ids).then(markers => { if (active) setUnreadMarkers(markers); }).catch(() => {});
+    void pushClient.unread(ids).then(markers => { if (active) {setUnreadMarkers(markers);setReadStatusReady(true);} }).catch(() => {});
     return () => { active = false; };
   }, [pushClient, conversations, remoteConversations, openedRemote]);
   const { containerRef: contextDialogRef } = useInboxDialogA11y(
@@ -792,13 +802,18 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
 
   const visibleConversations = searchPool
     .filter((conversation) => {
+      if (filter === 'unread' && (!readStatusReady || !unreadMarkers[conversation.conversationId])) return false;
+      if (filter === 'read' && (!readStatusReady || unreadMarkers[conversation.conversationId])) return false;
+      if (filter === 'waiting_team' && conversation.status !== 'waiting_team') return false;
       if (filter === 'open' && !isOpenConversation(conversation)) return false;
       if (filter === 'resolved' && !['resolved', 'archived'].includes(conversation.status)) return false;
       const normalized = query.trim().toLocaleLowerCase(currentLang);
       if (!normalized) return true;
+      if (normalized.replace(/\D/g,'').length >= 4 && /^[+\d\s().-]+$/.test(normalized) && conversation.contact?.phone?.replace(/\D/g,'').includes(normalized.replace(/\D/g,''))) return true;
       return [
         conversation.conversationId,
         conversation.contact?.displayName || '',
+        conversation.contact?.phone || '',
         conversation.status,
         conversation.mode,
         conversation.assignedTo?.ref || '',
@@ -1030,11 +1045,15 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
             <UserRound size={17} />
           </span>
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-[#EAF1F6]">{selected.contact?.displayName || `${t.unidentified} · ${selected.conversationId.slice(-6).toUpperCase()}`}</div>
-            <div className="mt-1 text-[11px] text-[#8096AA]">{selected.contact ? t.profileLabel : session.context.activeOrganization.name}</div>
+            <div className="truncate text-sm font-semibold text-[#EAF1F6]">{contactTitle(selected, t.unidentified)}</div>
+            <div className="mt-1 text-[11px] text-[#8096AA]">{selected.contact?.displayName ? t.profileLabel : session.context.activeOrganization.name}</div>
           </div>
         </div>
 
+        {selected.contact?.phone && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#B8EEF7]">
+          <span className="select-text font-medium">{selected.contact.phone}</span>
+          <button type="button" className="connect-focus min-h-9 rounded border border-[#315064] px-2" onClick={() => void navigator.clipboard.writeText(selected.contact!.phone!).then(()=>setNotice(currentLang==='pt-BR'?'Número copiado.':currentLang==='es-ES'?'Número copiado.':'Number copied.')).catch(()=>setError(currentLang==='pt-BR'?'Não foi possível copiar.':currentLang==='es-ES'?'No se pudo copiar.':'Could not copy.'))}>{currentLang==='pt-BR'?'Copiar número':currentLang==='es-ES'?'Copiar número':'Copy number'}</button>
+        </div>}
         {selected.supportContext && <p className="mt-4 rounded-xl border border-[#66D9EF]/20 bg-[#163442] p-3 text-xs leading-relaxed text-[#A8DEEA]">{supportDescription(selected.supportContext, currentLang)}</p>}
         <dl className="mt-5 divide-y divide-[#27394B] border-y border-[#27394B] text-[11px]">
           <div className="flex items-center justify-between gap-3 py-2.5">
@@ -1245,25 +1264,30 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
           </div>
         </section>
       ) : (
-        <section className="connect-surface grid min-h-[620px] overflow-hidden rounded-[14px] md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[310px_minmax(0,1fr)_320px]">
-          <aside className={`${selected ? 'hidden md:flex' : 'flex'} min-h-[620px] flex-col border-r connect-divider`}>
+        <section className="connect-surface grid w-full min-w-0 grid-cols-[minmax(0,1fr)] min-h-[620px] overflow-hidden rounded-[14px] md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[310px_minmax(0,1fr)_320px]">
+          <aside className={`${selected ? 'hidden md:flex' : 'flex'} min-h-[620px] min-w-0 w-full overflow-hidden flex-col border-r connect-divider`}>
             <div className="border-b connect-divider p-3.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="text-xs font-semibold text-[#E7EEF4]">{t.conversations}</div>
                 <span className="rounded-md border border-[#2B3A4D] bg-[#0D151F] px-2 py-0.5 text-[9px] text-[#75899D]">{conversations.length}</span>
               </div>
 
-              <div className="mt-3 flex items-center gap-1">
+              <div className="mt-3 grid min-w-0 grid-cols-3 gap-1.5" role="group" aria-label={t.conversations}>
                 {([
                   ['all', t.all],
+                  ['unread', currentLang==='pt-BR'?'Não lidas':currentLang==='es-ES'?'Sin leer':'Unread'],
+                  ['read', currentLang==='pt-BR'?'Lidas':currentLang==='es-ES'?'Leídas':'Read'],
                   ['open', t.open],
+                  ['waiting_team', currentLang==='pt-BR'?'Pendentes':currentLang==='es-ES'?'Pendientes':'Pending'],
                   ['resolved', t.resolved],
                 ] as const).map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => setFilter(id)}
-                    className={`connect-focus min-h-8 flex-1 rounded-lg border px-2 text-[9px] font-semibold transition ${filter === id
+                    aria-pressed={filter === id}
+                    disabled={(id==='read'||id==='unread')&&!readStatusReady}
+                    className={`connect-focus min-h-10 min-w-0 rounded-lg border px-1 text-[11px] disabled:opacity-40 font-semibold transition ${filter === id
                       ? 'border-[#66D9EF]/25 bg-[#163442]/70 text-[#B8F0F9]'
                       : 'border-[#27394B] text-[#708398] hover:text-[#AAB8C9]'}`}
                   >
@@ -1272,7 +1296,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                 ))}
               </div>
 
-              <label className="mt-3 flex h-9 items-center gap-2 rounded-[9px] border border-[#27394B] bg-[#0C141E] px-3 focus-within:border-[#66D9EF]/30">
+              <label className="mt-3 flex min-w-0 w-full h-10 items-center gap-2 rounded-[9px] border border-[#27394B] bg-[#0C141E] px-3 focus-within:border-[#66D9EF]/30">
                 <Search size={13} className="shrink-0 text-[#62768A]" />
                 <input
                   value={query}
@@ -1290,7 +1314,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 min-w-0 overflow-x-hidden overflow-y-auto">
               {loading ? (
                 <div className="space-y-0 divide-y divide-[#263648]/60">
                   {[0, 1, 2, 3].map((item) => (
@@ -1319,7 +1343,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           setSelectedId(conversation.conversationId);
                           setShowContext(false);
                         }}
-                        className={`connect-row connect-focus w-full px-4 py-3.5 text-left ${active ? 'connect-row-selected' : ''}`}
+                        className={`connect-row connect-focus block w-full min-w-0 max-w-full overflow-hidden px-3 py-3.5 text-left ${active ? 'connect-row-selected' : ''}`}
                       >
                         <div className="flex items-start gap-3">
                           <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border ${active ? 'border-[#66D9EF]/24 bg-[#163442] text-[#66D9EF]' : 'border-[#324659] bg-[#111A27] text-[#71869A]'}`}>
@@ -1329,9 +1353,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center justify-between gap-2">
-                              <span className="truncate text-[13px] font-semibold text-[#E8EFF5]">{conversation.contact?.displayName || `${t.unidentified} · ${conversation.conversationId.slice(-6).toUpperCase()}`}</span>
+                              <span className="min-w-0 truncate text-[13px] font-semibold text-[#E8EFF5]">{contactTitle(conversation, t.unidentified)}</span>
                               <span className="shrink-0 text-[11px] text-[#93A5B8]">{new Date(conversation.updatedAt).toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit' })}</span>
                             </span>
+                            {conversation.contact?.phone && conversation.contact.displayName && <span className="mt-0.5 block truncate text-xs text-[#A8DEEA]">{conversation.contact.phone}</span>}
                             <span className="mt-1 block truncate text-[12px] text-[#8295AA]">
                               {conversation.supportContext && <span className="mb-1 block truncate text-[#A8DEEA]">{supportDescription(conversation.supportContext, currentLang)}</span>}
                               {t.status[conversation.status]} · {conversation.assignedTo?.ref === session.context.user.uid ? t.mine : conversation.assignedTo ? t.responsible : t.unassigned}
@@ -1386,8 +1411,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                     {contactInitials(selected.contact?.displayName) || <MessageSquareText size={14} />}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-[#EEF4F8]">{selected.contact?.displayName || `${t.unidentified} · ${selected.conversationId.slice(-6).toUpperCase()}`}</div>
-                    <div className="mt-0.5 text-[11px] text-[#899AAF]">{t.status[selected.status]} · {t.modes[selected.mode]}{selected.contact ? ` · ${t.profileLabel}` : ''}</div>
+                    <div className="truncate text-sm font-semibold text-[#EEF4F8]">{contactTitle(selected, t.unidentified)}</div>
+                    {selected.contact?.phone && selected.contact.displayName && <div className="truncate text-xs text-[#A8DEEA]">{selected.contact.phone}</div>}
+                    <div className="mt-0.5 truncate text-[11px] text-[#899AAF]">{t.status[selected.status]} · {t.modes[selected.mode]}{selected.contact?.displayName ? ` · ${t.profileLabel}` : ''}</div>
                   </div>
                   {canManage && selected.status !== 'archived' && (
                     <button

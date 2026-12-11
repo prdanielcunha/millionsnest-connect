@@ -27,7 +27,7 @@ export type LiveInboxConversation = {
   organizationId: string;
   conversationId: string;
   /** Optional, self-reported name from a scoped and expiring contact read model. */
-  contact?: { displayName: string; source: 'whatsapp_profile' };
+  contact?: { displayName: string; phone?: string; source: 'whatsapp_profile' };
   status: 'new' | 'in_progress' | 'waiting_person' | 'waiting_team' | 'resolved' | 'archived';
   mode: 'automatic' | 'approval' | 'human';
   automationPaused: boolean;
@@ -84,7 +84,7 @@ export class LiveInboxClient {
 
   async listConversations(limit = 50): Promise<LiveInboxConversation[]> {
     const response = await fetch(
-      `/api/core/inbox/conversations?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&limit=${Math.max(1, Math.min(limit, 100))}`,
+      `/api/core/inbox/conversations?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&includeContact=1&limit=${Math.max(1, Math.min(limit, 100))}`,
       {
         method: 'GET',
         headers: this.headers(),
@@ -114,7 +114,7 @@ export class LiveInboxClient {
     limit = 50,
     cursor = '',
   ): Promise<{ conversations: LiveInboxConversation[]; nextCursor: string | null }> {
-    const url = `/api/core/inbox/conversations?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&limit=${Math.max(1, Math.min(limit, 100))}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const url = `/api/core/inbox/conversations?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&includeContact=1&limit=${Math.max(1, Math.min(limit, 100))}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
     const response = await fetch(url, {
       method: 'GET',
       headers: this.headers(),
@@ -154,8 +154,8 @@ export class LiveInboxClient {
     conversationId: string,
     limit = 100,
     cursor = '',
-  ): Promise<{ messages: LiveInboxMessage[]; olderCursor: string | null }> {
-    const url = `/api/core/inbox/threads/${encodeURIComponent(conversationId)}/messages?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&limit=${Math.max(1, Math.min(limit, 200))}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+  ): Promise<{ messages: LiveInboxMessage[]; olderCursor: string | null; contact?: LiveInboxConversation['contact'] }> {
+    const url = `/api/core/inbox/threads/${encodeURIComponent(conversationId)}/messages?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&includeContact=1&limit=${Math.max(1, Math.min(limit, 200))}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
     const response = await fetch(url, {
       method: 'GET',
       headers: this.headers(),
@@ -164,6 +164,7 @@ export class LiveInboxClient {
     const payload = await parse(response);
     return {
       messages: Array.isArray(payload.messages) ? payload.messages : [],
+      contact: payload.contact?.source === 'whatsapp_profile' ? payload.contact : undefined,
       olderCursor: typeof payload.olderCursor === 'string' && payload.olderCursor.length <= 2048
         ? payload.olderCursor : null,
     };

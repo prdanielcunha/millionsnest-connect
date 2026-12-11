@@ -202,6 +202,7 @@ export default function App() {
   );
   const [liveBootErrorCode, setLiveBootErrorCode] = useState<string | null>(null);
   const [activeRoute, setActiveRoute] = useState<string>(initialLiveRoute);
+  const [attentionTarget,setAttentionTarget] = useState<{route:string;id:string;organizationId:string}|null>(null);
   const [currentLang, setCurrentLang] = useState<LanguageCode>('pt-BR');
   const [previewConfig, setPreviewConfig] = useState<ExperiencePreviewConfig>({
     view: 'real',
@@ -444,7 +445,7 @@ export default function App() {
           session={liveSession}
           currentLang={currentLang}
           profile={effectiveExperienceProfile}
-          onNavigate={setActiveRoute}
+          onNavigate={(route,targetId)=>{setAttentionTarget(targetId?{route,id:targetId,organizationId:liveSession.expectedOrganizationId}:null);setActiveRoute(route);}}
           showRadar={showRadar}
           previewConfig={canPreviewExperience ? previewConfig : undefined}
           previewOrganizationName={previewOrganization.name}
@@ -468,10 +469,10 @@ export default function App() {
       return <LiveCorePage session={liveSession} currentLang={currentLang} />;
     }
     if (activeRoute === 'inbox') {
-      return <LiveInboxPage session={liveSession} currentLang={currentLang} onNavigate={setActiveRoute} />;
+      return <LiveInboxPage session={liveSession} currentLang={currentLang} initialConversationId={attentionTarget?.route==='inbox'&&attentionTarget.organizationId===liveSession.expectedOrganizationId?attentionTarget.id:undefined} onNavigate={setActiveRoute} />;
     }
     if (activeRoute === 'radar' && showRadar) {
-      return <RadarPage session={liveSession} currentLang={currentLang} />;
+      return <RadarPage session={liveSession} currentLang={currentLang} initialPersonId={attentionTarget?.route==='radar'&&attentionTarget.organizationId===liveSession.expectedOrganizationId?attentionTarget.id:undefined} />;
     }
     if (activeRoute === 'opportunities' && showRadar) {
       return <CommercialOpportunitiesPage session={liveSession} currentLang={currentLang} onNavigate={setActiveRoute} />;

@@ -18,6 +18,7 @@ import { openWhatsAppDraft } from '../../core/client/whatsappDelivery';
 interface RadarPageProps {
   session: LiveConnectSession;
   currentLang: LanguageCode;
+  initialPersonId?: string;
 }
 
 type Tone = 'curto' | 'conversa' | 'audio' | 'video';
@@ -161,7 +162,7 @@ function normalizePhoneForUse(value?: string | null): string {
   return digits;
 }
 
-export const RadarPage: React.FC<RadarPageProps> = ({ session, currentLang }) => {
+export const RadarPage: React.FC<RadarPageProps> = ({ session, currentLang, initialPersonId }) => {
   const t = copy[currentLang];
   const s = sourceCopy[currentLang];
   const client = useMemo(() => new PersonalRadarClient(session), [session]);
@@ -169,6 +170,7 @@ export const RadarPage: React.FC<RadarPageProps> = ({ session, currentLang }) =>
   const [file, setFile] = useState<File | null>(null);
   const [selfName, setSelfName] = useState(session.context.user.name || '');
   const [people, setPeople] = useState<RadarClientPerson[]>([]);
+  const [focusedPersonId,setFocusedPersonId] = useState(initialPersonId ?? '');
   const [conversations, setConversations] = useState<RadarConversationSummary[]>([]);
   const [sourceFilter, setSourceFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -336,6 +338,7 @@ export const RadarPage: React.FC<RadarPageProps> = ({ session, currentLang }) =>
   };
 
   const visiblePeople = useMemo(() => people.filter(person => {
+    if(focusedPersonId && person.id!==focusedPersonId)return false;
     const sourceIds = person.sourceIds?.length ? person.sourceIds : [person.sourceId];
     if (sourceFilter !== 'all' && !sourceIds.includes(sourceFilter)) return false;
     if (filter === 'favorites') return Boolean(person.favorite);
@@ -345,7 +348,7 @@ export const RadarPage: React.FC<RadarPageProps> = ({ session, currentLang }) =>
     if (filter === 'opportunities') return person.opportunityStatus === 'open' || Boolean(promoted[person.id]);
     if (filter === 'review') return Boolean(person.identityReview?.length);
     return true;
-  }), [people, filter, sourceFilter, stageFilter, promoted]);
+  }), [people, filter, sourceFilter, stageFilter, promoted, focusedPersonId]);
 
   const filterItems: Array<[FilterMode, string]> = [
     ['all', t.all], ['favorites', t.favorites], ['priority', t.priority], ['very_high', t.veryHigh], ['opportunities', t.opportunities], ['review', t.duplicates],
@@ -353,6 +356,7 @@ export const RadarPage: React.FC<RadarPageProps> = ({ session, currentLang }) =>
 
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-4 pb-32 lg:pb-8">
+      {focusedPersonId && <div className="flex items-center justify-between gap-2 rounded-lg border border-cyan-400/20 p-3 text-xs text-cyan-200"><span>{currentLang==='pt-BR'?'Pendência selecionada':currentLang==='es-ES'?'Pendiente seleccionado':'Selected follow-up'}</span><button type="button" onClick={()=>setFocusedPersonId('')} className="min-h-9 rounded border border-cyan-400/20 px-3">{t.all}</button></div>}
       <header className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_350px] lg:items-end">
         <div className="px-1 pt-1">
           <div className="flex items-center gap-2 connect-eyebrow"><Radar size={13} /> {t.eyebrow}</div>

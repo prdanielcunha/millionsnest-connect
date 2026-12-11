@@ -137,6 +137,15 @@ function storageFailure(error: unknown): {
   return { status: 503, code: 'INBOX_STORAGE_UNAVAILABLE' };
 }
 
+/** Customer number is derived from already-authorized private channel evidence, never caller input. */
+function whatsappContactPhone(records: readonly import('../inbox/messageContentStore').ConnectMessageContentRecord[], organizationId: string, conversationId: string): string | undefined {
+  for (const record of [...records].reverse()) {
+    if (record.organizationId !== organizationId || record.conversationId !== conversationId || record.channel !== 'whatsapp') continue;
+    const value = record.direction === 'inbound' ? record.senderRef : record.recipientRef;
+    if (typeof value === 'string' && /^[1-9]\d{7,14}$/.test(value)) return '+' + value;
+  }
+  return undefined;
+}
 export function createConnectInboxConversationListHttpHandler(
   options: ConnectInboxQueryHttpHandlerOptions,
 ) {
@@ -197,17 +206,31 @@ export function createConnectInboxConversationListHttpHandler(
           conversations.map(thread => thread.conversationId),
         ).map(profile => [profile.conversationId, profile]),
       );
+      const phones = new Map<string, string>();
+      if (req.query.includeContact === '1') {
+        for (let offset = 0; offset < conversations.length; offset += 8) {
+          await Promise.all(conversations.slice(offset, offset + 8).map(async thread => {
+            try {
+              const records = await options.messageStore.listConversation({ organizationId: context.organizationId, conversationId: thread.conversationId, limit: 1 });
+              const phone = whatsappContactPhone(records, context.organizationId, thread.conversationId);
+              if (phone) phones.set(thread.conversationId, phone);
+            } catch { /* Optional identity lookup must not hide the conversation. */ }
+          }));
+        }
+      }
       return res.status(200).json({
         success: true,
         organizationId: context.organizationId,
         nextCursor: page.nextCursor,
         conversations: conversations.map(conversation => {
           const profile = profileById.get(conversation.conversationId);
+          const phone = phones.get(conversation.conversationId);
           return {
             ...conversation,
-            ...(profile ? {
+            ...(profile || phone ? {
               contact: {
-                displayName: profile.displayName,
+                displayName: profile?.displayName ?? '',
+                ...(phone ? { phone } : {}),
                 source: 'whatsapp_profile',
               },
             } : {}),
@@ -289,6 +312,16 @@ export function createConnectInboxMessageListHttpHandler(
             olderCursor: null,
           };
       const records = page.messages;
+      let contact: { displayName: string; phone?: string; source: 'whatsapp_profile' } | undefined;
+      if (req.query.includeContact === '1') {
+        const phone = whatsappContactPhone(records, context.organizationId, conversationId);
+        let displayName = '';
+        try {
+          const profiles = await options.contactProfileStore?.list({organizationId:context.organizationId,conversationIds:[conversationId]}) ?? [];
+          displayName = filterAuthorizedInboxContactProfiles(profiles,context.organizationId,[conversationId])[0]?.displayName ?? '';
+        } catch { /* Preserve the timeline even without profile metadata. */ }
+        if (phone || displayName) contact = {displayName,...(phone ? {phone} : {}),source:'whatsapp_profile'};
+      }
 
       // Deliberately omit senderRef, recipientRef and providerMessageId from
       // the browser contract. Authorized operators get the conversation body
@@ -310,6 +343,7 @@ export function createConnectInboxMessageListHttpHandler(
         organizationId: context.organizationId,
         conversationId,
         olderCursor: page.olderCursor,
+        ...(contact ? {contact} : {}),
         messages,
       });
     } catch (error) {

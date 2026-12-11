@@ -110,6 +110,9 @@ const messageStore = new QueryMessageStore([{
   equal(res.statusCode, 200, 'authorized admin can list real conversations');
   equal(res.body.conversations.length, 1, 'conversation list is tenant scoped');
   equal(res.body.conversations[0].conversationId, 'conversation-1', 'canonical conversation projection is returned');
+  const contactRes = mockRes();
+  await handler({headers:{authorization:'Bearer token'},query:{organizationId:'org-1',includeContact:'1'}} as any, contactRes);
+  equal(contactRes.body.conversations[0].contact.phone, '+5543999999999', 'authorized contact view returns customer number');
 }
 
 {
@@ -131,6 +134,10 @@ const messageStore = new QueryMessageStore([{
   equal('providerMessageId' in res.body.messages[0], false, 'provider correlation id is omitted from browser contract');
   equal(JSON.stringify(res.body).includes('5543999999999'), false, 'raw phone never leaks through query response');
   equal(JSON.stringify(res.body).includes('wamid.secret-provider-id'), false, 'provider message id never leaks through query response');
+  const contactRes=mockRes();
+  await handler({headers:{authorization:'Bearer token'},query:{organizationId:'org-1',includeContact:'1'},params:{conversationId:'conversation-1'}} as any,contactRes);
+  equal(contactRes.body.contact.phone,'+5543999999999','explicit authorized contact view returns number');
+  equal('senderRef' in contactRes.body.messages[0],false,'raw sender field stays private');
 }
 
 {

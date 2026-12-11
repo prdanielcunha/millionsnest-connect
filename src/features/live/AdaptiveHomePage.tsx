@@ -29,7 +29,7 @@ interface AdaptiveHomePageProps {
   session: LiveConnectSession;
   currentLang: LanguageCode;
   profile: ExperienceProfile;
-  onNavigate: (route: string) => void;
+  onNavigate: (route: string, targetId?: string) => void;
   showRadar: boolean;
   previewConfig?: ExperiencePreviewConfig;
   previewOrganizationName?: string;
@@ -48,6 +48,7 @@ type AttentionItem = {
   reason: string;
   nextStep: string;
   timestamp?: string;
+  targetId?: string;
   accent: 'cyan' | 'amber' | 'violet' | 'slate';
 };
 
@@ -381,7 +382,8 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
           id: `conversation:${conversation.conversationId}`,
           kind: 'conversation',
           title: conversationTitle(conversation, t),
-          meta: `${t.whatsapp} · ${compactConversationId(conversation.conversationId)}`,
+          meta: [conversation.contact?.displayName, conversation.contact?.phone].filter(Boolean).join(' · ') || t.whatsapp,
+          targetId: conversation.conversationId,
           badge: t.support,
           route: 'inbox',
           actionLabel: t.open,
@@ -405,7 +407,8 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
           title: t.commercialFollowup,
           meta: person.probableName || person.displayName,
           badge: t.followups,
-          route: 'opportunities',
+          route: 'radar',
+          targetId: person.id,
           actionLabel: t.open,
           reason: t.commercialReason,
           nextStep: t.commercialNext,
@@ -427,6 +430,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
           meta: person.probableName || person.displayName,
           badge: t.radar,
           route: 'radar',
+          targetId: person.id,
           actionLabel: t.open,
           reason: signal?.reason || t.commercialSignalReason,
           nextStep: signal?.nextAction || t.commercialSignalNext,
@@ -504,12 +508,12 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
   const activeApps = appCards.filter((app) => apps.has(app.id));
   const shownApps = activeApps;
 
-  const performNavigate = (route: string) => {
+  const performNavigate = (route: string, targetId?: string) => {
     if (syntheticPreview) {
       setHomeNotice(t.simulatedDesc);
       return;
     }
-    onNavigate(route);
+    onNavigate(route, targetId);
   };
 
   const accentClasses: Record<AttentionItem['accent'], string> = {
@@ -619,8 +623,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setSelectedId(item.id)}
-                      onDoubleClick={() => performNavigate(item.route)}
+                      onClick={() => {setSelectedId(item.id);performNavigate(item.route,item.targetId);}}
                       className={`connect-row connect-focus flex w-full items-center gap-3 px-4 py-4 text-left sm:px-5 ${isSelected ? 'connect-row-selected' : ''}`}
                     >
                       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl border ${accentClasses[item.accent]}`}>
@@ -636,8 +639,8 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
                         <span className="mt-1 block truncate text-[11px] text-[#75889C]">{item.meta}</span>
                       </span>
                       {item.timestamp && <span className="hidden shrink-0 text-[9px] text-[#5E7185] sm:block">{formatTime(currentLang, item.timestamp)}</span>}
-                      <span className="hidden items-center gap-1 text-[10px] font-semibold text-[#9EEBF6] md:flex">
-                        {item.actionLabel} <ChevronRight size={13} />
+                      <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-[#9EEBF6]">
+                        <span className="hidden md:inline">{item.actionLabel}</span> <ChevronRight size={16} />
                       </span>
                     </button>
                   );
@@ -697,7 +700,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
               <div className="mt-auto border-t connect-divider p-4 sm:p-5">
                 <button
                   type="button"
-                  onClick={() => performNavigate(selected.route)}
+                  onClick={() => performNavigate(selected.route,selected.targetId)}
                   className="connect-accent-button connect-focus flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] px-4 text-xs font-bold"
                 >
                   {selected.actionLabel} <ArrowRight size={14} />
