@@ -745,9 +745,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     let active = true;
     setUnreadMarkers({});
     setReadStatusReady(false);
-    const ids = [...new Set([...conversations, ...remoteConversations, ...(openedRemote ? [openedRemote] : [])].map(c => c.conversationId))].slice(0, 100);
+    const ids = [...new Set([...conversations, ...remoteConversations, ...(openedRemote ? [openedRemote] : [])].map(c => c.conversationId))];
     if (!ids.length) return;
-    void pushClient.unread(ids).then(markers => { if (active) {setUnreadMarkers(markers);setReadStatusReady(true);} }).catch(() => {});
+    const batches = Array.from({length:Math.ceil(ids.length/100)},(_,index)=>ids.slice(index*100,index*100+100));
+    void Promise.all(batches.map(batch=>pushClient.unread(batch))).then(results => { if (active) {setUnreadMarkers(Object.assign({},...results));setReadStatusReady(true);} }).catch(() => {});
     return () => { active = false; };
   }, [pushClient, conversations, remoteConversations, openedRemote]);
   const { containerRef: contextDialogRef } = useInboxDialogA11y(
@@ -1296,6 +1297,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                 ))}
               </div>
 
+              {!readStatusReady && conversations.length>0 && <p className="mt-2 text-[10px] text-[#93A5B8]">{currentLang==='pt-BR'?'Status de leitura sendo consultado ou indisponível.':currentLang==='es-ES'?'Estado de lectura en consulta o no disponible.':'Read status loading or unavailable.'}</p>}
               <label className="mt-3 flex min-w-0 w-full h-10 items-center gap-2 rounded-[9px] border border-[#27394B] bg-[#0C141E] px-3 focus-within:border-[#66D9EF]/30">
                 <Search size={13} className="shrink-0 text-[#62768A]" />
                 <input

@@ -149,7 +149,7 @@ const messageStore = new QueryMessageStore([{
   const res = mockRes();
   await handler({
     headers: { authorization: 'Bearer token' },
-    query: { organizationId: 'org-1' },
+    query: { organizationId: 'org-1', includeContact: '1' },
   } as any, res);
   equal(res.statusCode, 403, 'member without Inbox read authority cannot list conversations');
   equal(res.body.code, 'INBOX_READ_REQUIRED', 'query denial uses canonical Inbox authority');

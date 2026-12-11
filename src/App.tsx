@@ -525,7 +525,7 @@ export default function App() {
       context={context}
       activeRoute={activeRoute}
       currentLang={currentLang}
-      onNavigate={setActiveRoute}
+      onNavigate={(route)=>{setAttentionTarget(null);setActiveRoute(route);}}
       onSelectOrg={handleSelectOrg}
       onChangeLang={setCurrentLang}
       isLive={isLive}

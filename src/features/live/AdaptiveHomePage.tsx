@@ -273,9 +273,7 @@ function greeting(language: LanguageCode, hour: number, firstName: string, t: ty
   return `${prefix}, ${firstName}.`;
 }
 
-function compactConversationId(value: string) {
-  return value.length > 16 ? `…${value.slice(-10)}` : value;
-}
+
 
 function formatDate(language: LanguageCode, date = new Date()) {
   return new Intl.DateTimeFormat(language, {
