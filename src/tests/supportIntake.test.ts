@@ -335,19 +335,19 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   assert.equal((await localThreads.load(sc))?.status,'resolved');
   assert.match(replies.at(-1).text,/Conversa encerrada/);
   await send('Oi');
-  assert.equal(replies.at(-1).interactive.rows.length,8);
-  assert.equal(replies.at(-1).interactive.rows[0].title,'MusicScale');
+  assert.equal(replies.at(-1).interactive.rows.length,4);
+  assert.equal(replies.at(-1).interactive.rows[0].title,'Lumévia Studio');
   assert.equal((await localThreads.load(sc))?.supportContext,undefined);
-  await send('4');
+  await send('1');
   assert.equal(replies.at(-1).interactive.menuId,'home');
   await send('Oi');
-  assert.equal(replies.at(-1).interactive.rows[0].title,'MusicScale','prior closed sessions must not trap a fresh bot-only menu');
-  await send('4');
+  assert.equal(replies.at(-1).interactive.rows[0].title,'Lumévia Studio','prior closed sessions must not trap a fresh bot-only menu');
+  await send('1');
   assert.equal(replies.at(-1).interactive.menuId,'home');
   const lastMenu=replies.at(-1).interactive, lastId=records.at(-1).providerMessageId;
   await send('',{id:lastMenu.rows.at(-1).id,title:'Encerrar conversa',parentMessageId:lastId});
   assert.equal((await localThreads.load(sc))?.status,'resolved');
   await send('Olá');
-  assert.equal(replies.at(-1).interactive.rows[0].title,'MusicScale');
+  assert.equal(replies.at(-1).interactive.rows[0].title,'Lumévia Studio');
   assert.equal((await localThreads.load(sc))?.mode,'approval');
 }
