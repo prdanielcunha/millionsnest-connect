@@ -71,6 +71,7 @@ export class WhatsAppProductRouting {
           await send(requestId, text);
         }
       };
+      if (event.lumeviaAd && this.options.registry.size === 1 && thread.supportContext?.product === 'lumevia' && thread.mode === 'human') continue;
       const closeText=event.messageType==='text'&&isCloseCommand(original.body??'');
       const closeTap=event.interactiveReply?.id.endsWith(':close');
       const numeric=event.messageType==='text'&&/^\d{1,2}[.)]?$/.test((original.body??'').trim());

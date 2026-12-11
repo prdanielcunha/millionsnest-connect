@@ -161,6 +161,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   let lumeviaPricingStatus: 'disabled' | 'pending' | 'verified' | 'unavailable' = 'disabled';
   let lumeviaPricingStore: FirestoreLumeviaPricingStore | null = null;
   let lumeviaPricingBoot: Promise<LumeviaCatalog | null> | null = null;
+  let inboundPush: InboxPushService | null = null;
   let inboxPush: InboxPushService | null = null;
   let productRouting: WhatsAppProductRouting | null = null;
   let productAgentProfilesHandler: ReturnType<typeof createProductAgentProfilesHandler> | null = null;
@@ -363,13 +364,15 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
             ?? new WhatsAppConnectionRegistry(parseWhatsAppConnectionBindings(env));
         }
 
-        if (registry && (env.CONNECT_WEB_PUSH_ENABLED === 'true' || env.CONNECT_WEB_PUSH_TEST_MODE === 'true') && env.CONNECT_WEB_PUSH_TTL_CONFIRMED === 'true' && env.CONNECT_WEB_PUSH_STORAGE_PRIVATE_CONFIRMED === 'true') {
+        const notifyInbound = env.CONNECT_INBOUND_PUSH_ENABLED === 'true' || env.CONNECT_WEB_PUSH_ENABLED === 'true';
+        if (registry && (notifyInbound || env.CONNECT_WEB_PUSH_TEST_MODE === 'true') && env.CONNECT_WEB_PUSH_TTL_CONFIRMED === 'true' && env.CONNECT_WEB_PUSH_STORAGE_PRIVATE_CONFIRMED === 'true') {
           try {
             const publicKey = env.CONNECT_WEB_PUSH_PUBLIC_KEY || '';
             const sender = createWebPushSender(publicKey, env.CONNECT_WEB_PUSH_PRIVATE_KEY || '', env.CONNECT_WEB_PUSH_SUBJECT || '');
             const pushStore = new FirestorePushStore(projectId, options.fetchImpl);
-            if (env.CONNECT_WEB_PUSH_ENABLED === 'true') inboxPush = new InboxPushService(pushStore, gatedStore, operatorDirectory, sender, registry, undefined, logger);
-            pushRouter = createPushRouter(inboxContextProvider, pushStore, publicKey, gatedStore, { sender, deliveryMode: env.CONNECT_WEB_PUSH_ENABLED === 'true' ? 'live' : 'test' });
+            if (notifyInbound) inboundPush = new InboxPushService(pushStore, gatedStore, operatorDirectory, sender, registry, undefined, logger);
+            if (env.CONNECT_WEB_PUSH_ENABLED === 'true') inboxPush = inboundPush;
+            pushRouter = createPushRouter(inboxContextProvider, pushStore, publicKey, gatedStore, { sender, deliveryMode: notifyInbound ? 'live' : 'test' });
           } catch {
             logger.warn?.('CONNECT_WEB_PUSH_CONFIGURATION_INVALID');
           }
@@ -630,7 +633,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                 }
                 catch { logger.warn?.('CONNECT_WHATSAPP_ASSIST_POST_INGEST_FAILED'); }
               }
-              if (automationJobs && automationWorker || inboxPush) {
+              if (automationJobs && automationWorker || inboundPush) {
                 try {
                   if (automationJobs && automationWorker && registry) {
                     for (const event of events) {
@@ -641,8 +644,12 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                       await automationJobs.enqueue(validateAutomationEvent({ schemaVersion: 1, sourceApp: 'whatsapp', trigger: 'inbox.message_received', eventId: messageId, organizationId: binding.organizationId, conversationId, messageId, occurredAt: new Date(Number(event.timestamp) * 1000).toISOString() }, 'whatsapp', Date.now()), new Date());
                     }
                     await automationWorker.run(10);
-                  } else if (inboxPush) await inboxPush.afterIngest(events);
-                } catch { logger.warn?.(automationJobs ? 'CONNECT_AUTOMATION_POST_INGEST_FAILED' : 'CONNECT_WEB_PUSH_POST_INGEST_FAILED'); }
+                  }
+                } catch { logger.warn?.('CONNECT_AUTOMATION_POST_INGEST_FAILED'); }
+                if (inboundPush && !(inboxPush && automationWorker && automationJobs)) {
+                  try { await inboundPush.afterIngest(events); }
+                  catch { logger.warn?.('CONNECT_WEB_PUSH_POST_INGEST_FAILED'); }
+                }
               }
             },
           });
