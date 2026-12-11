@@ -71,7 +71,7 @@ export function lumeviaInteractiveReply(input: {
 }) {
   const { text, context, choice, action, active, stale, newQuote, catalog } = input;
   let menu: LumeviaMenu = 'home';
-  let body = 'Como podemos ajudar com seu convite? Escolha uma opção ou escreva sua pergunta por aqui.';
+  let body = 'Olá! Aqui é a Lumévia Studio. Como podemos ajudar com seu convite? Escolha uma opção ou escreva sua pergunta por aqui.';
   const format = action?.startsWith('format-') ? action.slice(7) as FormatId
     : newQuote ? lumeviaQuoteDetails(text).selected?.id : matchingFormat(text)?.id;
   const greeting = newQuote ? lumeviaQuoteGreeting(text) : '';

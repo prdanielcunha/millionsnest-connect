@@ -316,6 +316,18 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
     tick=new Date(+tick+2000);const evt={...event,from:user,providerMessageId:'synthetic-in-'+(++seq),timestamp:String(+tick/1000),messageType:interactiveReply?'interactive':'text',text:interactiveReply?undefined:text,interactiveReply};
     await ingestor.ingest([evt]);await router.route([evt]);
   };
+  const adEvt = { ...event, from: 'synthetic-ad-buyer', providerMessageId: 'ad-greeting', timestamp: String(+tick/1000), text: 'Oi', lumeviaAd: true as const };
+  const replyCount = replies.length;
+  await ingestor.ingest([adEvt]);
+  await router.route([adEvt]);
+  assert.equal(replies.length, replyCount + 1, 'only the Lumévia router responds to its ad');
+  assert.match(replies.at(-1).interactive.body, /Lumévia Studio/);
+  const caption = { ...adEvt, from: 'synthetic-caption', providerMessageId: 'ad-caption', messageType: 'image', text: undefined, userCaption: 'Quanto custa o convite?', displayBody: 'Quanto custa o convite?' };
+  await ingestor.ingest([caption]);
+  await router.route([caption]);
+  assert.equal(replies.length, replyCount + 2);
+  assert.equal(records.find(record => record.providerMessageId === caption.providerMessageId).messageType, 'image');
+  assert.equal(replies.at(-1).interactive.menuId, 'formats');
   await send(fullQuote);
   const sc={organizationId:bindings[0].organizationId,conversationId:createConversationIdFromChannelIdentity({organizationId:bindings[0].organizationId,connectionRef:bindings[0].connectionRef,channel:'whatsapp',channelUserId:user})};
   assert.equal((await localThreads.load(sc))?.mode,'human');

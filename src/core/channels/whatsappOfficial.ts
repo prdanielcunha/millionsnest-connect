@@ -9,12 +9,17 @@ export type WhatsAppInboundMessage = {
   messageType: string;
   text?: string;
   displayBody?: string;
+  userCaption?: string;
   lumeviaAd?: true;
   audioMediaId?: string;
   interactiveReply?: { id: string; title: string; parentMessageId: string };
   /** Self-reported profile label, not a verified legal identity. */
   senderDisplayName?: string;
 };
+
+export function asWhatsAppConversationInput(event: WhatsAppInboundMessage): WhatsAppInboundMessage {
+  return event.userCaption ? { ...event, messageType: 'text', text: event.userCaption } : event;
+}
 
 export type WhatsAppInboundStatus = {
   kind: 'status';
@@ -103,10 +108,11 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
         if (!providerMessageId || !from || !phoneNumberId) continue;
 
         const text = messageType === 'text' ? clean(message?.text?.body, 4096) : '';
-        const displayBody = messageType === 'button' ? clean(message.button?.text, 256)
-          : ['image', 'video', 'document'].includes(messageType) ? clean(message[messageType]?.caption, 4096) || (messageType === 'document' ? clean(message.document?.filename, 256) : '')
+        const userCaption = messageType === 'button' ? clean(message.button?.text, 256)
+          : ['image', 'video', 'document'].includes(messageType) ? clean(message[messageType]?.caption, 4096) : '';
+        const displayBody = userCaption || (messageType === 'document' ? clean(message.document?.filename, 256)
           : messageType === 'reaction' ? clean(message.reaction?.emoji, 32)
-          : messageType === 'location' ? clean(message.location?.name, 256) || clean(message.location?.address, 512) : '';
+          : messageType === 'location' ? clean(message.location?.name, 256) || clean(message.location?.address, 512) : '');
         const referral = message.referral;
         const lumeviaAd = referral?.source_type === 'ad' && /\blum[eé]via\b/i.test(
           [clean(referral.headline, 512), clean(referral.body, 2048)].join(' '));
@@ -133,6 +139,7 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
           timestamp,
           messageType,
           ...(text ? { text } : {}),
+          ...(userCaption ? { userCaption } : {}),
           ...(displayBody ? { displayBody } : {}),
           ...(lumeviaAd ? { lumeviaAd: true } : {}),
           ...(interactiveReply ? { interactiveReply } : {}),

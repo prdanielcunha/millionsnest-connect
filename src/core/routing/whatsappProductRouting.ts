@@ -1,6 +1,6 @@
 import { closeCopy, isCloseCommand, matchesCloseSelection, sessionLocale } from './whatsappSessionLifecycle';
 import { attendanceIntent } from '../runtime/whatsappAttendance';
-import type { WhatsAppNormalizedEvent } from '../channels/whatsappOfficial';
+import { asWhatsAppConversationInput, type WhatsAppNormalizedEvent } from '../channels/whatsappOfficial';
 import type { WhatsAppConnectionRegistry } from '../channels/whatsappConnectionRegistry';
 import { createConversationIdFromChannelIdentity, createMessageEvidenceRef, type ConnectMessageContentStore } from '../inbox/messageContentStore';
 import type { WhatsAppAssistReplyService } from '../inbox/whatsappAssistReplyService';
@@ -30,8 +30,9 @@ export class WhatsAppProductRouting {
   }) { this.commands = new ConnectThreadCommandService(options.threads, options.now); }
   async route(events: WhatsAppNormalizedEvent[]): Promise<WhatsAppNormalizedEvent[]> {
     const pass: WhatsAppNormalizedEvent[] = [];
-    for (const event of events) {
-      if (event.kind !== 'message') continue;
+    for (const rawEvent of events) {
+      if (rawEvent.kind !== 'message') continue;
+      const event = asWhatsAppConversationInput(rawEvent);
       // The Lumévia Inbox owns these selections, including obsolete buttons.
       if (event.interactiveReply?.id.startsWith('lum:') && !event.interactiveReply.id.endsWith(':close')) continue;
       const connection = this.options.registry.resolve(event.phoneNumberId);
