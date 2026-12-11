@@ -89,7 +89,8 @@ function immutableMessageFingerprint(record: ConnectMessageContentRecord): strin
 function sameStoredMessage(existing: ConnectMessageContentRecord, incoming: ConnectMessageContentRecord) {
   const legacy = !existing.body && incoming.direction === 'inbound' && incoming.channel === 'whatsapp' &&
     ['image', 'video', 'document', 'location', 'reaction', 'button'].includes(incoming.messageType);
-  const comparable = legacy ? { ...incoming } : incoming;
+  const comparable = { ...incoming };
+  if (!existing.media && incoming.direction === 'inbound') delete comparable.media;
   if (legacy) delete comparable.body;
   return immutableMessageFingerprint(existing) === immutableMessageFingerprint(comparable);
 }
