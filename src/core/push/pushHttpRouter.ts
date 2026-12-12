@@ -7,7 +7,7 @@ import type { ConnectThreadStore } from '../inbox/threadStore';
 import type { PushStore } from './firestorePushStore';
 import { pushId, validateSubscription } from './pushPolicy';
 
-export function createPushRouter(contextProvider: CanonicalContextProvider, store: PushStore, publicKey: string, threads?: ConnectThreadStore, diagnostics?: { sender: PushSender; deliveryMode: 'test' | 'live' }) {
+export function createPushRouter(contextProvider: CanonicalContextProvider, store: PushStore, publicKey: string, threads?: ConnectThreadStore, diagnostics?: { sender: PushSender; deliveryMode: 'test' | 'live'; verifyOperator?: (input: { organizationId: string; uid: string }) => Promise<boolean> }) {
   const router = express.Router();
   router.use(async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -74,8 +74,27 @@ export function createPushRouter(contextProvider: CanonicalContextProvider, stor
     try {
       const { organizationId, actorUid } = res.locals.pushContext;
       const devices = (await store.list(organizationId)).filter(d => d.actorUid === actorUid && Date.parse(d.expiresAt) > Date.now());
-      res.json({ publicKey, deliveryMode: diagnostics?.deliveryMode ?? 'live', devices: devices.map(({ id, enabled, expiresAt, quietStart, quietEnd, timeZone }) =>
+      const operatorEligible = await diagnostics?.verifyOperator?.({ organizationId, uid: actorUid }).catch(() => undefined);
+      res.json({ publicKey, operatorEligible, deliveryMode: diagnostics?.deliveryMode ?? 'live', devices: devices.map(({ id, enabled, expiresAt, quietStart, quietEnd, timeZone }) =>
         ({ id, enabled, expiresAt, quietStart, quietEnd, timeZone })) });
+    } catch { res.status(503).json({ code: 'PUSH_STORAGE_UNAVAILABLE' }); }
+  });
+  router.post('/renew', async (req, res) => {
+    const { deviceId, subscription: rawSubscription } = req.body ?? {};
+    let subscription;
+    try {
+      subscription = validateSubscription(rawSubscription);
+      if (deviceId !== pushId(subscription.endpoint)) throw new Error();
+    } catch { res.status(400).json({ code: 'INVALID_PUSH_SUBSCRIPTION' }); return; }
+    try {
+      const { organizationId, actorUid } = res.locals.pushContext;
+      const device = await store.get(deviceId);
+      if (!device || !device.enabled || device.organizationId !== organizationId || device.actorUid !== actorUid ||
+          device.subscription.keys.p256dh !== subscription.keys.p256dh || device.subscription.keys.auth !== subscription.keys.auth ||
+          !await store.renew?.(device, new Date(Date.now() + 30 * 86400000).toISOString())) {
+        res.status(409).json({ code: 'PUSH_DEVICE_RENEWAL_CONFLICT' }); return;
+      }
+      res.status(204).end();
     } catch { res.status(503).json({ code: 'PUSH_STORAGE_UNAVAILABLE' }); }
   });
   router.post('/', async (req, res) => {
@@ -84,7 +103,7 @@ export function createPushRouter(contextProvider: CanonicalContextProvider, stor
       const b = req.body;
       if (!b || Object.keys(b).some(k => !['organizationId', 'subscription', 'enabled', 'quietStart', 'quietEnd', 'timeZone'].includes(k))) throw new Error();
       const subscription = validateSubscription(b.subscription);
-      const quietStart = b.quietStart ?? 22, quietEnd = b.quietEnd ?? 8, timeZone = b.timeZone ?? 'America/Sao_Paulo';
+      const quietStart = b.quietStart ?? 0, quietEnd = b.quietEnd ?? 0, timeZone = b.timeZone ?? 'America/Sao_Paulo';
       if (![quietStart, quietEnd].every(h => Number.isInteger(h) && h >= 0 && h <= 23) ||
           typeof timeZone !== 'string' || timeZone.length > 80 || typeof b.enabled !== 'boolean') throw new Error();
       new Intl.DateTimeFormat('en-US', { timeZone }).format();

@@ -376,7 +376,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
             const pushStore = new FirestorePushStore(projectId, options.fetchImpl);
             if (notifyInbound) inboundPush = new InboxPushService(pushStore, gatedStore, operatorDirectory, sender, registry, undefined, logger);
             if (env.CONNECT_WEB_PUSH_ENABLED === 'true') inboxPush = inboundPush;
-            pushRouter = createPushRouter(inboxContextProvider, pushStore, publicKey, gatedStore, { sender, deliveryMode: notifyInbound ? 'live' : 'test' });
+            pushRouter = createPushRouter(inboxContextProvider, pushStore, publicKey, gatedStore, { sender, deliveryMode: notifyInbound ? 'live' : 'test', verifyOperator: input => operatorDirectory.verify(input) });
           } catch {
             logger.warn?.('CONNECT_WEB_PUSH_CONFIGURATION_INVALID');
           }

@@ -8,6 +8,7 @@ export interface PushStore {
   markRead(organizationId: string, actorUid: string, conversationId: string, eventId: string): Promise<void>;
   save(device: PushDevice): Promise<void>;
   get(deviceId: string): Promise<PushDevice | null>;
+  renew?(device: PushDevice, expiresAt: string): Promise<boolean>;
   list(organizationId: string): Promise<PushDevice[]>;
   remove(organizationId: string, actorUid: string, deviceId: string): Promise<void>;
   deliveryStatus(id: string): Promise<string | null>;
@@ -71,6 +72,26 @@ export class FirestorePushStore implements PushStore {
       recordJson: { stringValue: JSON.stringify(device) }, expiresAt: { timestampValue: device.expiresAt },
     } }) });
     if (!r.ok) throw new Error('PUSH_STORAGE_UNAVAILABLE');
+  }
+  async renew(device: PushDevice, expiresAt: string): Promise<boolean> {
+    const path = `/connectPushDevices/${device.id}`;
+    const current = await this.request(path);
+    if (current.status === 404) return false;
+    if (!current.ok) throw new Error('PUSH_STORAGE_UNAVAILABLE');
+    const document = await current.json() as { updateTime: string; fields: { recordJson: { stringValue: string } } };
+    // A concurrent disable, reassignment or settings change wins over renewal.
+    if (document.fields.recordJson.stringValue !== JSON.stringify(device)) return false;
+    const version = encodeURIComponent(document.updateTime);
+    const updated = await this.request(`${path}?updateMask.fieldPaths=recordJson&updateMask.fieldPaths=expiresAt&currentDocument.updateTime=${version}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ fields: {
+        recordJson: { stringValue: JSON.stringify({ ...device, expiresAt }) },
+        expiresAt: { timestampValue: expiresAt },
+      } }),
+    });
+    if ([404, 409, 412].includes(updated.status)) return false;
+    if (!updated.ok) throw new Error('PUSH_STORAGE_UNAVAILABLE');
+    return true;
   }
   async list(organizationId: string): Promise<PushDevice[]> {
     const r = await this.request(':runQuery', { method: 'POST', body: JSON.stringify({ structuredQuery: {

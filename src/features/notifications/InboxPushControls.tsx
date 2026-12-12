@@ -1,53 +1,121 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveConnectSession } from '../../core/client/liveConnectSession';
 import type { LanguageCode } from '../../types';
-import { ConnectPushClient, pushNeedsHomeScreen, pushSupported, type PushDeviceView } from '../../core/client/connectPushClient';
+import { ConnectPushClient, pushNeedsHomeScreen, pushSupported, type PushDeviceStatus } from '../../core/client/connectPushClient';
 
 const copy = {
-  'pt-BR': { title: 'Avisos no celular', enable: 'Ativar neste dispositivo', disable: 'Desativar neste dispositivo', devices: 'Dispositivos', revoke: 'Remover', start: 'Silenciar a partir de', end: 'Voltar a avisar às', hint: 'O aviso oculta o conteúdo. Silêncio e Não Perturbe do aparelho podem impedir alertas.', install: 'No iPhone/iPad, adicione o Connect à Tela de Início pelo Safari e abra o aplicativo instalado.', unsupported: 'Este navegador não permite notificações em segundo plano.', denied: 'Permissão negada. Revise as notificações nas configurações do aparelho.', failure: 'Não foi possível atualizar os avisos. Sua Inbox continua funcionando.', success: 'Dispositivo ativado. A entrega depende da conexão e das configurações do aparelho.' },
+  'pt-BR': { title: 'Avisos no celular', enable: 'Ativar neste dispositivo', disable: 'Desativar neste dispositivo', devices: 'Dispositivos', revoke: 'Remover', start: 'Silenciar a partir de', end: 'Voltar a avisar às', hint: 'O aviso oculta o conteúdo. Silêncio e Não Perturbe do aparelho podem impedir alertas.', install: 'No iPhone/iPad, adicione o Connect à Tela de Início pelo Safari e abra o aplicativo instalado.', unsupported: 'Este navegador não permite notificações em segundo plano.', denied: 'Permissão negada. Revise as notificações nas configurações do aparelho.', failure: 'Não foi possível atualizar os avisos. Sua Inbox continua funcionando.', success: 'Dispositivo registrado. Envie um teste para conferir o recebimento.' },
   'en-US': { title: 'Mobile alerts', enable: 'Enable on this device', disable: 'Disable on this device', devices: 'Devices', revoke: 'Remove', start: 'Quiet from', end: 'Resume at', hint: 'Alerts hide message content. Device silence and Do Not Disturb may block alerts.', install: 'On iPhone/iPad, add Connect to your Home Screen in Safari and open the installed app.', unsupported: 'This browser does not support background notifications.', denied: 'Permission denied. Review notifications in device settings.', failure: 'Could not update alerts. Your Inbox still works.', success: 'Device enabled. Delivery depends on connectivity and device settings.' },
   'es-ES': { title: 'Avisos en el celular', enable: 'Activar en este dispositivo', disable: 'Desactivar en este dispositivo', devices: 'Dispositivos', revoke: 'Eliminar', start: 'Silenciar desde', end: 'Volver a avisar a las', hint: 'El aviso oculta el contenido. Silencio y No molestar pueden impedir avisos.', install: 'En iPhone/iPad, agrega Connect a la pantalla de inicio desde Safari y abre la aplicación instalada.', unsupported: 'Este navegador no permite notificaciones en segundo plano.', denied: 'Permiso denegado. Revisa las notificaciones en la configuración del dispositivo.', failure: 'No se pudieron actualizar los avisos. Tu Inbox sigue funcionando.', success: 'Dispositivo activado. La entrega depende de la conexión y del dispositivo.' },
 };
 export function InboxPushControls({ session, language }: { session: LiveConnectSession; language: LanguageCode }) {
   const client = useMemo(() => new ConnectPushClient(session), [session]);
   const t = copy[language];
-  const [key, setKey] = useState('');
-  const [testMode, setTestMode] = useState(false);
+  const [status, setStatus] = useState<PushDeviceStatus | null>(null);
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+  const [needsRepair, setNeedsRepair] = useState(false);
+  const [statusError, setStatusError] = useState('');
   const epoch = useRef(0);
-  const [devices, setDevices] = useState<PushDeviceView[]>([]);
-  const [start, setStart] = useState(22), [end, setEnd] = useState(8);
-  const diagnostic = {
-    'pt-BR': { mode: 'Modo de homologação: cadastro e teste disponíveis. Alertas de mensagens ainda não estão ativos.', send: 'Enviar teste', sent: 'Teste encaminhado ao serviço. Confirme o recebimento no aparelho; isso ainda não comprova entrega.', limit: 'Aguarde um minuto antes de repetir o teste.' },
-    'en-US': { mode: 'Validation mode: registration and testing are available. Message alerts are not active yet.', send: 'Send test', sent: 'Test submitted to the service. Confirm receipt on the device; delivery is not yet proven.', limit: 'Wait one minute before repeating the test.' },
-    'es-ES': { mode: 'Modo de validación: registro y prueba disponibles. Los avisos de mensajes aún no están activos.', send: 'Enviar prueba', sent: 'Prueba enviada al servicio. Confirma la recepción en el dispositivo; la entrega aún no está probada.', limit: 'Espera un minuto antes de repetir la prueba.' },
-  }[language];
+  const [start, setStart] = useState(0), [end, setEnd] = useState(0);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
+  const diagnostic = {
+    'pt-BR': { mode: 'Apenas avisos de teste estão disponíveis.', send: 'Testar neste celular', sent: 'O serviço aceitou o teste. Confira se o aviso apareceu neste celular.', limit: 'Aguarde um minuto antes de testar de novo.', active: 'Ativo neste dispositivo', inactive: 'Inativo neste dispositivo', noQuiet: 'Sem horário silencioso', clearQuiet: 'Remover horário silencioso', save: 'Salvar horário', expired: 'O cadastro deste celular expirou. Toque em Reativar e teste de novo.', repair: 'Reativar neste dispositivo', denied: 'Sua conta precisa estar ativa como atendente nesta organização para receber avisos de mensagens.', unavailable: 'O serviço de avisos está indisponível.', provider: 'O serviço do aparelho não confirmou o teste. Tente novamente em um minuto.' },
+    'en-US': { mode: 'Only test notifications are available.', send: 'Test on this device', sent: 'The notification service accepted the test. Check this device for the alert.', limit: 'Wait a minute before testing again.', active: 'Active on this device', inactive: 'Inactive on this device', noQuiet: 'No quiet hours', clearQuiet: 'Remove quiet hours', save: 'Save quiet hours', expired: 'This device registration expired. Reactivate it and try again.', repair: 'Reactivate on this device', denied: 'Your account must be an active support operator in this organization to receive message alerts.', unavailable: 'The notification service is unavailable.', provider: 'The device service did not confirm the test. Try again in one minute.' },
+    'es-ES': { mode: 'Solo están disponibles los avisos de prueba.', send: 'Probar en este dispositivo', sent: 'El servicio aceptó la prueba. Comprueba si apareció el aviso en este dispositivo.', limit: 'Espera un minuto antes de repetir la prueba.', active: 'Activo en este dispositivo', inactive: 'Inactivo en este dispositivo', noQuiet: 'Sin horario de silencio', clearQuiet: 'Quitar horario de silencio', save: 'Guardar horario', expired: 'El registro de este dispositivo caducó. Reactívalo y vuelve a probar.', repair: 'Reactivar en este dispositivo', denied: 'Tu cuenta debe estar activa como agente en esta organización para recibir avisos de mensajes.', unavailable: 'El servicio de avisos no está disponible.', provider: 'El servicio del dispositivo no confirmó la prueba. Inténtalo en un minuto.' },
+  }[language];
+
   useEffect(() => {
-    let current = true; epoch.current++; setBusy(false); setKey(''); setDevices([]); setNotice('');
-    void client.status().then(status => { if (current) { setKey(status.publicKey); setDevices(status.devices); setTestMode(status.deliveryMode === 'test'); } }).catch(() => {});
-    return () => { current = false; epoch.current++; };
+    const generation = ++epoch.current;
+    setStatus(null);
+    setDeviceId(null);
+    setNeedsRepair(false);
+    setStatusError('');
+    setNotice('');
+    setBusy(false);
+    void (async () => {
+      try {
+        const [initial, id] = await Promise.all([client.status(), client.thisDeviceId().catch(() => null)]);
+        if (epoch.current !== generation) return;
+        setStatus(initial);
+        setDeviceId(id);
+        const local = initial.devices.find(device => device.id === id);
+        setStart(local?.quietStart ?? 0);
+        setEnd(local?.quietEnd ?? 0);
+        if (local && await client.renew(local) && epoch.current === generation) {
+          const renewed = await client.status();
+          if (epoch.current === generation) setStatus(renewed);
+        }
+      } catch (error) {
+        if (epoch.current === generation) setStatusError(error instanceof Error ? error.message : 'PUSH_REQUEST_FAILED');
+      }
+    })();
+    return () => { epoch.current++; };
   }, [client]);
-  // The API flag is canonical; unavailable/unauthorized feature has no deceptive active toggle.
-  if (!key) return null;
-  const supported = pushSupported(), install = pushNeedsHomeScreen();
-  const run = async (action: () => Promise<void>, activating = false, successNotice = '') => {
+
+  const install = pushNeedsHomeScreen();
+  const supported = pushSupported();
+  const local = status?.devices.find(device => device.id === deviceId && device.enabled);
+  const scheduleChanged = local && (start !== local.quietStart || end !== local.quietEnd);
+  const permissionDenied = supported && Notification.permission === 'denied';
+  const run = async (action: () => Promise<void>, successNotice: string, refresh = false) => {
     const generation = epoch.current;
-    setBusy(true); setNotice('');
-    try { await action(); const status = await client.status(); if (epoch.current === generation) { setDevices(status.devices); if (successNotice || activating) setNotice(successNotice || (testMode ? diagnostic.mode : t.success)); } }
-    catch (e) { if (epoch.current === generation) setNotice(e instanceof Error && e.message === 'PUSH_PERMISSION_DENIED' ? t.denied : e instanceof Error && e.message === 'PUSH_TEST_RATE_LIMIT' ? diagnostic.limit : t.failure); }
-    finally { if (epoch.current === generation) setBusy(false); }
+    setBusy(true);
+    setNotice('');
+    try {
+      await action();
+      if (refresh && epoch.current === generation) {
+        const [next, id] = await Promise.all([client.status(), client.thisDeviceId().catch(() => null)]);
+        if (epoch.current === generation) {
+          setStatus(next);
+          setDeviceId(id);
+          setNeedsRepair(false);
+        }
+      }
+      if (epoch.current === generation) setNotice(successNotice);
+    } catch (error) {
+      if (epoch.current !== generation) return;
+      const code = error instanceof Error ? error.message : '';
+      const expired = ['PUSH_TEST_SUBSCRIPTION_EXPIRED', 'PUSH_TEST_DEVICE_INACTIVE', 'PUSH_DEVICE_RENEWAL_CONFLICT'].includes(code);
+      if (expired) setNeedsRepair(true);
+      setNotice(expired ? diagnostic.expired : code === 'PUSH_PERMISSION_DENIED' ? t.denied
+        : code === 'PUSH_TEST_RATE_LIMIT' ? diagnostic.limit : code === 'PUSH_TEST_DELIVERY_UNCERTAIN' ? diagnostic.provider
+          : code === 'PUSH_ACCESS_DENIED' ? diagnostic.denied : t.failure);
+    } finally {
+      if (epoch.current === generation) setBusy(false);
+    }
   };
+
   return <details className="connect-surface rounded-xl border border-[#2B3A4D] p-3 text-xs text-[#C4D2DF]">
     <summary className="connect-focus cursor-pointer font-semibold">{t.title}</summary>
-    <p className="mt-3 text-[#8DA1B5]">{install ? t.install : !supported ? t.unsupported : t.hint}</p>
-    {testMode && <p className="mt-2">{diagnostic.mode}</p>}
-    {supported && !install && <div className="mt-3 flex flex-wrap items-end gap-3">
-      <label>{t.start}<select className="ml-2 rounded bg-[#111A27] p-2" value={start} onChange={e => setStart(Number(e.target.value))}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
-      <label>{t.end}<select className="ml-2 rounded bg-[#111A27] p-2" value={end} onChange={e => setEnd(Number(e.target.value))}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
-      <button type="button" disabled={busy} className="connect-focus min-h-10 rounded border border-[#315064] px-3 disabled:opacity-50" onClick={() => void run(() => client.enable(key, start, end), true)}>{t.enable}</button>
-      <button type="button" disabled={busy} className="connect-focus min-h-10 rounded border border-[#315064] px-3 disabled:opacity-50" onClick={() => void run(() => client.disableThisDevice())}>{t.disable}</button>
-    </div>}
-    {devices.length > 0 && <ul aria-label={t.devices} className="mt-3 space-y-2">{devices.map((d, index) => <li key={d.id} className="flex items-center justify-between gap-3"><span>{t.devices} {index + 1} · {d.timeZone} · {d.quietStart}:00–{d.quietEnd}:00</span><button type="button" className="connect-focus min-h-10 px-3" disabled={busy} onClick={() => void run(() => client.revoke(d.id))}>{t.revoke}</button><button type="button" className="connect-focus min-h-10 px-3" disabled={busy || !d.enabled} onClick={() => void run(() => client.test(d.id, language), false, diagnostic.sent)}>{diagnostic.send}</button></li>)}</ul>}
+    <p className="mt-3 leading-5 text-[#AABCCA]">{install ? t.install : !supported ? t.unsupported : permissionDenied ? t.denied : t.hint}</p>
+    {statusError && <p className="mt-2 text-[#F1C77A]" role="status">{statusError === 'PUSH_ACCESS_DENIED' ? diagnostic.denied : diagnostic.unavailable}</p>}
+    {status?.operatorEligible === false && <p className="mt-2 text-[#F1C77A]" role="status">{diagnostic.denied}</p>}
+    {status?.deliveryMode === 'test' && <p className="mt-2">{diagnostic.mode}</p>}
+    {status?.publicKey && supported && !install && <>
+      <p className="mt-3 font-semibold">{local && !needsRepair && !permissionDenied ? diagnostic.active : diagnostic.inactive}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button type="button" disabled={busy || permissionDenied || Boolean(local && !needsRepair && !scheduleChanged)} className="connect-focus min-h-10 rounded-lg bg-[#1C3846] px-3 font-semibold text-[#C1F0F8] disabled:opacity-50"
+          onClick={() => void run(() => client.enable(status.publicKey, start, end, needsRepair), t.success, true)}>
+          {needsRepair ? diagnostic.repair : local ? diagnostic.save : t.enable}
+        </button>
+        {local && !needsRepair && <button type="button" disabled={busy || permissionDenied} className="connect-focus min-h-10 rounded-lg border border-[#315064] px-3 disabled:opacity-50"
+          onClick={() => void run(() => client.test(local.id, language), diagnostic.sent)}>{diagnostic.send}</button>}
+        {deviceId && <button type="button" disabled={busy} className="connect-focus min-h-10 rounded-lg px-3 disabled:opacity-50"
+          onClick={() => void run(() => client.disableThisDevice(), '', true)}>{t.disable}</button>}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {start === end ? <span>{diagnostic.noQuiet}</span> :
+          <button type="button" className="connect-focus min-h-9 rounded-lg px-2 text-[#B8EEF7]" onClick={() => setEnd(start)}>{diagnostic.clearQuiet}</button>}
+        <label>{t.start}<select className="ml-2 rounded bg-[#111A27] p-2" value={start} onChange={e => setStart(Number(e.target.value))}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
+        <label>{t.end}<select className="ml-2 rounded bg-[#111A27] p-2" value={end} onChange={e => setEnd(Number(e.target.value))}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
+      </div>
+    </>}
+    {status?.devices.some(device => device.id !== deviceId) && <ul aria-label={t.devices} className="mt-3 space-y-2">
+      {status.devices.filter(device => device.id !== deviceId).map((device, index) => <li key={device.id} className="flex flex-wrap items-center justify-between gap-2">
+        <span>{t.devices} {index + 1} · {device.timeZone} · {device.quietStart === device.quietEnd ? diagnostic.noQuiet : `${device.quietStart}:00–${device.quietEnd}:00`}</span>
+        <button type="button" disabled={busy} className="connect-focus min-h-10 px-3" onClick={() => void run(() => client.revoke(device.id), '', true)}>{t.revoke}</button>
+      </li>)}
+    </ul>}
     {notice && <p role="status" className="mt-3">{notice}</p>}
   </details>;
 }
