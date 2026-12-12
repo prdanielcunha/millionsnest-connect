@@ -1,3 +1,4 @@
+import type { WhatsAppContentIssue } from '../channels/whatsappOfficial';
 import type { SupportContext } from '../routing/supportIntake';
 import type { LiveConnectSession } from './liveConnectSession';
 
@@ -56,6 +57,7 @@ export type LiveInboxMessage = {
   messageType: string;
   body: string | null;
   attachment?: { filename: string | null };
+  contentIssue?: WhatsAppContentIssue;
   occurredAt: string;
   deliveryStatus: 'received' | 'queued' | 'sent' | 'delivered' | 'read' | 'failed';
   deliveryUpdatedAt: string | null;

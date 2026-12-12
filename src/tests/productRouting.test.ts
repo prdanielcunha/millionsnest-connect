@@ -157,11 +157,10 @@ current = await receive('Qual é meu saldo no NestFinance?', 11, undefined, 'syn
 await routing.route([current.event]); assert.equal((await threads.load(current.scope))?.status, 'waiting_team', 'private questions transfer to actual human queue');
 current = await receive('synthetic-sensitive-caption', 12, undefined, 'synthetic-media-help-phone');
 const beforeMedia = sent.size;
+stored = { ...stored, media: { id: '1234' } };
 await routing.route([{ ...current.event, messageType: 'audio' }]);
-assert.equal((await threads.load(current.scope))?.status, 'waiting_team', 'unsupported media enters actual human review');
-assert.equal(sent.size, beforeMedia + 1, 'unsupported media receives a neutral acknowledgement');
-assert.match([...sent.values()].at(-1)!, /Não consegui interpretar/);
-assert.doesNotMatch([...sent.values()].at(-1)!, /synthetic-sensitive-caption/);
+assert.equal((await threads.load(current.scope))?.status, 'waiting_team', 'available media enters human review');
+assert.equal(sent.size, beforeMedia, 'available media does not trigger a resend request');
 await routing.route([{ ...current.event, messageType: 'audio' }]);
 assert.equal((await threads.readEvents(current.scope)).filter(event => event.eventType === 'HUMAN_REVIEW_REQUESTED').length, 1);
 directoryUnavailable = false; settingsMode = 'custom';
@@ -360,4 +359,22 @@ deliveryUnavailable = false;
   await service.open({organizationId:'due-org',conversationId:'due',requestId:'due',evidenceRef:'due',channel:'whatsapp',occurredAt:at});
   const rows=await store.listDueByOrganization({organizationId:'due-org',after:new Date(+at-23*3600_000).toISOString(),before:at.toISOString(),limit:100});
   assert.deepEqual(rows.map(x=>x.conversationId),['due']);
+}
+
+for (const [index, messageType, body, media, reason] of [
+  [201, 'unsupported', undefined, undefined, 'whatsapp_content_missing'],
+  [202, 'location', '0, -51.2', undefined, 'whatsapp_content_human_review'],
+  [203, 'reaction', '👍', undefined, undefined],
+] as const) {
+  const incoming = await receive('', index, undefined, `contact-${index}`);
+  const { text: _text, ...base } = incoming.event;
+  const event = { ...base, messageType };
+  stored = { ...stored, messageType, body, media };
+  const before = sent.size;
+  await routing.route([event]);
+  await routing.route([event]);
+  const thread = await threads.load(incoming.scope);
+  assert.equal(thread?.status === 'waiting_team', Boolean(reason), messageType);
+  assert.equal(sent.size - before, reason === 'whatsapp_content_missing' ? 1 : 0, messageType);
+  if (reason === 'whatsapp_content_missing') assert.match([...sent.values()].at(-1) ?? '', /Pode reenviar/);
 }

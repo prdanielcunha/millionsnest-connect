@@ -1,6 +1,8 @@
 import { mediaFilename, type WhatsAppStoredMedia } from './whatsappMedia';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
+export type WhatsAppContentIssue = { code?: number; originalType?: string };
+
 export type WhatsAppInboundMessage = {
   kind: 'message';
   providerMessageId: string;
@@ -10,6 +12,7 @@ export type WhatsAppInboundMessage = {
   messageType: string;
   text?: string;
   displayBody?: string;
+  contentIssue?: WhatsAppContentIssue;
   userCaption?: string;
   lumeviaAd?: true;
   audioMediaId?: string;
@@ -106,15 +109,13 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
         const providerMessageId = clean(message.id, 256);
         const from = clean(message.from, 64);
         const timestamp = clean(message.timestamp, 64);
-        const messageType = clean(message.type, 64);
+        const providerType = clean(message.type, 64);
+        const messageType = /^[a-z][a-z0-9_]*$/.test(providerType) ? providerType : 'unknown';
         if (!providerMessageId || !from || !phoneNumberId) continue;
 
         const text = messageType === 'text' ? clean(message?.text?.body, 4096) : '';
         const userCaption = messageType === 'button' ? clean(message.button?.text, 256)
           : ['image', 'video', 'document'].includes(messageType) ? clean(message[messageType]?.caption, 4096) : '';
-        const displayBody = userCaption || (messageType === 'document' ? clean(message.document?.filename, 256)
-          : messageType === 'reaction' ? clean(message.reaction?.emoji, 32)
-          : messageType === 'location' ? clean(message.location?.name, 256) || clean(message.location?.address, 512) : '');
         const referral = message.referral;
         const lumeviaAd = referral?.source_type === 'ad' && /\blum[eé]via\b/i.test(
           [clean(referral.headline, 512), clean(referral.body, 2048)].join(' '));
@@ -130,6 +131,28 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
         const mediaId = clean(attachment?.id, 64);
         const filename = messageType === 'document' ? mediaFilename(attachment?.filename) : '';
         const media = /^\d{1,32}$/.test(mediaId) ? { id: mediaId, ...(filename ? { filename } : {}) } : undefined;
+        const location = message.location;
+        const coordinates = typeof location?.latitude === 'number' && Math.abs(location.latitude) <= 90 &&
+          typeof location?.longitude === 'number' && Math.abs(location.longitude) <= 180
+          ? `${location.latitude}, ${location.longitude}` : '';
+        const locationBody = [clean(location?.name, 256), clean(location?.address, 512), coordinates].filter(Boolean).join('\n');
+        const sharedContacts = messageType === 'contacts' && Array.isArray(message.contacts)
+          ? message.contacts.slice(0, 12).map((contact: any) => [
+            clean(contact?.name?.formatted_name, 256),
+            ...(Array.isArray(contact?.phones) ? contact.phones.slice(0, 5).map((phone: any) => clean(phone?.phone, 64)) : []),
+          ].filter(Boolean).join(' · ')).filter(Boolean).join('\n') : '';
+        const displayBody = userCaption || (messageType === 'document' ? clean(message.document?.filename, 256)
+          : messageType === 'reaction' ? clean(message.reaction?.emoji, 32)
+          : messageType === 'location' ? locationBody
+          : messageType === 'interactive' ? clean(selection?.title, 100)
+          : sharedContacts);
+        const code = Array.isArray(message.errors)
+          ? message.errors.map((error: any) => error?.code).find((value: unknown) =>
+            typeof value === 'number' && Number.isSafeInteger(value) && value > 0) : undefined;
+        const subtype = clean(message.unsupported?.type, 64);
+        const originalType = /^[a-z][a-z0-9_]*$/.test(subtype) ? subtype : undefined;
+        const contentIssue = !text && !displayBody && !media && (code || originalType)
+          ? { ...(code ? { code } : {}), ...(originalType ? { originalType } : {}) } : undefined;
         // Only trust the contact object whose wa_id matches this actual sender.
         // Do not transfer a label from another contact in the same envelope.
         const matchingContact = contacts.find((contact: any) =>
@@ -146,6 +169,7 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
           ...(text ? { text } : {}),
           ...(userCaption ? { userCaption } : {}),
           ...(displayBody ? { displayBody } : {}),
+          ...(contentIssue ? { contentIssue } : {}),
           ...(lumeviaAd ? { lumeviaAd: true } : {}),
           ...(interactiveReply ? { interactiveReply } : {}),
           ...(media ? { media } : {}),

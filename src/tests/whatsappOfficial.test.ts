@@ -31,13 +31,24 @@ function mockRes() {
     metadata: {phone_number_id: 'phone'}, messages: [
       {id: 'img', from: '123', type: 'image', image: {id: '5829', caption: 'Tema da festa'}},
       {id: 'ad', from: '123', type: 'text', text: {body: 'Olá'}, referral: {source_type: 'ad', headline: 'Lumévia Studio'}},
-      {id: 'other', from: '123', type: 'unsupported', referral: {source_type: 'ad', headline: 'Outro produto'}},
+      {id: 'other', from: '123', type: 'unsupported', unsupported: {type: 'poll_creation'},
+        errors: [{code: 131051, error_data: {details: 'provider-only detail'}}],
+        referral: {source_type: 'ad', headline: 'Outro produto'}},
+      {id: 'loc', from: '123', type: 'location', location: {latitude: 0, longitude: -51.2}},
+      {id: 'contact', from: '123', type: 'contacts', contacts: [{name: {formatted_name: 'Contato teste'}, phones: [{phone: '+12345678901'}]}]},
+      {id: 'list', from: '123', type: 'interactive', interactive: {type: 'list_reply', list_reply: {id: 'list-test', title: 'Opção escolhida'}}},
     ],
   }}]}]});
   equal(events[0].kind === 'message' && events[0].displayBody, 'Tema da festa', 'caption preserved for operator');
   equal(events[0].kind === 'message' && events[0].media?.id, '5829', 'media reference preserved from webhook');
   equal(events[1].kind === 'message' && events[1].lumeviaAd, true, 'branded ad carries product hint');
   equal(events[2].kind === 'message' && events[2].lumeviaAd, undefined, 'unrelated ad stays unclassified');
+  equal(JSON.stringify(events[2].kind === 'message' && events[2].contentIssue),
+    '{"code":131051,"originalType":"poll_creation"}', 'preserves typed diagnostic without raw provider details');
+  equal(events[3].kind === 'message' && events[3].displayBody, '0, -51.2', 'coordinate-only location is visible');
+  equal(events[4].kind === 'message' && events[4].displayBody, 'Contato teste · +12345678901', 'shared contact name and number are visible');
+  equal(events[5].kind === 'message' && events[5].displayBody, 'Opção escolhida', 'keeps visible interactive choice without parent context');
+  equal(events[5].kind === 'message' && events[5].interactiveReply, undefined, 'unbound choice does not authorize navigation');
 }
 
 console.log('--- Running Official WhatsApp Adapter Tests ---');

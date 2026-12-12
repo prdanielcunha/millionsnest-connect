@@ -1,3 +1,4 @@
+import type { WhatsAppContentIssue } from '../channels/whatsappOfficial';
 import { mediaFilename, type WhatsAppStoredMedia } from '../channels/whatsappMedia';
 import { createHash } from 'node:crypto';
 
@@ -18,6 +19,7 @@ export type ConnectMessageContentRecord = {
   messageType: string;
   body?: string;
   media?: WhatsAppStoredMedia;
+  contentIssue?: WhatsAppContentIssue;
   occurredAt: string;
   recordedAt: string;
   deliveryStatus: ConnectMessageDeliveryStatus;
@@ -140,6 +142,13 @@ export function normalizeMessageContentRecord(
       : undefined,
     evidenceRef: cleanSegment(input.evidenceRef, 300),
   };
+
+  if (input.contentIssue && record.channel === 'whatsapp' && record.direction === 'inbound') {
+    const { code, originalType } = input.contentIssue;
+    const safeCode = typeof code === 'number' && Number.isSafeInteger(code) && code > 0 ? code : undefined;
+    const safeType = typeof originalType === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(originalType) ? originalType : undefined;
+    if (safeCode || safeType) record.contentIssue = { ...(safeCode ? { code: safeCode } : {}), ...(safeType ? { originalType: safeType } : {}) };
+  }
 
   if (input.media) {
     if (!/^\d{1,32}$/.test(input.media.id)) throw new Error('INVALID_MESSAGE_MEDIA_ID');
