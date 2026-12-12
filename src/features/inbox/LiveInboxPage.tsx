@@ -5,7 +5,7 @@ import { supportDescription, supportResendReply, supportTeamName } from '../../c
 import { useInboxDialogA11y } from './useInboxDialogA11y';
 import { InboxPushControls } from '../notifications/InboxPushControls';
 import { ConnectPushClient, type InboxUnreadMarkers, readInboxPushLink } from '../../core/client/connectPushClient';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -429,19 +429,19 @@ const incompleteMessageCopy = {
   'pt-BR': {
     unavailable: 'Mensagem sem conteúdo disponível',
     unsupported: 'Formato incompatível com a API do WhatsApp',
-    missing: 'Esta mensagem foi registrada sem texto ou arquivo disponível. Se a pessoa ainda não reenviou, peça que envie novamente.',
+    missing: 'O WhatsApp registrou a mensagem, mas o conteúdo não chegou. Se precisar, peça o reenvio.',
     resend: 'Pedir reenvio',
   },
   'en-US': {
     unavailable: 'Message content unavailable',
     unsupported: 'Format unsupported by the WhatsApp API',
-    missing: 'This message was recorded without available text or a file. If the person hasn’t already resent it, ask them to send it again.',
+    missing: 'WhatsApp reported the message, but its content did not come through. Request a resend if needed.',
     resend: 'Request a resend',
   },
   'es-ES': {
     unavailable: 'Mensaje sin contenido disponible',
     unsupported: 'Formato incompatible con la API de WhatsApp',
-    missing: 'Este mensaje quedó registrado sin texto ni archivo disponible. Si la persona aún no lo reenvió, pídele que lo envíe de nuevo.',
+    missing: 'WhatsApp registró el mensaje, pero el contenido no llegó. Solicita un reenvío si hace falta.',
     resend: 'Pedir reenvío',
   },
 };
@@ -851,9 +851,31 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     })
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 
+  const latestInbound = [...messages].reverse().find(message => message.direction === 'inbound');
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const replyInputRef = useRef<HTMLTextAreaElement>(null);
+  const timelinePosition = useRef<{ thread: string; first: string; last: string; height: number } | null>(null);
+  const followTimeline = useRef(true);
+  useLayoutEffect(() => {
+    const element = timelineRef.current;
+    const first = messages[0]?.messageId;
+    const last = messages.at(-1)?.messageId;
+    if (!selectedId) timelinePosition.current = null;
+    if (!element || !first || !last) return;
+    const previous = timelinePosition.current;
+    if (!previous || previous.thread !== selectedId) {
+      followTimeline.current = true;
+      element.scrollTop = element.scrollHeight;
+    } else if (previous.last === last && previous.first !== first) {
+      element.scrollTop += element.scrollHeight - previous.height;
+    } else if (followTimeline.current) {
+      element.scrollTop = element.scrollHeight;
+    }
+    timelinePosition.current = { thread: selectedId, first, last, height: element.scrollHeight };
+  }, [messages, selectedId]);
+
   const suggestReply = async () => {
     if (!selected || aiSuggesting || messages.length === 0 || !isOpenConversation(selected)) return;
-    const latestInbound = [...messages].reverse().find(message => message.direction === 'inbound');
     if (latestInbound && isIncompleteWhatsAppMessage(latestInbound)) {
       setSuggestionError(null);
       setSuggestion({ scopeKey: draftKey, text: supportResendReply(selected.supportContext?.product, currentLang) });
@@ -1249,12 +1271,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   ) : null;
 
   return (
-    <main className="mx-auto w-full max-w-[1600px] space-y-4 pb-28 lg:pb-8">
-      <header className="flex items-end justify-between gap-4 px-1 pt-1">
+    <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-3 md:gap-4 lg:h-[calc(100dvh-7rem)] lg:min-h-[540px] lg:flex-none">
+      <header className={`${selected ? 'hidden md:flex' : 'flex'} shrink-0 items-end justify-between gap-4 px-1 pt-1`}>
         <div>
-          <div className="connect-eyebrow">{t.eyebrow}</div>
-          <h1 className="connect-page-title mt-2">{t.title}</h1>
-          <p className="connect-page-subtitle mt-1.5 max-w-2xl">{t.subtitle}</p>
+          <h1 className="connect-page-title">{t.title}</h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button
@@ -1269,7 +1289,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
         </div>
       </header>
 
-      <InboxPushControls session={session} language={currentLang} />
+      <div className={`shrink-0 ${selected ? 'hidden md:block' : ''}`}>
+        <InboxPushControls session={session} language={currentLang} />
+      </div>
 
       {error && (
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-[#FF9AA7]/20 bg-[#FF9AA7]/[0.06] px-4 py-3 text-xs text-[#FFD0D5]">
@@ -1301,15 +1323,15 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
           </div>
         </section>
       ) : (
-        <section className="connect-surface grid w-full min-w-0 grid-cols-[minmax(0,1fr)] min-h-[620px] overflow-hidden rounded-[14px] md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[310px_minmax(0,1fr)_320px]">
-          <aside className={`${selected ? 'hidden md:flex' : 'flex'} min-h-[620px] min-w-0 w-full overflow-hidden flex-col border-r connect-divider`}>
+        <section className="connect-surface grid min-h-0 w-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl md:grid-cols-[minmax(235px,30%)_minmax(0,1fr)] xl:grid-cols-[minmax(230px,26%)_minmax(0,1fr)_minmax(230px,25%)]">
+          <aside className={`${selected ? 'hidden md:flex' : 'flex'} min-h-0 min-w-0 w-full overflow-hidden flex-col md:border-r connect-divider`}>
             <div className="border-b connect-divider p-3.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="text-xs font-semibold text-[#E7EEF4]">{t.conversations}</div>
                 <span className="rounded-md border border-[#2B3A4D] bg-[#0D151F] px-2 py-0.5 text-[9px] text-[#75899D]">{conversations.length}</span>
               </div>
 
-              <div className="mt-3 grid min-w-0 grid-cols-3 gap-1.5" role="group" aria-label={t.conversations}>
+              <div className="mt-3 grid min-w-0 grid-cols-3 gap-1 rounded-xl bg-[#0C141E] p-1" role="group" aria-label={t.conversations}>
                 {([
                   ['all', t.all],
                   ['unread', currentLang==='pt-BR'?'Não lidas':currentLang==='es-ES'?'Sin leer':'Unread'],
@@ -1324,9 +1346,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                     onClick={() => setFilter(id)}
                     aria-pressed={filter === id}
                     disabled={(id==='read'||id==='unread')&&!readStatusReady}
-                    className={`connect-focus min-h-10 min-w-0 rounded-lg border px-1 text-[11px] disabled:opacity-40 font-semibold transition ${filter === id
-                      ? 'border-[#66D9EF]/25 bg-[#163442]/70 text-[#B8F0F9]'
-                      : 'border-[#27394B] text-[#708398] hover:text-[#AAB8C9]'}`}
+                    className={`connect-focus min-h-9 min-w-0 rounded-[8px] px-1 text-[11px] disabled:opacity-40 font-semibold transition ${filter === id
+                      ? 'bg-[#1C3644] text-[#C2F5FC]'
+                      : 'text-[#A1B0C1] hover:bg-white/[0.04] hover:text-[#F2F5FA]'}`}
                   >
                     {label}
                   </button>
@@ -1369,7 +1391,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   <p className="mt-2 text-[10px] leading-5 text-[#61758A]">{t.noConversationDesc}</p>
                 </div>
               ) : (
-                <div className="divide-y divide-[#263648]/60">
+                <div className="space-y-1 p-2">
                   {visibleConversations.map((conversation) => {
                     const active = selectedId === conversation.conversationId;
                     return (
@@ -1381,7 +1403,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           setSelectedId(conversation.conversationId);
                           setShowContext(false);
                         }}
-                        className={`connect-row connect-focus block w-full min-w-0 max-w-full overflow-hidden px-3 py-3.5 text-left ${active ? 'connect-row-selected' : ''}`}
+                        className={`connect-row connect-focus block w-full min-w-0 max-w-full overflow-hidden rounded-xl px-3 py-3 text-left ${active ? 'connect-row-selected' : ''}`}
                       >
                         <div className="flex items-start gap-3">
                           <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border ${active ? 'border-[#66D9EF]/24 bg-[#163442] text-[#66D9EF]' : 'border-[#324659] bg-[#111A27] text-[#71869A]'}`}>
@@ -1399,7 +1421,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               {conversation.supportContext && <span className="mb-1 block truncate text-[#A8DEEA]">{supportDescription(conversation.supportContext, currentLang)}</span>}
                               {t.status[conversation.status]} · {conversation.assignedTo?.ref === session.context.user.uid ? t.mine : conversation.assignedTo ? t.responsible : t.unassigned}
                             </span>
-                            <span className="mt-1 block truncate text-[10px] text-[#64788D]">
+                            <span className="mt-1 block truncate text-xs text-[#8DA0B3]">
                               <InboxPreview client={client} conversation={conversation} lang={currentLang} />
                             </span>
                           </span>
@@ -1425,7 +1447,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
             </div>
           </aside>
 
-          <section className={`${selected ? 'flex' : 'hidden md:flex'} min-w-0 flex-col bg-[#0B121B]/35`}>
+          <section className={`${selected ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-col bg-[#0C141E]`}>
             {!selected ? (
               <div className="grid flex-1 place-items-center px-6 py-12 text-center">
                 <div className="max-w-sm">
@@ -1436,52 +1458,72 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
               </div>
             ) : (
               <>
-                <div className="flex min-h-[58px] items-center gap-3 border-b connect-divider px-3.5 sm:px-4">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId('')}
-                    className="connect-focus grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[#7A8EA3] hover:bg-white/[0.04] md:hidden"
-                    aria-label={t.back}
-                  >
-                    <ArrowLeft size={17} />
-                  </button>
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#315064] bg-[#163442] text-[#66D9EF]">
-                    {contactInitials(selected.contact?.displayName) || <MessageSquareText size={14} />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-[#EEF4F8]">{contactTitle(selected, t.unidentified)}</div>
-                    {selected.contact?.phone && selected.contact.displayName && <div className="truncate text-xs text-[#A8DEEA]">{selected.contact.phone}</div>}
-                    <div className="mt-0.5 truncate text-[11px] text-[#899AAF]">{t.status[selected.status]} · {t.modes[selected.mode]}{selected.contact?.displayName ? ` · ${t.profileLabel}` : ''}</div>
-                    {selected.supportContext && <div className="mt-0.5 truncate text-[11px] text-[#A8DEEA]">{supportDescription(selected.supportContext, currentLang)}</div>}
-                  </div>
-                  {canManage && selected.status !== 'archived' && (
+                <div className="shrink-0 border-b connect-divider bg-[#111A27]">
+                  <div className="flex min-h-16 items-center gap-2 px-2.5 sm:gap-3 sm:px-4">
                     <button
                       type="button"
-                      onClick={() => void runThreadAction(selected.status === 'resolved' ? 'reopen' : 'resolve')}
-                      disabled={threadActing || replySending}
-                      className="connect-focus inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#315064] bg-[#163442]/45 px-2.5 text-xs font-semibold text-[#B7EDF5] disabled:opacity-40"
+                      onClick={() => setSelectedId('')}
+                      className="connect-focus grid h-10 w-8 shrink-0 place-items-center rounded-lg text-[#B9C9D7] hover:bg-white/[0.04] md:hidden"
+                      aria-label={t.back}
                     >
-                      {selected.status === 'resolved' ? <RotateCcw size={14} /> : <CheckCircle2 size={14} />}
-                      <span className="hidden sm:inline">{selected.status === 'resolved' ? t.reopen : t.resolve}</span>
+                      <ArrowLeft size={17} />
                     </button>
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#1B3745] font-semibold text-[#B9EFF9]">
+                      {contactInitials(selected.contact?.displayName) || <MessageSquareText size={14} />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[15px] font-semibold tracking-[-.015em] text-[#EEF4F8]">{contactTitle(selected, t.unidentified)}</div>
+                      {selected.contact?.phone && selected.contact.displayName && <div className="truncate text-xs text-[#A8DEEA]">{selected.contact.phone}</div>}
+                      <div className="mt-0.5 truncate text-[11px] text-[#A2B2C2]">{t.status[selected.status]} · {t.modes[selected.mode]}</div>
+                    </div>
+                    {canManage && selected.status !== 'archived' && (
+                      <button
+                        type="button"
+                        onClick={() => void runThreadAction(selected.status === 'resolved' ? 'reopen' : 'resolve')}
+                        disabled={threadActing || replySending}
+                        aria-label={selected.status === 'resolved' ? t.reopen : t.resolve}
+                        className="connect-focus inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-[#B7EDF5] hover:bg-white/[0.06] disabled:opacity-40"
+                      >
+                        {selected.status === 'resolved' ? <RotateCcw size={14} /> : <CheckCircle2 size={14} />}
+                        <span className="hidden sm:inline">{selected.status === 'resolved' ? t.reopen : t.resolve}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowContext(true)}
+                      className="connect-focus grid h-10 w-10 shrink-0 place-items-center rounded-lg text-[#B5C5D4] hover:bg-white/[0.04] xl:hidden"
+                      aria-label={t.openContext}
+                    >
+                      <PanelRightOpen size={16} />
+                    </button>
+                  </div>
+                  {selected.supportContext && (
+                    <div className="border-t border-white/[0.05] px-3.5 py-2 sm:px-4">
+                      <span className="inline-flex max-w-full items-center gap-2 rounded-md bg-[#17313D] px-2.5 py-1 text-xs leading-5 text-[#C4ECF4]">
+                        <span className="size-1.5 shrink-0 rounded-full bg-[#66D9EF]" aria-hidden="true" />
+                        {supportDescription(selected.supportContext, currentLang)}
+                      </span>
+                    </div>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setShowContext(true)}
-                    className="connect-focus grid h-9 w-9 place-items-center rounded-lg border border-[#2B3A4D] text-[#8094A8] hover:bg-white/[0.04] xl:hidden"
-                    aria-label={t.openContext}
-                  >
-                    <PanelRightOpen size={16} />
-                  </button>
                 </div>
 
-                <div className="relative flex-1 overflow-y-auto px-3.5 py-5 sm:px-5">
+                <div
+                  ref={timelineRef}
+                  tabIndex={0}
+                  role="region"
+                  aria-label={t.conversations}
+                  onScroll={(event) => {
+                    const element = event.currentTarget;
+                    followTimeline.current = element.scrollHeight - element.scrollTop - element.clientHeight < 64;
+                  }}
+                  className="connect-focus relative min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none] bg-[radial-gradient(ellipse_at_top_right,#16232F_0%,transparent_64%)] px-3 py-3 sm:px-6 sm:py-4"
+                >
                   {timelineLoading ? (
-                    <div className="grid min-h-[300px] place-items-center text-[#687C91]"><Loader2 size={20} className="animate-spin" /></div>
+                    <div className="grid min-h-full place-items-center text-[#687C91]"><Loader2 size={20} className="animate-spin" /></div>
                   ) : messages.length === 0 ? (
-                    <div className="grid min-h-[300px] place-items-center px-6 text-center text-xs text-[#667A90]">{t.noMessages}</div>
+                    <div className="grid min-h-full place-items-center px-6 text-center text-xs text-[#667A90]">{t.noMessages}</div>
                   ) : (
-                    <div className="mx-auto max-w-3xl space-y-3">
+                    <div className="mx-auto max-w-3xl space-y-2.5 pb-1">
                       {olderCursor && (
                         <div className="flex justify-center pb-4">
                           <button
@@ -1497,48 +1539,59 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                       )}
                       {messages.map((message, index) => {
                         const outbound = message.direction === 'outbound';
+                        const incomplete = isIncompleteWhatsAppMessage(message);
                         const previous = messages[index - 1];
                         const showDay = !previous || timelineDayKey(previous.occurredAt, currentLang) !== timelineDayKey(message.occurredAt, currentLang);
                         return (
                           <React.Fragment key={message.messageId}>
                             {showDay && (
-                              <div className="flex items-center gap-3 py-4 text-[11px] font-medium text-[#92A7BC]">
-                                <span className="h-px flex-1 bg-[#26384A]" />
-                                <time dateTime={message.occurredAt}>{timelineDayLabel(message.occurredAt, currentLang, t.today)}</time>
-                                <span className="h-px flex-1 bg-[#26384A]" />
+                              <div className="flex justify-center py-2">
+                                <time className="rounded-full bg-[#172330] px-3 py-1 text-xs font-medium text-[#ACBBC9]" dateTime={message.occurredAt}>
+                                  {timelineDayLabel(message.occurredAt, currentLang, t.today)}
+                                </time>
                               </div>
                             )}
                             <div className={`flex ${outbound ? 'justify-end' : 'justify-start'}`}>
-                            <article className={`max-w-[88%] rounded-[14px] border px-3.5 py-3 sm:max-w-[76%] ${outbound
-                              ? 'border-[#315064] bg-[#163442]/55'
-                              : 'border-[#2B3A4D] bg-[#111A27]'}`}>
-                              {message.attachment && <InboxMessageAttachment client={client} conversationId={selected.conversationId} message={message} lang={currentLang} />}
-                              <p className="whitespace-pre-wrap break-words text-[13px] leading-5 text-[#E1E9F0]">{inboxMessageLabel(message, currentLang)}</p>
-                              {isIncompleteWhatsAppMessage(message) && (
-                                <div className="mt-1.5 space-y-2 text-xs leading-5 text-[#A8BACE]">
-                                  <p>{incompleteMessageCopy[currentLang].missing}</p>
-                                  {message.contentIssue && (
-                                    <p className="text-[10px]">
-                                      {[message.contentIssue.originalType, message.contentIssue.code].filter(Boolean).join(' · ')}
-                                    </p>
-                                  )}
-                                  {index === messages.length - 1 && humanReplyReady && isOpenConversation(selected) && (
-                                    <button
-                                      type="button"
-                                      disabled={Boolean(replyText.trim() || selectedAttachment || recordingScope === draftKey)}
-                                      className="connect-focus min-h-9 rounded-lg border border-[#31475A] px-3 font-medium text-[#B6F1F9] disabled:opacity-40"
-                                      onClick={() => setDrafts(current => ({ ...current, [draftKey]: current[draftKey]?.trim() ? current[draftKey] : supportResendReply(selected.supportContext?.product, currentLang) }))}
-                                    >
-                                      {incompleteMessageCopy[currentLang].resend}
-                                    </button>
-                                  )}
+                              <article className={`min-w-0 max-w-[94%] rounded-2xl px-3.5 py-2.5 sm:max-w-[82%] ${outbound
+                                ? 'rounded-br-md bg-[#1B3948]'
+                                : incomplete ? 'rounded-bl-md border border-[#F1C77A]/22 bg-[#25241F]'
+                                  : 'rounded-bl-md bg-[#192635]'}`}>
+                                {message.attachment && <InboxMessageAttachment client={client} conversationId={selected.conversationId} message={message} lang={currentLang} />}
+                                <p className={`flex items-start gap-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-[14px] leading-relaxed ${incomplete ? 'font-semibold text-[#F5DBA5]' : 'text-[#EAF0F6]'}`}>
+                                  {incomplete && <CircleAlert size={16} className="mt-1 shrink-0" aria-hidden="true" />}
+                                  <span className="min-w-0">{inboxMessageLabel(message, currentLang)}</span>
+                                </p>
+                                {incomplete && (
+                                  <div className="mt-1 space-y-1.5 text-xs leading-5 text-[#D3C9B4]">
+                                    <p>{incompleteMessageCopy[currentLang].missing}</p>
+                                    {message.contentIssue && (
+                                      <p className="text-[10px]">
+                                        {[message.contentIssue.originalType, message.contentIssue.code].filter(Boolean).join(' · ')}
+                                      </p>
+                                    )}
+                                    {message.messageId === latestInbound?.messageId && humanReplyReady && isOpenConversation(selected) && (
+                                      <button
+                                        type="button"
+                                        disabled={Boolean(replyText.trim() || selectedAttachment || recordingScope === draftKey)}
+                                        className="connect-focus min-h-10 rounded-lg bg-[#51432A] px-3 font-semibold text-[#FFE4AF] hover:bg-[#655337] disabled:opacity-40"
+                                        onClick={() => {
+                                          setDrafts(current => ({
+                                            ...current,
+                                            [draftKey]: current[draftKey]?.trim() ? current[draftKey] : supportResendReply(selected.supportContext?.product, currentLang),
+                                          }));
+                                          replyInputRef.current?.focus();
+                                        }}
+                                      >
+                                        {incompleteMessageCopy[currentLang].resend}
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                                <div className="mt-1.5 flex items-center justify-end gap-2 text-[11px] tabular-nums text-[#A9BAC9]">
+                                  <span>{new Date(message.occurredAt).toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit' })}</span>
+                                  <span className={message.deliveryStatus === 'failed' ? 'text-[#FF9AA7]' : ''}>{t.delivery[message.deliveryStatus]}</span>
                                 </div>
-                              )}
-                              <div className="mt-2 flex items-center justify-end gap-2 text-[8px] text-[#677B90]">
-                                <span>{new Date(message.occurredAt).toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit' })}</span>
-                                <span className={message.deliveryStatus === 'failed' ? 'text-[#FF9AA7]' : ''}>{t.delivery[message.deliveryStatus]}</span>
-                              </div>
-                            </article>
+                              </article>
                             </div>
                           </React.Fragment>
                         );
@@ -1547,7 +1600,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   )}
                 </div>
 
-                <div className="border-t connect-divider bg-[#0B121B]/80 p-3 sm:p-4">
+                <div className="max-h-[58%] shrink-0 overflow-y-auto border-t connect-divider bg-[#111A27] p-2 sm:p-3">
                   {humanReplyReady && isOpenConversation(selected) ? (
                     <div className="mx-auto max-w-3xl">
                       {suggestionError?.scopeKey === draftKey && (
@@ -1587,7 +1640,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </div>
                         </div>
                       )}
-                      <div className="rounded-[12px] border border-[#31465A] bg-[#101A27] p-2 focus-within:border-[#66D9EF]/35">
+                      <div className="rounded-xl border border-[#2B3A4D] bg-[#0C141E] p-2 focus-within:border-[#66D9EF]/45">
                         {selectedAttachment && <InboxAttachmentPreview file={selectedAttachment.file} mime={selectedAttachment.mime} />}
                         {selectedAttachment && (
                           <div className="flex items-center gap-2 px-2 py-1 text-sm">
@@ -1598,6 +1651,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </div>
                         )}
                         <textarea
+                          ref={replyInputRef}
                           value={replyText}
                           disabled={Boolean(selectedAttachment) || recordingScope === draftKey}
                           title={selectedAttachment ? mediaCopy.pending : undefined}
@@ -1610,11 +1664,11 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                             setDrafts((current) => ({ ...current, [draftKey]: next }));
                           }}
                           placeholder={t.replyPlaceholder}
-                          rows={2}
-                          className="w-full resize-none bg-transparent px-2 py-1.5 text-base leading-6 text-[#EEF4F8] outline-none placeholder:text-[#5A6E82] md:text-sm"
+                          rows={1}
+                          className="block max-h-28 w-full resize-none [field-sizing:content] bg-transparent px-2 py-1.5 text-base leading-6 text-[#EEF4F8] outline-none placeholder:text-[#9AABBC] md:text-sm"
                         />
                         <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[#27394B] pt-2">
-                          <label className="connect-focus relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-[#315064] text-[#B8EEF7] focus-within:ring-2 focus-within:ring-[#66D9EF]" title={mediaCopy.attach}>
+                          <label className="connect-focus relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg text-[#B8EEF7] hover:bg-white/[0.06] focus-within:ring-2 focus-within:ring-[#66D9EF]" title={mediaCopy.attach}>
                             <Paperclip size={17} aria-hidden="true" />
                             <input type="file" aria-label={mediaCopy.attach} disabled={replySending || recordingScope === draftKey}
                               accept={Object.keys(whatsappUploadFormats).join(',')} className="absolute inset-0 cursor-pointer opacity-0"
@@ -1627,17 +1681,17 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           <InboxAudioRecorder key={draftKey} lang={currentLang} disabled={replySending || Boolean(selectedAttachment)}
                             onRecording={active => setRecordingScope(current => active ? draftKey : current === draftKey ? '' : current)}
                             onFile={file => { if (selectedScopeRef.current === draftKey) chooseAttachment(file); }} />
-                          <span className="hidden text-[9px] text-[#5F7388] sm:block">{t.replyHint}</span>
                           <div className="ml-auto flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() => void suggestReply()}
                               disabled={aiSuggesting || messages.length === 0}
-                              className="connect-focus inline-flex min-h-9 items-center justify-center gap-2 rounded-[9px] border border-[#315064] bg-[#163442]/55 px-3 text-xs font-semibold text-[#B6F1F9] transition hover:bg-[#163442]/80 disabled:cursor-not-allowed disabled:opacity-35"
-                              title={t.suggested}
+                              className="connect-focus inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-2 text-xs font-semibold text-[#B6F1F9] transition hover:bg-[#163442]/80 sm:px-3 disabled:cursor-not-allowed disabled:opacity-35"
+                              aria-label={t.suggest}
+                              title={t.suggest}
                             >
                               {aiSuggesting ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                              {aiSuggesting ? t.suggesting : t.suggest}
+                              <span className="hidden min-[370px]:inline">{aiSuggesting ? t.suggesting : t.suggest}</span>
                             </button>
                             <button
                               type="button"
@@ -1663,7 +1717,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
             )}
           </section>
 
-          <aside className="hidden min-h-0 border-l connect-divider xl:block">
+          <aside className="hidden min-h-0 overflow-y-auto border-l connect-divider xl:block">
             {contextPanel}
           </aside>
         </section>
@@ -1677,6 +1731,6 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
           </aside>
         </div>
       )}
-    </main>
+    </div>
   );
 };
