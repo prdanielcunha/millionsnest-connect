@@ -31,7 +31,7 @@ export class WhatsAppProductRouting {
   async route(events: WhatsAppNormalizedEvent[]): Promise<WhatsAppNormalizedEvent[]> {
     const pass: WhatsAppNormalizedEvent[] = [];
     for (const rawEvent of events) {
-      if (rawEvent.kind !== 'message') continue;
+      if (rawEvent.kind !== 'message' || rawEvent.messageType === 'reaction') continue;
       const event = asWhatsAppConversationInput(rawEvent);
       // The Lumévia Inbox owns these selections, including obsolete buttons.
       if (event.interactiveReply?.id.startsWith('lum:') && !event.interactiveReply.id.endsWith(':close')) continue;
@@ -212,8 +212,14 @@ export class WhatsAppProductRouting {
       const interpretedAudio = this.options.musicDialogueEnabled && event.messageType === 'audio' && Boolean(event.text);
       if (!selected && !musicSelection && ((event.messageType !== 'text' && !interpretedAudio) || !event.text)) {
         if (thread.mode !== 'human' && thread.assignedTo?.type !== 'user') {
-          await this.commands.requestHumanReview({ ...scope, requestId: `wa-20-product-media-${id}`, evidenceRef, reasonCode: 'unsupported_message_human_required' });
-          await acknowledgeReview(`product-media-${id}`, 'Recebi sua mensagem! Não consegui interpretar esse formato por aqui. Deixei a conversa registrada para a equipe. Se puder, escreva sua dúvida em uma frase.');
+          const hasContent = Boolean(original.media || original.body && original.body !== '[unsupported]');
+          await this.commands.requestHumanReview({
+            ...scope, requestId: `wa-20-product-media-${id}`, evidenceRef,
+            reasonCode: hasContent ? 'whatsapp_content_human_review' : 'whatsapp_content_missing',
+          });
+          if (!hasContent) {
+            await acknowledgeReview(`product-media-${id}`, 'Oi! O conteúdo da sua última mensagem não apareceu aqui. Pode reenviar como texto, foto, áudio ou arquivo? Assim conseguimos te ajudar.');
+          }
         }
         continue;
       }

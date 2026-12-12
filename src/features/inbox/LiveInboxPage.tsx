@@ -423,12 +423,43 @@ const typeLabels: Record<string, [string, string, string]> = {
   audio: ['Áudio', 'Audio', 'Audio'], document: ['Documento', 'Document', 'Documento'],
   sticker: ['Figurinha', 'Sticker', 'Sticker'], location: ['Localização', 'Location', 'Ubicación'],
   contacts: ['Contato compartilhado', 'Shared contact', 'Contacto compartido'],
-  reaction: ['Reação', 'Reaction', 'Reacción'], interactive: ['Resposta interativa', 'Interactive reply', 'Respuesta interactiva'],
+  reaction: ['Reação', 'Reaction', 'Reacción'], button: ['Resposta a botão', 'Button reply', 'Respuesta a botón'], interactive: ['Resposta interativa', 'Interactive reply', 'Respuesta interactiva'],
 };
+const incompleteMessageCopy = {
+  'pt-BR': {
+    unavailable: 'Mensagem sem conteúdo disponível',
+    unsupported: 'Formato incompatível com a API do WhatsApp',
+    missing: 'Esta mensagem foi registrada sem texto ou arquivo disponível. Se a pessoa ainda não reenviou, peça que envie novamente.',
+    resend: 'Pedir reenvio',
+    draft: 'Oi! O conteúdo da sua última mensagem não apareceu aqui. Pode reenviar como texto, foto, áudio ou arquivo?',
+  },
+  'en-US': {
+    unavailable: 'Message content unavailable',
+    unsupported: 'Format unsupported by the WhatsApp API',
+    missing: 'This message was recorded without available text or a file. If the person hasn’t already resent it, ask them to send it again.',
+    resend: 'Request a resend',
+    draft: 'Hi! The content of your last message didn’t come through. Could you resend it as text, a photo, an audio message, or a file?',
+  },
+  'es-ES': {
+    unavailable: 'Mensaje sin contenido disponible',
+    unsupported: 'Formato incompatible con la API de WhatsApp',
+    missing: 'Este mensaje quedó registrado sin texto ni archivo disponible. Si la persona aún no lo reenvió, pídele que lo envíe de nuevo.',
+    resend: 'Pedir reenvío',
+    draft: '¡Hola! El contenido de tu último mensaje no apareció aquí. ¿Puedes reenviarlo como texto, foto, audio o archivo?',
+  },
+};
+
+function isIncompleteWhatsAppMessage(message: LiveInboxMessage) {
+  return message.channel === 'whatsapp' && message.direction === 'inbound' &&
+    (!message.body || message.body === '[unsupported]') && !message.attachment && message.messageType !== 'reaction';
+}
+
 function inboxMessageLabel(message: LiveInboxMessage, lang: LanguageCode) {
   if (message.body && message.body !== '[unsupported]') return message.body;
-  const fallback = ['Conteúdo indisponível no WhatsApp', 'Content unavailable from WhatsApp', 'Contenido no disponible en WhatsApp'];
-  return (Object.hasOwn(typeLabels, message.messageType) ? typeLabels[message.messageType] : fallback)[lang === 'pt-BR' ? 0 : lang === 'en-US' ? 1 : 2];
+  const labels = Object.hasOwn(typeLabels, message.messageType) ? typeLabels[message.messageType] : undefined;
+  if (labels) return labels[lang === 'pt-BR' ? 0 : lang === 'en-US' ? 1 : 2];
+  const copy = incompleteMessageCopy[lang];
+  return message.contentIssue?.code === 131051 ? copy.unsupported : copy.unavailable;
 }
 
 function InboxPreview({ client, conversation, lang }: { client: LiveInboxClient; conversation: LiveInboxConversation; lang: LanguageCode }) {
@@ -1477,6 +1508,26 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               : 'border-[#2B3A4D] bg-[#111A27]'}`}>
                               {message.attachment && <InboxMessageAttachment client={client} conversationId={selected.conversationId} message={message} lang={currentLang} />}
                               <p className="whitespace-pre-wrap break-words text-[13px] leading-5 text-[#E1E9F0]">{inboxMessageLabel(message, currentLang)}</p>
+                              {isIncompleteWhatsAppMessage(message) && (
+                                <div className="mt-1.5 space-y-2 text-xs leading-5 text-[#A8BACE]">
+                                  <p>{incompleteMessageCopy[currentLang].missing}</p>
+                                  {message.contentIssue && (
+                                    <p className="text-[10px]">
+                                      {[message.contentIssue.originalType, message.contentIssue.code].filter(Boolean).join(' · ')}
+                                    </p>
+                                  )}
+                                  {index === messages.length - 1 && humanReplyReady && isOpenConversation(selected) && (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(replyText.trim() || selectedAttachment || recordingScope === draftKey)}
+                                      className="connect-focus min-h-9 rounded-lg border border-[#31475A] px-3 font-medium text-[#B6F1F9] disabled:opacity-40"
+                                      onClick={() => setDrafts(current => ({ ...current, [draftKey]: current[draftKey]?.trim() ? current[draftKey] : incompleteMessageCopy[currentLang].draft }))}
+                                    >
+                                      {incompleteMessageCopy[currentLang].resend}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                               <div className="mt-2 flex items-center justify-end gap-2 text-[8px] text-[#677B90]">
                                 <span>{new Date(message.occurredAt).toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit' })}</span>
                                 <span className={message.deliveryStatus === 'failed' ? 'text-[#FF9AA7]' : ''}>{t.delivery[message.deliveryStatus]}</span>

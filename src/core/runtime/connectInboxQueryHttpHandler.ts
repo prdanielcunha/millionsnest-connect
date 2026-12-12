@@ -332,6 +332,7 @@ export function createConnectInboxMessageListHttpHandler(
         direction: record.direction,
         messageType: record.messageType,
         body: record.body ?? null,
+        ...(record.contentIssue ? { contentIssue: record.contentIssue } : {}),
         ...(record.media ? { attachment: { filename: record.media.filename ?? null } } : {}),
         occurredAt: record.occurredAt,
         deliveryStatus: record.deliveryStatus,
