@@ -1,6 +1,7 @@
 import type { LiveConnectSession } from './liveConnectSession';
 
 export type InboxUnreadMarkers = Record<string, { eventId: string; evidenceRef: string }>;
+export type PushDeviceStatus = { publicKey: string; devices: PushDeviceView[]; deliveryMode?: 'test' | 'live'; operatorEligible?: boolean };
 export type PushDeviceView = { id: string; enabled: boolean; expiresAt: string; quietStart: number; quietEnd: number; timeZone: string };
 let pushSessionEpoch = 0;
 export function pushSupported(): boolean {
@@ -18,6 +19,11 @@ export function readInboxPushLink(href: string): { organizationId: string; conve
       [organizationId, conversationId].some(v => v.length > 180 || /[\\/\u0000-\u001f]/.test(v))) return null;
   return { organizationId, conversationId };
 }
+async function localDeviceId(endpoint: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([endpoint])));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export async function unsubscribeLocalPush(): Promise<void> {
   pushSessionEpoch++;
   if (!pushSupported()) return;
@@ -33,7 +39,12 @@ export class ConnectPushClient {
       method, cache: 'no-store', headers: { Authorization: `Bearer ${this.session.idToken}`, 'Content-Type': 'application/json' },
       ...(method !== 'GET' ? { body: JSON.stringify({ organizationId: this.session.expectedOrganizationId, ...(body as object || {}) }) } : {}),
     });
-    if (!response.ok) throw new Error(response.status === 404 ? 'PUSH_DISABLED' : response.status === 429 ? 'PUSH_TEST_RATE_LIMIT' : 'PUSH_REQUEST_FAILED');
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      const code = payload?.code;
+      throw new Error(typeof code === 'string' && /^[A-Z_]{3,64}$/.test(code) ? code
+        : response.status === 404 ? 'PUSH_DISABLED' : response.status === 429 ? 'PUSH_TEST_RATE_LIMIT' : 'PUSH_REQUEST_FAILED');
+    }
     return response.status === 204 ? null : response.json();
   }
   async unread(conversationIds: string[]): Promise<InboxUnreadMarkers> {
@@ -43,9 +54,25 @@ export class ConnectPushClient {
     await this.request('POST', { conversationId, expectedEventId }, 'read');
   }
   async test(deviceId: string, locale: string): Promise<void> { await this.request('POST', { deviceId, locale }, 'test'); }
-  async status(): Promise<{ publicKey: string; devices: PushDeviceView[]; deliveryMode?: 'test' | 'live' }> { return this.request('GET'); }
+  async status(): Promise<PushDeviceStatus> { return this.request('GET'); }
+  async thisDeviceId(): Promise<string | null> {
+    if (!pushSupported()) return null;
+    const registration = await navigator.serviceWorker.getRegistration('/');
+    const subscription = await registration?.pushManager.getSubscription();
+    return subscription ? localDeviceId(subscription.endpoint) : null;
+  }
+  async renew(device: PushDeviceView): Promise<boolean> {
+    if (!pushSupported() || Notification.permission !== 'granted' || !device.enabled ||
+        Date.parse(device.expiresAt) - Date.now() > 7 * 86400000) return false;
+    const epoch = pushSessionEpoch;
+    const registration = await navigator.serviceWorker.getRegistration('/');
+    const subscription = await registration?.pushManager.getSubscription();
+    if (!subscription || await localDeviceId(subscription.endpoint) !== device.id || epoch !== pushSessionEpoch) return false;
+    await this.request('POST', { deviceId: device.id, subscription: subscription.toJSON() }, 'renew');
+    return true;
+  }
   /** Call only from a click, with key preloaded; permission request precedes all awaited work. */
-  async enable(publicKey: string, quietStart: number, quietEnd: number): Promise<void> {
+  async enable(publicKey: string, quietStart: number, quietEnd: number, replaceSubscription = false): Promise<void> {
     const epoch = pushSessionEpoch;
     if (!pushSupported()) throw new Error('PUSH_UNSUPPORTED');
     if (pushNeedsHomeScreen()) throw new Error('PUSH_HOME_SCREEN_REQUIRED');
@@ -58,7 +85,7 @@ export class ConnectPushClient {
     const bytes = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
     if (subscription) {
       const previous = subscription.options.applicationServerKey;
-      if (previous && (new Uint8Array(previous).length !== bytes.length || new Uint8Array(previous).some((b, i) => b !== bytes[i]))) {
+      if (replaceSubscription || previous && (new Uint8Array(previous).length !== bytes.length || new Uint8Array(previous).some((b, i) => b !== bytes[i]))) {
         if (!await subscription.unsubscribe()) throw new Error('PUSH_UNSUBSCRIBE_FAILED');
         subscription = null;
       }
@@ -80,9 +107,7 @@ export class ConnectPushClient {
       const registration = await navigator.serviceWorker.getRegistration('/');
       const subscription = await registration?.pushManager.getSubscription();
       if (subscription) {
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([subscription.endpoint])));
-        const localId = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-        if (localId === id) await unsubscribeLocalPush();
+        if (await localDeviceId(subscription.endpoint) === id) await unsubscribeLocalPush();
       }
     }
     await this.request('DELETE', {}, id);
@@ -92,8 +117,7 @@ export class ConnectPushClient {
     const registration = await navigator.serviceWorker.getRegistration('/');
     const subscription = await registration?.pushManager.getSubscription();
     if (!subscription) return;
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([subscription.endpoint])));
-    const id = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+    const id = await localDeviceId(subscription.endpoint);
     await unsubscribeLocalPush();
     await this.revoke(id);
   }

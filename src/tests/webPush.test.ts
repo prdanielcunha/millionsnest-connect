@@ -33,6 +33,10 @@ const store: PushStore & { devices: PushDevice[]; claims: Set<string>; statuses:
   devices: [], claims: new Set(), statuses: [],
   async get(id) { return this.devices.find(d => d.id === id) ?? null; },
   async save(d) { this.devices = [...this.devices.filter(old => old.id !== d.id), d]; },
+  async renew(device, expiresAt) {
+    this.devices = this.devices.map(current => current.id === device.id ? { ...current, expiresAt } : current);
+    return true;
+  },
   async list(org) { return this.devices.filter(d => d.organizationId === org); },
   async remove(org, uid, id) {
     const found = this.devices.find(d => d.id === id);
@@ -54,7 +58,7 @@ async function request(method: string, body?: unknown, suffix = '', authenticate
   let allowed = false;
   await (router as any).stack[0].handle(req, res, () => { allowed = true; });
   if (allowed) {
-    const layer = (router as any).stack.find((l: any) => l.route?.methods[method.toLowerCase()] && l.route.path === (method === 'DELETE' ? '/:deviceId' : suffix.startsWith('/unread') ? '/unread' : suffix.startsWith('/read') ? '/read' : '/'));
+    const layer = (router as any).stack.find((l: any) => l.route?.methods[method.toLowerCase()] && l.route.path === (method === 'DELETE' ? '/:deviceId' : suffix.startsWith('/unread') ? '/unread' : suffix.startsWith('/read') ? '/read' : suffix === '/renew' ? '/renew' : '/'));
     await layer.route.stack[0].handle(req, res);
   }
   return { status: res.statusCode, text: async () => JSON.stringify(res.body) };
@@ -66,7 +70,13 @@ assert.equal((await request('POST', { ...body, actorUid: 'injected' })).status, 
 assert.equal((await request('POST', body)).status, 201);
 const response = await (await request('GET', undefined, '?organizationId=org-a')).text();
 assert(!response.includes(subscription.endpoint)); assert(!response.includes(p256dh));
+const renewal = { organizationId: 'org-a', deviceId: pushId(subscription.endpoint), subscription };
+assert.equal((await request('POST', { ...renewal, subscription: { ...subscription, keys: { ...subscription.keys, auth: Buffer.alloc(16, 1).toString('base64url') } } }, '/renew')).status, 409);
+assert.equal((await request('POST', renewal, '/renew')).status, 204);
+assert.equal(store.devices[0].quietEnd, 8, 'renewal preserves the existing quiet hours');
+
 context = { ...context, actorUid: 'other' };
+assert.equal((await request('POST', renewal, '/renew')).status, 409);
 assert.equal((await request('DELETE', { organizationId: 'org-a' }, '/' + pushId(subscription.endpoint))).status, 403);
 context = { ...context, actorUid: 'operator', organizationRole: 'member' };
 assert.equal((await request('POST', body)).status, 403);
