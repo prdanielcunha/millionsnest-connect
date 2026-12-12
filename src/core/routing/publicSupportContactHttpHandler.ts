@@ -33,7 +33,7 @@ export function createPublicSupportContactHttpHandler(options: {
     const locale: SupportLocale = typeof q.locale === 'string' && Object.hasOwn(SUPPORT_COPY, q.locale) ? q.locale as SupportLocale : 'pt-BR';
     const copy = SUPPORT_COPY[locale];
     const context = { product: q.product ?? 'hub', source: q.source ?? 'website', topic: q.topic ?? 'help' };
-    if (Object.keys(q).some(k => !['product', 'source', 'topic', 'locale', 'open'].includes(k)) || !validSupportContext(context) || q.open !== undefined && q.open !== '1') {
+    if (Object.keys(q).some(k => !['product', 'source', 'topic', 'locale', 'open'].includes(k)) || !validSupportContext(context) || context.source === 'ad' || q.open !== undefined && q.open !== '1') {
       return res.status(400).type('text/plain').send(copy.unavailable);
     }
     if (q.open === '1') {

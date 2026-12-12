@@ -48,6 +48,7 @@ export class ConnectNestAiClient {
     conversationId: string;
     messages: LiveInboxMessage[];
     currentDraft?: string;
+    teamName: string;
     operationalContext?: Pick<LiveCoreResponse, 'humanSummary' | 'data'> | null;
   }): Promise<string> {
     const client = clientFor(this.session, this.language);
@@ -68,7 +69,7 @@ export class ConnectNestAiClient {
         conversationId: input.conversationId,
         messages: safeMessages,
         currentDraft: String(input.currentDraft || '').slice(0, 4000),
-        operationalContext: input.operationalContext ?? null,
+        operationalContext: { ...input.operationalContext, replyTeam: input.teamName },
         authority: {
           mode: 'suggestion_only',
           sendMessage: false,
@@ -78,7 +79,9 @@ export class ConnectNestAiClient {
     });
     const suggestion = typeof response.result === 'string' ? response.result.trim() : '';
     if (!suggestion) throw new Error('NESTAI_EMPTY_REPLY_SUGGESTION');
-    return suggestion.slice(0, 4096);
+    const signature = '\n\n' + input.teamName;
+    if (suggestion.endsWith(signature) && suggestion.length <= 4096) return suggestion;
+    return suggestion.slice(0, 4096 - signature.length).trimEnd() + signature;
   }
 
   async transcribeAudio(input: {

@@ -107,7 +107,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     let current = await this.threadService.getThread(scope);
     const useMenus = this.lumevia?.interactiveMenus === true && this.registry.size === 1;
     const incomingText = event.text ?? '';
-    const adEntry = this.registry.size === 1 && event.lumeviaAd && !parseSupportContext(incomingText);
+    const adEntry = event.lumeviaAd === true;
     const ecosystemNavigation = !adEntry && event.messageType === 'text' && isEcosystemNavigation(incomingText);
     const selection = useMenus && event.interactiveReply?.id.startsWith('lum:') ? event.interactiveReply : undefined;
     const closing = event.messageType==='text'&&isCloseCommand(incomingText)||event.interactiveReply?.id.endsWith(':close');
@@ -179,22 +179,29 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
 
     if(current?.status==='resolved'&&current.automatedSessionClosedAt){
       const age=+this.now()-Number(event.timestamp)*1000;
-      // Only a new text message reopens a bot session. Obsolete buttons never do.
-      if(event.messageType!=='text'||!event.text?.trim()||closing||!Number.isFinite(age)||age< -30000||age>=24*3600_000||Date.parse(occurredAt)<Math.floor(Date.parse(current.automatedSessionClosedAt)/1000)*1000||current.lastEvidenceRef===evidenceRef)return;
+      // A fresh tracked entry can reopen the conversation even without text.
+      const trackedEntry = adEntry || parseSupportContext(incomingText)?.source === 'website' ||
+        lumeviaSupportContext(incomingText)?.source === 'website';
+      if ((!trackedEntry && (event.messageType !== 'text' || !event.text?.trim())) || closing || !Number.isFinite(age) ||
+          age < -30_000 || age >= 24 * 3600_000 || Date.parse(occurredAt) < Math.floor(Date.parse(current.automatedSessionClosedAt) / 1000) * 1000 ||
+          current.lastEvidenceRef === evidenceRef) return;
       const reopened=await this.threadService.reopenAutomatedSession({...scope,requestId:requestKey('wa-01-bot-reopen',event.providerMessageId),evidenceRef,occurredAt:new Date(Math.max(Date.parse(occurredAt),Date.parse(current.automatedSessionClosedAt)+1)),reasonCode:'automated_session_reopened'});
       current=reopened.projection;
-      await this.threadService.recordPersonReply({...scope,requestId:requestKey('wa-10-in',event.providerMessageId),evidenceRef,occurredAt:new Date(Math.max(Date.parse(occurredAt),Date.parse(current.updatedAt)))});
-      return;
+      if (!trackedEntry) {
+        await this.threadService.recordPersonReply({...scope,requestId:requestKey('wa-10-in',event.providerMessageId),evidenceRef,occurredAt:new Date(Math.max(Date.parse(occurredAt),Date.parse(current.updatedAt)))});
+        return;
+      }
     }
     const body = event.text ?? '';
-    const salesContext = adEntry ? { product: 'lumevia', source: 'whatsapp', topic: 'sales' } as const : event.messageType === 'text' && this.registry.size === 1 ? lumeviaSupportContext(body) : null;
+    const salesContext = adEntry ? { product: 'lumevia', source: 'ad', topic: 'sales' } as const : event.messageType === 'text' && this.registry.size === 1 ? lumeviaSupportContext(body) : null;
     const markedContext = event.messageType === 'text' ? parseSupportContext(body) : null;
     const additionalContext = event.messageType === 'text' && this.registry.size === 1 && !markedContext && !salesContext
       ? additionalPublicSupportContext(body) : null;
     const age = this.now().getTime() - Number(event.timestamp) * 1000;
     const withinServiceWindow = Number.isFinite(age) && age >= -30_000 && age < 24 * 3600_000;
     const newQuote = salesContext?.source === 'website' && salesContext.topic === 'sales';
-    const supportContext = current?.supportContext?.product === 'lumevia' && newQuote ? null
+    const supportContext = adEntry ? salesContext
+      : current?.supportContext?.product === 'lumevia' && current.supportContext.source === 'website' && newQuote ? null
       : newQuote ? salesContext : markedContext ?? additionalContext ?? (current?.supportContext?.product === 'lumevia' ? null : salesContext);
     const automatedEntry = !salesContext && markedContext?.topic === 'help' && ['musicscale', 'nestfinance', 'nestjourney'].includes(markedContext.product);
     const supportRequested = !!(supportContext || salesContext) || /^(?:atendente|humano|humana|falar com a equipe|falar com atendente|human|human support|hablar con alguien)[.!?\s]*$/i.test(body.trim()) || /\[mn-support:|\b(?:preciso de (?:suporte|atendimento)|falar com (?:um |uma )?(?:atendente|pessoa)|need (?:support|human support)|necesito (?:soporte|ayuda humana))\b/i.test(event.text ?? '');
@@ -212,7 +219,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       newQuoteAt: unownedQuote ? occurredAt : undefined,
     });
     if (supportContext) {
-      await this.threadService.recordSupportContext({ ...scope, requestId: requestKey('wa-05-support', event.providerMessageId), evidenceRef, occurredAt: new Date(occurredAt), supportContext });
+      await this.threadService.recordSupportContext({ ...scope, requestId: requestKey(adEntry ? 'wa-05-ad-support' : 'wa-05-support', event.providerMessageId), evidenceRef, occurredAt: new Date(occurredAt), supportContext });
     }
     const queueSalesInquiry = !!salesContext && !current?.assignedTo && current?.status === 'resolved';
     const queueWebsiteQuote = unownedQuote && !humanRequested;
@@ -261,6 +268,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       return;
     }
 
+    if (adEntry && !rawEvent.text && !rawEvent.displayBody && !rawEvent.media) return;
     const replyContext = salesContext ?? (choice ? current?.supportContext : null);
     if (!this.lumevia || !replyContext) return;
     if (current?.assignedTo) return this.lumevia.onSkipped?.('human_owner');

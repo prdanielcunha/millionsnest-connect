@@ -80,7 +80,7 @@ export function lumeviaInteractiveReply(input: {
 }) {
   const { text, context, choice, action, active, stale, newQuote, catalog } = input;
   let menu: LumeviaMenu = 'home';
-  let body = 'Olá! Aqui é a Lumévia Studio. Como podemos ajudar com seu convite? Escolha uma opção ou escreva sua pergunta por aqui.';
+  let body = 'Olá! Aqui é a Equipe Lumévia Studio. Como podemos ajudar com seu convite? Escolha uma opção ou escreva sua pergunta por aqui.';
   const dynamicName=normalizeName(text.match(/^[ \t]*(?:\*Formato:\*|Formato:)[ \t]+([^\r\n]+)$/imu)?.[1]??text);
   const dynamic=catalog&&[...catalog.products].sort((a,b)=>b.name.length-a.name.length).find(p=>dynamicName===normalizeName(p.name)||dynamicName.includes(normalizeName(p.name)));
   const format = action?.startsWith('format-') ? action.slice(7) : newQuote ? lumeviaQuoteDetails(text).selected?.id??dynamic?.id : matchingFormat(text)?.id??dynamic?.id;

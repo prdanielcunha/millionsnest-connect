@@ -84,7 +84,7 @@ export function lumeviaNeedsPricing(text: string, context: SupportContext, choic
 export function lumeviaSalesReply(text: string, context: SupportContext, choice = lumeviaMenuChoice(text), catalog: LumeviaCatalog | null = LUMEVIA_CATALOG) {
   const natural = context.source !== 'website' && !['error','access'].includes(context.topic) ? lumeviaMenuChoice(text) : null;
   const commercial = choice ?? natural;
-  const fallback = 'Claro! Aqui é o atendimento automático da Lumévia Studio. A equipe vai conferir os valores e condições atualizados e preparar sua proposta por aqui. Responda *4* para falar com a equipe.';
+  const fallback = 'Claro! Aqui é o assistente da Equipe Lumévia Studio. A equipe vai conferir os valores e condições atualizados e preparar sua proposta por aqui. Responda *4* para falar com a equipe.';
   const money = (cents:number) => 'R$ ' + (cents/100).toFixed(2).replace('.', ',');
   if (commercial === 'extras') {
     if (!catalog) return fallback;
@@ -114,7 +114,7 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
     return 'Aqui é o atendimento automático da Lumévia. Nossa referência inclui '+catalog.policy.minorRevisionRounds+' rodada(s) de pequenos ajustes; '+(catalog.policy.ownErrorsFree?'corrigimos erros nossos sem cobrança. ':'')+'Mudanças de escopo são orçadas à parte. Entrega urgente tem acréscimo de '+catalog.policy.urgentSurchargePercent+'%, quando disponível. Prazo, validade e recursos ficam definidos na proposta. Responda *4* para falar com a equipe.';
   }
   if (commercial === 'prices') {
-    if (!catalog) return 'Claro! Aqui é o atendimento automático da Lumévia Studio. A equipe vai conferir os valores atualizados e preparar sua proposta por aqui. Responda *4* para falar com a equipe.';
+    if (!catalog) return 'Claro! Aqui é o assistente da Equipe Lumévia Studio. A equipe vai conferir os valores atualizados e preparar sua proposta por aqui. Responda *4* para falar com a equipe.';
     const format = matchingFormat(text);
     const product = (format && catalog.products.find(item => item.id === format.id)) || [...catalog.products].sort((a,b)=>b.name.length-a.name.length).find(item=>normalize(text).includes(normalize(item.name)));
     if (product) {
@@ -122,7 +122,7 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
     }
     const labels: Record<string,string> = Object.fromEntries(formats.map(f=>[f.id,f.label]));
     const rows = [...catalog.products].sort((a,b)=>Number(!catalog.policy.publicFormats.includes(a.id as typeof catalog.policy.publicFormats[number]))-Number(!catalog.policy.publicFormats.includes(b.id as typeof catalog.policy.publicFormats[number]))).map(p=>`• *${(LUMEVIA_CATALOG.products.find(x=>x.id===p.id)?.name===p.name?labels[p.id]:undefined) ?? p.name}:* a partir de ${money(p.launchCents)} — ${p.scope}`);
-    return 'Claro! Aqui é o atendimento automático da Lumévia Studio. Estes são nossos valores iniciais de lançamento:\n\n'+rows.join('\n')+'\n\nO valor final e a disponibilidade dependem da personalização. Responda *4* para a equipe preparar a proposta, ou *menu* para voltar.';
+    return 'Claro! Aqui é o assistente da Equipe Lumévia Studio. Estes são nossos valores iniciais de lançamento:\n\n'+rows.join('\n')+'\n\nO valor final e a disponibilidade dependem da personalização. Responda *4* para a equipe preparar a proposta, ou *menu* para voltar.';
   }
   if (commercial === 'examples') return 'Veja os convites em ação no nosso portfólio: https://lumevia.millionsnest.com/#trabalhos\n\nResponda *4* se quiser conversar sobre uma dessas ideias, ou *menu* para voltar.';
   if (commercial === 'deadline') return 'O prazo depende da data do evento e da personalização. Podemos conversar sobre tema, história e o jeito de revelar o convite. Responda *4* para a equipe conferir a disponibilidade, ou *menu* para voltar.';
@@ -133,7 +133,7 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   if (commercial === 'human') return 'Combinado! A equipe da Lumévia Studio vai continuar com você por aqui. Se quiser, pode mandar mais detalhes da sua ideia na mesma conversa.';
   if (commercial === 'features') return 'O convite interativo pode incluir mapa, lista de presentes e outros botões. Se você quer confirmação de presença, conte como gostaria de receber as respostas. A equipe confirma os recursos disponíveis na proposta. Pode escrever sua dúvida ou digitar *4* para falar com a equipe.';
   if (commercial === 'details') return 'Que legal! Podemos conversar sobre o tema, o formato e a história do seu convite. Qual é a data do evento? Se já tiver uma ideia de formato, pode me contar também. A equipe confere os detalhes e a disponibilidade antes de fechar a proposta.';
-  if (commercial === 'menu') return 'Oi! Aqui é o atendimento automático da Lumévia Studio. Como podemos ajudar? Escolha uma opção ou escreva sua pergunta do seu jeito.\n\n' + menu;
+  if (commercial === 'menu') return 'Oi! Aqui é o assistente da Equipe Lumévia Studio. Como podemos ajudar? Escolha uma opção ou escreva sua pergunta do seu jeito.\n\n' + menu;
   if (context.source === 'website' && context.topic === 'sales') {
     return lumeviaQuoteGreeting(text) + ` Enquanto a equipe confere os detalhes, responda com o número da opção que quiser.\n\n${menu}`;
   }
@@ -141,7 +141,7 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   if (/\b(human[oa]|atendente|falar com (a equipe|alguem|uma pessoa)|cancel\w*|pare|parar)\b/.test(clean)) {
     return 'Claro. A equipe da Lumévia Studio pode continuar com você por aqui. Se quiser, deixe o assunto em uma frase para já sabermos como ajudar.';
   }
-  const intro = 'Oi! Aqui é o atendimento automático da Lumévia Studio. ';
+  const intro = 'Oi! Aqui é o assistente da Equipe Lumévia Studio. ';
   const handoff = 'A equipe pode continuar a conversa por aqui.';
   if (context.topic === 'error') return intro + 'Vamos olhar isso com você. Pode dizer o que acontece ao abrir o convite e em qual celular ou navegador? ' + handoff;
   if (context.topic === 'access') return intro + 'Posso encaminhar seu pedido para a equipe. Se tiver a referência da encomenda, mande por aqui e diga se é sobre a prévia, um ajuste ou a entrega. ' + handoff;
@@ -167,7 +167,7 @@ export function lumeviaQuoteGreeting(text: string) {
   const greeting = firstName ? `Oi, ${firstName}!` : 'Oi!';
   const details = [selected?.label, eventDate && `evento em ${eventDate}`].filter(Boolean).join(' · ');
   const receipt = details ? `Recebemos seu pedido (${details}).` : 'Recebemos seu pedido de orçamento.';
-  return `${greeting} Aqui é o atendimento automático da Lumévia Studio. ${receipt}`;
+  return `${greeting} Aqui é o assistente da Equipe Lumévia Studio. ${receipt}`;
 }
 
 /** Never interpret an explicit other app or origin as a Lumévia menu choice. */
