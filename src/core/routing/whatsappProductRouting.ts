@@ -11,7 +11,7 @@ import { localeFromText } from '../runtime/whatsappAssistOrchestrator';
 import { requestsScaleHistory } from '../runtime/whatsappScaleHistory';
 import { understandConnectQuestion, questionGuidance, musicScheduleShortcut, requestsWhatsAppLink } from '../runtime/connectQuestionUnderstanding';
 import { CONNECT_PRODUCTS, routingId, type ConnectProduct, type ProductRouteStore } from './productRouting';
-import { parseSupportContext, supportQueueReply, SUPPORT_PRODUCTS, publicSupportOverview, type SupportContext } from './supportIntake';
+import { parseSupportContext, supportQueueReply, supportResendReply, supportTeamName, SUPPORT_PRODUCTS, publicSupportOverview, type SupportContext } from './supportIntake';
 import { connectProductMenu, isEcosystemNavigation, parseConnectMenu, connectMenuChoice, productSupportMenu, parseProductSupportMenu, productSupportChoice, type ProductMenuChoice, type ProductSupportAction } from './connectProductMenu';
 import { lumeviaInteractiveReply } from './lumeviaInteractive';
 import type { WhatsAppInteractive } from '../channels/metaWhatsAppProvider';
@@ -72,7 +72,8 @@ export class WhatsAppProductRouting {
           await send(requestId, text);
         }
       };
-      if (event.lumeviaAd && this.options.registry.size === 1 && thread.supportContext?.product === 'lumevia' && thread.mode === 'human') continue;
+      const hasStoredContent = Boolean(original.media || original.body && original.body !== '[unsupported]');
+      if (event.lumeviaAd && thread.supportContext?.product === 'lumevia' && thread.mode === 'human' && hasStoredContent) continue;
       const closeText=event.messageType==='text'&&isCloseCommand(original.body??'');
       const closeTap=event.interactiveReply?.id.endsWith(':close');
       const numeric=event.messageType==='text'&&/^\d{1,2}[.)]?$/.test((original.body??'').trim());
@@ -212,14 +213,13 @@ export class WhatsAppProductRouting {
       const interpretedAudio = this.options.musicDialogueEnabled && event.messageType === 'audio' && Boolean(event.text);
       if (!selected && !musicSelection && ((event.messageType !== 'text' && !interpretedAudio) || !event.text)) {
         if (thread.mode !== 'human' && thread.assignedTo?.type !== 'user') {
-          const hasContent = Boolean(original.media || original.body && original.body !== '[unsupported]');
           await this.commands.requestHumanReview({
             ...scope, requestId: `wa-20-product-media-${id}`, evidenceRef,
-            reasonCode: hasContent ? 'whatsapp_content_human_review' : 'whatsapp_content_missing',
+            reasonCode: hasStoredContent ? 'whatsapp_content_human_review' : 'whatsapp_content_missing',
           });
-          if (!hasContent) {
-            await acknowledgeReview(`product-media-${id}`, 'Oi! O conteúdo da sua última mensagem não apareceu aqui. Pode reenviar como texto, foto, áudio ou arquivo? Assim conseguimos te ajudar.');
-          }
+        }
+        if (!hasStoredContent && (thread.mode !== 'human' || event.lumeviaAd && thread.supportContext?.source === 'ad')) {
+          await acknowledgeReview(`product-media-${id}`, supportResendReply(thread.supportContext?.product, 'pt-BR'));
         }
         continue;
       }
@@ -233,7 +233,12 @@ export class WhatsAppProductRouting {
       const clean = musicHuman ? 'falar com atendente' : selected ? (selected === 'musicscale' ? 'menu' : menuQuestion[locale]) : menuEntry && (decision.source === 'menu_selection' || /^(?:ol[aá]! preciso de atendimento sobre|hello! i need support with|¡hola! necesito ayuda con)/i.test(rawQuestion))
         ? menuQuestion[locale] : rawQuestion;
       const product = decision.product;
-      if (selected && product === selected) await this.commands.recordSupportContext({...scope,requestId:'wa-20-menu-context-'+id,evidenceRef,supportContext:{product,source:'whatsapp',topic:'help'}});
+      if (decision.kind === 'route' && product && thread.supportContext?.product !== product) {
+        await this.commands.recordSupportContext({
+          ...scope, requestId: 'wa-20-route-context-' + id, evidenceRef,
+          supportContext: { product, source: decision.source === 'signed_origin' ? 'app' : 'whatsapp', topic: 'help' },
+        });
+      }
       let settings: ProductAgentSettings | null = null;
       if (decision.kind === 'route' && product) {
         try {
@@ -312,7 +317,7 @@ export class WhatsAppProductRouting {
         'es-ES': { human: 'Tu solicitud de {product} necesita atención humana. Está registrada en esta conversación para que el equipo la atienda.' },
       };
       const menu = decision.kind === 'clarify' ? connectProductMenu(id, locale) : null;
-      const text = menu?.text ?? labels[locale].human.replace('{product}', CONNECT_PRODUCTS[product!].label);
+      const text = menu?.text ?? labels[locale].human.replace('{product}', CONNECT_PRODUCTS[product!].label) + '\n\n' + supportTeamName(product ?? undefined, locale);
       const delivered = await send(`product-route-${id}`, text, menu?.interactive);
       if (delivered && decision.kind === 'clarify') {
         await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-clarify-${id}`, evidenceRef, reasonCode: 'product_clarification_required' });

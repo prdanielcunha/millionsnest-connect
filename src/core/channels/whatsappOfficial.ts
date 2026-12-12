@@ -41,6 +41,17 @@ function clean(value: unknown, max = 1024): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
+function isLumeviaAd(referral: { source_type?: unknown; headline?: unknown; body?: unknown; source_url?: unknown } | undefined): boolean {
+  if (referral?.source_type !== 'ad') return false;
+  if (/\blum[eé]via\b/i.test([clean(referral.headline, 512), clean(referral.body, 2048)].join(' '))) return true;
+  try {
+    const url = new URL(clean(referral.source_url, 2048));
+    return url.protocol === 'https:' && url.hostname === 'lumevia.millionsnest.com';
+  } catch {
+    return false;
+  }
+}
+
 export function verifyWhatsAppWebhookChallenge(
   query: Record<string, unknown>,
   verifyToken: string,
@@ -116,9 +127,7 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
         const text = messageType === 'text' ? clean(message?.text?.body, 4096) : '';
         const userCaption = messageType === 'button' ? clean(message.button?.text, 256)
           : ['image', 'video', 'document'].includes(messageType) ? clean(message[messageType]?.caption, 4096) : '';
-        const referral = message.referral;
-        const lumeviaAd = referral?.source_type === 'ad' && /\blum[eé]via\b/i.test(
-          [clean(referral.headline, 512), clean(referral.body, 2048)].join(' '));
+        const lumeviaAd = isLumeviaAd(message.referral);
         const replyType = message.interactive?.type;
         const selection = messageType === 'interactive' && ['button_reply', 'list_reply'].includes(replyType)
           ? message.interactive[replyType] : undefined;

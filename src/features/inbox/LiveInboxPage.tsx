@@ -1,7 +1,7 @@
 import { InboxMessageAttachment } from './InboxMessageAttachment';
 import { InboxAudioRecorder, InboxAttachmentPreview } from './InboxAudioRecorder';
 import { whatsappUploadFormat, whatsappUploadFormats, mediaMime } from '../../core/channels/whatsappMedia';
-import { supportDescription } from '../../core/routing/supportIntake';
+import { supportDescription, supportResendReply, supportTeamName } from '../../core/routing/supportIntake';
 import { useInboxDialogA11y } from './useInboxDialogA11y';
 import { InboxPushControls } from '../notifications/InboxPushControls';
 import { ConnectPushClient, type InboxUnreadMarkers, readInboxPushLink } from '../../core/client/connectPushClient';
@@ -431,21 +431,18 @@ const incompleteMessageCopy = {
     unsupported: 'Formato incompatível com a API do WhatsApp',
     missing: 'Esta mensagem foi registrada sem texto ou arquivo disponível. Se a pessoa ainda não reenviou, peça que envie novamente.',
     resend: 'Pedir reenvio',
-    draft: 'Oi! O conteúdo da sua última mensagem não apareceu aqui. Pode reenviar como texto, foto, áudio ou arquivo?',
   },
   'en-US': {
     unavailable: 'Message content unavailable',
     unsupported: 'Format unsupported by the WhatsApp API',
     missing: 'This message was recorded without available text or a file. If the person hasn’t already resent it, ask them to send it again.',
     resend: 'Request a resend',
-    draft: 'Hi! The content of your last message didn’t come through. Could you resend it as text, a photo, an audio message, or a file?',
   },
   'es-ES': {
     unavailable: 'Mensaje sin contenido disponible',
     unsupported: 'Formato incompatible con la API de WhatsApp',
     missing: 'Este mensaje quedó registrado sin texto ni archivo disponible. Si la persona aún no lo reenvió, pídele que lo envíe de nuevo.',
     resend: 'Pedir reenvío',
-    draft: '¡Hola! El contenido de tu último mensaje no apareció aquí. ¿Puedes reenviarlo como texto, foto, audio o archivo?',
   },
 };
 
@@ -856,6 +853,13 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
 
   const suggestReply = async () => {
     if (!selected || aiSuggesting || messages.length === 0 || !isOpenConversation(selected)) return;
+    const latestInbound = [...messages].reverse().find(message => message.direction === 'inbound');
+    if (latestInbound && isIncompleteWhatsAppMessage(latestInbound)) {
+      setSuggestionError(null);
+      setSuggestion({ scopeKey: draftKey, text: supportResendReply(selected.supportContext?.product, currentLang) });
+      setNotice(t.suggested);
+      return;
+    }
     setAiSuggesting(true);
     setSuggestionError(null);
     setError('');
@@ -866,6 +870,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
         conversationId: selected.conversationId,
         messages,
         currentDraft: replyText,
+        teamName: supportTeamName(selected.supportContext?.product, currentLang),
       });
       if (selectedScopeRef.current === requestedScope) {
         setSuggestion({ scopeKey: requestedScope, text });
@@ -1447,6 +1452,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                     <div className="truncate text-sm font-semibold text-[#EEF4F8]">{contactTitle(selected, t.unidentified)}</div>
                     {selected.contact?.phone && selected.contact.displayName && <div className="truncate text-xs text-[#A8DEEA]">{selected.contact.phone}</div>}
                     <div className="mt-0.5 truncate text-[11px] text-[#899AAF]">{t.status[selected.status]} · {t.modes[selected.mode]}{selected.contact?.displayName ? ` · ${t.profileLabel}` : ''}</div>
+                    {selected.supportContext && <div className="mt-0.5 truncate text-[11px] text-[#A8DEEA]">{supportDescription(selected.supportContext, currentLang)}</div>}
                   </div>
                   {canManage && selected.status !== 'archived' && (
                     <button
@@ -1521,7 +1527,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                       type="button"
                                       disabled={Boolean(replyText.trim() || selectedAttachment || recordingScope === draftKey)}
                                       className="connect-focus min-h-9 rounded-lg border border-[#31475A] px-3 font-medium text-[#B6F1F9] disabled:opacity-40"
-                                      onClick={() => setDrafts(current => ({ ...current, [draftKey]: current[draftKey]?.trim() ? current[draftKey] : incompleteMessageCopy[currentLang].draft }))}
+                                      onClick={() => setDrafts(current => ({ ...current, [draftKey]: current[draftKey]?.trim() ? current[draftKey] : supportResendReply(selected.supportContext?.product, currentLang) }))}
                                     >
                                       {incompleteMessageCopy[currentLang].resend}
                                     </button>

@@ -37,6 +37,9 @@ function mockRes() {
       {id: 'loc', from: '123', type: 'location', location: {latitude: 0, longitude: -51.2}},
       {id: 'contact', from: '123', type: 'contacts', contacts: [{name: {formatted_name: 'Contato teste'}, phones: [{phone: '+12345678901'}]}]},
       {id: 'list', from: '123', type: 'interactive', interactive: {type: 'list_reply', list_reply: {id: 'list-test', title: 'Opção escolhida'}}},
+      {id: 'ad-url', from: '123', type: 'unsupported', referral: {source_type: 'ad', source_url: 'https://lumevia.millionsnest.com/#trabalhos'}},
+      {id: 'ad-unrelated-url', from: '123', type: 'text', referral: {source_type: 'ad', source_url: 'https://lumevia.millionsnest.com.example.test/'}},
+
     ],
   }}]}]});
   equal(events[0].kind === 'message' && events[0].displayBody, 'Tema da festa', 'caption preserved for operator');
@@ -49,6 +52,8 @@ function mockRes() {
   equal(events[4].kind === 'message' && events[4].displayBody, 'Contato teste · +12345678901', 'shared contact name and number are visible');
   equal(events[5].kind === 'message' && events[5].displayBody, 'Opção escolhida', 'keeps visible interactive choice without parent context');
   equal(events[5].kind === 'message' && events[5].interactiveReply, undefined, 'unbound choice does not authorize navigation');
+  equal(events[6].kind === 'message' && events[6].lumeviaAd, true, 'official ad destination identifies Lumévia without message text');
+  equal(events[7].kind === 'message' && events[7].lumeviaAd, undefined, 'lookalike ad destination does not identify Lumévia');
 }
 
 console.log('--- Running Official WhatsApp Adapter Tests ---');

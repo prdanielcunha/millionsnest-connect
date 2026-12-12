@@ -5,7 +5,7 @@ import { LUMEVIA_PRICES, LUMEVIA_PRICING_VERSION, LUMEVIA_CATALOG, LUMEVIA_REFER
 import assert from 'node:assert/strict';
 import express from 'express';
 import { LUMEVIA_WEBSITE_QUOTE_GREETING, lumeviaSupportContext, lumeviaMenuChoice, lumeviaSalesReply, lumeviaContinuationAllowed } from '../core/routing/lumeviaSales';
-import { SUPPORT_PRODUCTS, SUPPORT_TOPICS, additionalPublicSupportContext, parseSupportContext, supportMarker, supportQueueReply } from '../core/routing/supportIntake';
+import { SUPPORT_PRODUCTS, SUPPORT_TOPICS, additionalPublicSupportContext, parseSupportContext, supportMarker, supportQueueReply, supportDescription, supportResendReply } from '../core/routing/supportIntake';
 import { createPublicSupportContactHttpHandler } from '../core/routing/publicSupportContactHttpHandler';
 import { WhatsAppInboxIngestor } from '../core/inbox/whatsappInboxIngestor';
 import { WhatsAppConnectionRegistry } from '../core/channels/whatsappConnectionRegistry';
@@ -40,7 +40,7 @@ try {
   assert.equal(quoteResponse.status, 302);
   assert.equal(new URL(quoteResponse.headers.get('location')!).searchParams.get('text'), LUMEVIA_WEBSITE_QUOTE_GREETING);
   assert.equal(providerReads, 1, 'bounded cache avoids a provider lookup on every click');
-  for (const query of ['product=__proto__', 'product=<script>', 'phone=16505550199', 'organizationId=other-org', 'topic=help&topic=error', 'source=https://evil.test', 'open=https://evil.test']) assert.equal((await fetch(origin + '/contact?' + query)).status, 400, query);
+  for (const query of ['product=__proto__', 'product=<script>', 'phone=16505550199', 'organizationId=other-org', 'topic=help&topic=error', 'source=https://evil.test', 'product=lumevia&source=ad', 'open=https://evil.test']) assert.equal((await fetch(origin + '/contact?' + query)).status, 400, query);
   assert.equal((await fetch(origin + '/ambiguous?open=1')).status, 503);
 } finally { server.close(); }
 
@@ -186,6 +186,10 @@ assert.equal(additionalPublicSupportContext('NestAffiliate e MusicScale'), null)
 assert.equal(additionalPublicSupportContext('NestLocal [mn-support:invalid]'), null);
 assert.equal(additionalPublicSupportContext('MusicScale'), null);
 assert.match(supportQueueReply({ product: 'nestfinance', source: 'app', topic: 'error' }, 'Preciso de suporte', 'Ana Maria'), /^Oi, Ana![\s\S]*NestFinance[\s\S]*Em qual tela/);
+assert.match(supportResendReply('lumevia', 'pt-BR'), /Equipe Lumévia Studio/);
+assert.match(supportResendReply(undefined, 'pt-BR'), /Equipe Millionsnest/);
+assert.match(supportResendReply('musicscale', 'pt-BR'), /Equipe MusicScale/);
+assert.equal(parseSupportContext('[mn-support:v1:lumevia:ad:sales]'), null);
 assert.match(supportQueueReply(null, 'Hello, I need help'), /^Hi!/);
 assert.match(supportQueueReply(null, 'Hola, necesito ayuda'), /^¡Hola!/);
 const supportCaller = { ...event, from: 'additional-support-caller', providerMessageId: 'additional-support-1', text: 'Quero conhecer os planos do NestLocal' };
@@ -323,13 +327,24 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   await ingestor.ingest([adEvt]);
   await router.route([adEvt]);
   assert.equal(replies.length, replyCount + 1, 'only the Lumévia router responds to its ad');
-  assert.match(replies.at(-1).interactive.body, /Lumévia Studio/);
+  assert.match(replies.at(-1).interactive.body, /Equipe Lumévia Studio/);
+  const adScope = { organizationId: bindings[0].organizationId, conversationId: createConversationIdFromChannelIdentity({
+    organizationId: bindings[0].organizationId, channel: 'whatsapp', connectionRef: bindings[0].connectionRef, channelUserId: adEvt.from,
+  }) };
+  const adContext = (await localThreads.load(adScope))?.supportContext;
+  assert.deepEqual(adContext, { product: 'lumevia', source: 'ad', topic: 'sales' });
+  assert.match(supportDescription(adContext!, 'pt-BR'), /Lumévia Studio · Anúncio/);
   const caption = { ...adEvt, from: 'synthetic-caption', providerMessageId: 'ad-caption', messageType: 'image', text: undefined, userCaption: 'Quanto custa o convite?', displayBody: 'Quanto custa o convite?' };
   await ingestor.ingest([caption]);
   await router.route([caption]);
   assert.equal(replies.length, replyCount + 2);
   assert.equal(records.find(record => record.providerMessageId === caption.providerMessageId).messageType, 'image');
   assert.equal(replies.at(-1).interactive.menuId, 'formats');
+  const missing = { ...adEvt, from: 'synthetic-ad-without-content', providerMessageId: 'ad-missing', messageType: 'unsupported', text: undefined };
+  await ingestor.ingest([missing]);
+  await router.route([missing]);
+  assert.equal(replies.length, replyCount + 3);
+  assert.match(replies.at(-1).text, /Equipe Lumévia Studio.*Pode reenviar/);
   await send(fullQuote);
   const sc={organizationId:bindings[0].organizationId,conversationId:createConversationIdFromChannelIdentity({organizationId:bindings[0].organizationId,connectionRef:bindings[0].connectionRef,channel:'whatsapp',channelUserId:user})};
   assert.equal((await localThreads.load(sc))?.mode,'human');
@@ -352,4 +367,15 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   await send('Olá');
   assert.equal(replies.at(-1).interactive.rows[0].title,'Lumévia Studio');
   assert.equal((await localThreads.load(sc))?.mode,'approval');
+
+  await send('Encerrar');
+  tick = new Date(+tick + 2000);
+  const returningAd = { ...missing, from: user, providerMessageId: 'returning-ad', timestamp: String(+tick / 1000) };
+  await ingestor.ingest([returningAd]);
+  await router.route([returningAd]);
+  assert.equal((await localThreads.load(sc))?.supportContext?.source, 'ad');
+  assert.match(replies.at(-1).text, /Equipe Lumévia Studio.*Pode reenviar/);
+  await send(fullQuote);
+  assert.equal((await localThreads.load(sc))?.supportContext?.source, 'website');
+  assert.match(replies.at(-1).text, /Equipe Lumévia Studio/);
 }

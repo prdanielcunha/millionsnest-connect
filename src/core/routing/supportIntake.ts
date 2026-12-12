@@ -1,6 +1,6 @@
 /** Public, self-reported routing metadata. Never identity, tenant or permission evidence. */
 export const SUPPORT_PRODUCTS = { hub: 'MillionsNest', musicscale: 'MusicScale', nestfinance: 'NestFinance', nestjourney: 'NestJourney', nestlocal: 'NestLocal', nestaffiliate: 'NestAffiliate', lumevia: 'Lumévia Studio' } as const;
-export const SUPPORT_SOURCES = ['website', 'app', 'hub', 'whatsapp'] as const;
+export const SUPPORT_SOURCES = ['website', 'app', 'hub', 'whatsapp', 'ad'] as const;
 export const SUPPORT_TOPICS = ['help', 'error', 'access', 'billing', 'sales', 'other'] as const;
 export type SupportContext = {
   product: keyof typeof SUPPORT_PRODUCTS;
@@ -8,9 +8,9 @@ export type SupportContext = {
   topic: typeof SUPPORT_TOPICS[number];
 };
 export const SUPPORT_COPY = {
-  'pt-BR': { title: 'Como podemos ajudar?', subtitle: 'Atendimento oficial MillionsNest', action: 'Continuar no WhatsApp', hint: 'A mensagem será preparada. Toque em Enviar no WhatsApp para iniciar o atendimento.', privacy: 'Não envie senhas, códigos de acesso ou dados de cartão.', unavailable: 'Não foi possível abrir o WhatsApp agora. Tente novamente em instantes.', topics: { help: 'Ajuda para usar', error: 'Algo não funcionou', access: 'Entrar na minha conta', billing: 'Assinatura e cobrança', sales: 'Conhecer os planos', other: 'Outro assunto' }, sources: { website: 'Site', app: 'Aplicativo', hub: 'Painel MillionsNest', whatsapp: 'WhatsApp' }, greeting: 'Olá! Preciso de atendimento sobre' },
-  'en-US': { title: 'How can we help?', subtitle: 'Official MillionsNest support', action: 'Continue on WhatsApp', hint: 'Your message will be prepared. Tap Send in WhatsApp to start the conversation.', privacy: 'Do not send passwords, sign-in codes or card details.', unavailable: 'Could not open WhatsApp right now. Please try again shortly.', topics: { help: 'Help using the app', error: 'Something went wrong', access: 'Sign in to my account', billing: 'Subscription and billing', sales: 'Explore plans', other: 'Something else' }, sources: { website: 'Website', app: 'Application', hub: 'MillionsNest dashboard', whatsapp: 'WhatsApp' }, greeting: 'Hello! I need support with' },
-  'es-ES': { title: '¿Cómo podemos ayudarte?', subtitle: 'Atención oficial MillionsNest', action: 'Continuar en WhatsApp', hint: 'El mensaje estará preparado. Pulsa Enviar en WhatsApp para iniciar la conversación.', privacy: 'No envíes contraseñas, códigos de acceso ni datos de tarjeta.', unavailable: 'No se pudo abrir WhatsApp ahora. Inténtalo de nuevo en unos instantes.', topics: { help: 'Ayuda para usar', error: 'Algo no funcionó', access: 'Entrar en mi cuenta', billing: 'Suscripción y cobros', sales: 'Conocer los planes', other: 'Otro asunto' }, sources: { website: 'Sitio web', app: 'Aplicación', hub: 'Panel MillionsNest', whatsapp: 'WhatsApp' }, greeting: '¡Hola! Necesito ayuda con' },
+  'pt-BR': { title: 'Como podemos ajudar?', subtitle: 'Atendimento oficial MillionsNest', action: 'Continuar no WhatsApp', hint: 'A mensagem será preparada. Toque em Enviar no WhatsApp para iniciar o atendimento.', privacy: 'Não envie senhas, códigos de acesso ou dados de cartão.', unavailable: 'Não foi possível abrir o WhatsApp agora. Tente novamente em instantes.', topics: { help: 'Ajuda para usar', error: 'Algo não funcionou', access: 'Entrar na minha conta', billing: 'Assinatura e cobrança', sales: 'Conhecer os planos', other: 'Outro assunto' }, sources: { website: 'Site', app: 'Aplicativo', hub: 'Painel MillionsNest', whatsapp: 'WhatsApp', ad: 'Anúncio' }, greeting: 'Olá! Preciso de atendimento sobre' },
+  'en-US': { title: 'How can we help?', subtitle: 'Official MillionsNest support', action: 'Continue on WhatsApp', hint: 'Your message will be prepared. Tap Send in WhatsApp to start the conversation.', privacy: 'Do not send passwords, sign-in codes or card details.', unavailable: 'Could not open WhatsApp right now. Please try again shortly.', topics: { help: 'Help using the app', error: 'Something went wrong', access: 'Sign in to my account', billing: 'Subscription and billing', sales: 'Explore plans', other: 'Something else' }, sources: { website: 'Website', app: 'Application', hub: 'MillionsNest dashboard', whatsapp: 'WhatsApp', ad: 'Ad' }, greeting: 'Hello! I need support with' },
+  'es-ES': { title: '¿Cómo podemos ayudarte?', subtitle: 'Atención oficial MillionsNest', action: 'Continuar en WhatsApp', hint: 'El mensaje estará preparado. Pulsa Enviar en WhatsApp para iniciar la conversación.', privacy: 'No envíes contraseñas, códigos de acceso ni datos de tarjeta.', unavailable: 'No se pudo abrir WhatsApp ahora. Inténtalo de nuevo en unos instantes.', topics: { help: 'Ayuda para usar', error: 'Algo no funcionó', access: 'Entrar en mi cuenta', billing: 'Suscripción y cobros', sales: 'Conocer los planes', other: 'Otro asunto' }, sources: { website: 'Sitio web', app: 'Aplicación', hub: 'Panel MillionsNest', whatsapp: 'WhatsApp', ad: 'Anuncio' }, greeting: '¡Hola! Necesito ayuda con' },
 } as const;
 export type SupportLocale = keyof typeof SUPPORT_COPY;
 export function validSupportContext(value: unknown): value is SupportContext {
@@ -27,10 +27,24 @@ export function parseSupportContext(text: string): SupportContext | null {
   const match = markers[0].match(/^\[mn-support:v1:([a-z]+):([a-z]+):([a-z]+)\]$/);
   if (!match) return null;
   const context = { product: match[1], source: match[2], topic: match[3] };
-  return validSupportContext(context) ? context : null;
+  return validSupportContext(context) && context.source !== 'ad' ? context : null;
 }
 export function supportDescription(context: SupportContext, locale: SupportLocale): string {
   return `${SUPPORT_PRODUCTS[context.product]} · ${SUPPORT_COPY[locale].sources[context.source]} · ${SUPPORT_COPY[locale].topics[context.topic]}`;
+}
+
+export function supportTeamName(product: SupportContext['product'] | undefined, locale: SupportLocale): string {
+  const brand = product && product !== 'hub' ? SUPPORT_PRODUCTS[product] : 'Millionsnest';
+  return { 'pt-BR': 'Equipe ' + brand, 'en-US': brand + ' Team', 'es-ES': 'Equipo ' + brand }[locale];
+}
+
+export function supportResendReply(product: SupportContext['product'] | undefined, locale: SupportLocale): string {
+  const team = supportTeamName(product, locale);
+  return {
+    'pt-BR': `Oi! Aqui é da ${team}. O conteúdo da sua última mensagem não apareceu por aqui. Pode reenviar como texto, foto, áudio ou arquivo?`,
+    'en-US': `Hi! This is the ${team}. Your last message didn’t come through. Could you resend it as text, a photo, an audio message, or a file?`,
+    'es-ES': `¡Hola! Somos del ${team}. El contenido de tu último mensaje no apareció. ¿Puedes reenviarlo como texto, foto, audio o archivo?`,
+  }[locale];
 }
 
 /** Explicit public routing only: never evidence of identity or permission. */
@@ -62,23 +76,24 @@ export function supportQueueReply(context: SupportContext | null, text: string, 
     : /\b(?:hola|necesito|ayuda|buenos dias|buenas tardes|buenas noches)\b/.test(clean) ? 'es-ES' : 'pt-BR';
   const name = displayName?.trim().match(/^[\p{L}][\p{L}\p{M}'’-]{0,39}(?=\s|$)/u)?.[0];
   const product = context ? SUPPORT_PRODUCTS[context.product] : null;
+  const team = supportTeamName(context?.product, locale);
   const greetings = { 'pt-BR': 'Oi', 'en-US': 'Hi', 'es-ES': '¡Hola' };
   const greeting = greetings[locale] + (name ? ', ' + name : '') + '!';
   const copy = {
     'pt-BR': {
-      intro: 'Sou o atendimento automático da MillionsNest.',
+      intro: `Sou o assistente da ${team}.`,
       received: product ? 'Recebi sua mensagem sobre ' + product + ' e deixei tudo registrado para nossa equipe.' : 'Recebi sua mensagem e deixei o atendimento registrado para nossa equipe.',
       question: !context ? 'Pode me dizer qual aplicativo e o que você precisa?' : context.topic === 'access' ? 'O que acontece quando você tenta entrar?' : context.topic === 'error' ? 'Em qual tela aconteceu o problema?' : context.topic === 'billing' ? 'Qual é sua dúvida sobre assinatura ou cobrança?' : context.topic === 'sales' ? 'O que você gostaria de conhecer sobre o produto?' : 'Pode me contar um pouco mais sobre o que você precisa?',
       privacy: 'Não envie senhas, códigos de acesso ou dados de cartão.',
     },
     'en-US': {
-      intro: 'I’m the MillionsNest automated assistant.',
+      intro: `I’m the automated assistant for the ${team}.`,
       received: product ? 'I’ve recorded your message about ' + product + ' for our team.' : 'I’ve recorded your request for our team.',
       question: !context ? 'Which app and what do you need help with?' : context.topic === 'access' ? 'What happens when you try to sign in?' : context.topic === 'error' ? 'Which screen had the problem?' : context.topic === 'billing' ? 'What is your subscription or billing question?' : context.topic === 'sales' ? 'What would you like to know about the product?' : 'Could you tell us a little more about what you need?',
       privacy: 'Please do not send passwords, sign-in codes or card details.',
     },
     'es-ES': {
-      intro: 'Soy el asistente automático de MillionsNest.',
+      intro: `Soy el asistente automático del ${team}.`,
       received: product ? 'He registrado tu mensaje sobre ' + product + ' para nuestro equipo.' : 'He registrado tu solicitud para nuestro equipo.',
       question: !context ? '¿Con qué aplicación necesitas ayuda?' : context.topic === 'access' ? '¿Qué sucede cuando intentas entrar?' : context.topic === 'error' ? '¿En qué pantalla ocurrió el problema?' : context.topic === 'billing' ? '¿Cuál es tu duda sobre la suscripción o el cobro?' : context.topic === 'sales' ? '¿Qué te gustaría saber sobre el producto?' : '¿Puedes contarnos un poco más sobre lo que necesitas?',
       privacy: 'No envíes contraseñas, códigos de acceso ni datos de tarjetas.',
