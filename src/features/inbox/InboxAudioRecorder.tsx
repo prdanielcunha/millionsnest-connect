@@ -74,7 +74,7 @@ export function InboxAudioRecorder({lang,disabled,onFile,onRecording}:{key?:stri
     if(recorder.current?.state==='recording')recorder.current.stop();
     else{generation.current++;setState('idle');callbacks.current.onRecording(false);}
   };
-  const buttonClass='connect-focus grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-[#315064] text-[#B8EEF7] disabled:opacity-35';
+  const buttonClass='connect-focus grid h-10 w-10 shrink-0 place-items-center rounded-lg text-[#B8EEF7] hover:bg-white/[0.06] disabled:opacity-35';
   return <div className="flex min-w-0 flex-wrap items-center gap-1">
     {state==='idle'?<button type="button" className={buttonClass} disabled={disabled} title={t.start} aria-label={t.start} onClick={()=>void begin()}><Mic size={17}/></button>:<>
       <span role="status" className="text-xs text-[#FF9AA7]">{t.recording} {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</span>
