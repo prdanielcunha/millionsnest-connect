@@ -20,6 +20,7 @@ import { parseProductSupportOwners } from '../core/routing/productRouting';
 import { createProductAgentProfilesHandler, createProductAgentSettingsHandler } from '../core/agents/productAgentProfilesHttp';
 import { FirestoreProductAgentSettingsStore } from '../core/agents/firestoreProductAgentSettingsStore';
 import { FirestorePushStore } from '../core/push/firestorePushStore';
+import { InboxFollowUpSweep } from '../core/push/inboxFollowUpSweep';
 import { InboxPushService, createWebPushSender } from '../core/push/inboxPushService';
 import { createPushRouter } from '../core/push/pushHttpRouter';
 import express from 'express';
@@ -630,7 +631,9 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
               : undefined;
             automationJobsReadHandler = createAutomationJobsReadHandler(automationJobs, inboxContextProvider, catchup);
             automationWorkerHandler = createAutomationWorkerHandler(automationWorker, workerSecret, undefined, catchup,
-              registry&&assistReplyService&&productRouting&&env.CONNECT_SUPPORT_DRAFT_ENABLED==='true'&&env.CONNECT_HOMOLOGATION_READ_ONLY!=='true' ? new WhatsAppIdleSessionSweep({registry,threads:gatedStore,messages:messageStore,replies:assistReplyService}) : undefined);
+              registry&&assistReplyService&&productRouting&&env.CONNECT_SUPPORT_DRAFT_ENABLED==='true'&&env.CONNECT_HOMOLOGATION_READ_ONLY!=='true' ? new WhatsAppIdleSessionSweep({registry,threads:gatedStore,messages:messageStore,replies:assistReplyService}) : undefined,
+              env.CONNECT_FOLLOWUP_PUSH_ENABLED==='true'&&env.CONNECT_HOMOLOGATION_READ_ONLY!=='true'&&inboundPush&&registry?.singleActiveBinding()
+                ?new InboxFollowUpSweep({organizationId:registry.singleActiveBinding()!.organizationId,threads:gatedStore,push:inboundPush}):undefined);
           } catch {
             automationJobs = null; automationWorker = null; automationEventHandler = null; automationWorkerHandler = null; automationJobsReadHandler = null;
             logger.warn?.('CONNECT_AUTOMATION_CONFIGURATION_INVALID');

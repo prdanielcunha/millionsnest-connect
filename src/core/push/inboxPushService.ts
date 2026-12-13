@@ -1,4 +1,5 @@
 import webPush from 'web-push';
+import type { ConnectThreadProjection } from '../inbox/threadDomain';
 import { createConversationIdFromChannelIdentity, createProviderMessageIndexId, createMessageEvidenceRef } from '../inbox/messageContentStore';
 import type { WhatsAppNormalizedEvent } from '../channels/whatsappOfficial';
 import type { WhatsAppConnectionRegistry } from '../channels/whatsappConnectionRegistry';
@@ -48,19 +49,26 @@ export class InboxPushService {
     return this.notifyThread({ organizationId: input.organizationId, conversationId: input.conversationId },
       input.eventId, input.recipientUid, input.authorizeBeforeSend);
   }
-  private async notifyThread(scope: { organizationId: string; conversationId: string }, messageId: string, recipientUid?: string, authorizeBeforeSend?: () => Promise<boolean>) {
+  async notifyFollowUp(input:{organizationId:string;conversationId:string;recipientUid:string;followUpAt:string}){
+    const due=Date.parse(input.followUpAt);
+    if(!Number.isFinite(due)||due>this.now().getTime()||due<this.now().getTime()-24*3600000)return {accepted:0,failed:0};
+    const matches=(t:ConnectThreadProjection|null)=>!!t&&t.organizationId===input.organizationId&&t.conversationId===input.conversationId&&t.mode==='human'&&!['resolved','archived'].includes(t.status)&&t.assignedTo?.type==='user'&&t.assignedTo.ref===input.recipientUid&&t.followUpAt===input.followUpAt;
+    const scope={organizationId:input.organizationId,conversationId:input.conversationId};
+    return this.notifyThread(scope,pushId('follow-up',input.conversationId,input.recipientUid,input.followUpAt),input.recipientUid,async()=>matches(await this.threads.load(scope)),matches);
+  }
+  private async notifyThread(scope: { organizationId: string; conversationId: string }, messageId: string, recipientUid?: string, authorizeBeforeSend?: () => Promise<boolean>, followUpMatches?: (thread:ConnectThreadProjection|null)=>boolean) {
     const outcome = { accepted: 0, failed: 0 };
     const thread = await this.threads.load(scope);
-    if (!thread || ['resolved', 'archived', 'waiting_person'].includes(thread.status)) return outcome;
+    if (!thread || thread.organizationId!==scope.organizationId || thread.conversationId!==scope.conversationId || (followUpMatches ? !followUpMatches(thread) : ['resolved', 'archived', 'waiting_person'].includes(thread.status))) return outcome;
     const devices = await this.store.list(scope.organizationId);
       let attempted = 0;
       for (const device of devices) {
         try {
-        if (recipientUid && device.actorUid !== recipientUid) continue;
+        if (device.organizationId!==scope.organizationId || (recipientUid && device.actorUid !== recipientUid)) continue;
         if (!device.enabled || Date.parse(device.expiresAt) <= this.now().getTime() || isQuiet(device, this.now())) continue;
         if (thread.assignedTo && (thread.assignedTo.type !== 'user' || thread.assignedTo.ref !== device.actorUid)) continue;
         // Cap upstream checks as well as sends so one webhook has bounded work.
-        if (++attempted > 10) break;
+        if (++attempted > (followUpMatches?2:10)) break;
         if (!await this.directory.verify({ organizationId: scope.organizationId, uid: device.actorUid,product:thread.supportContext?.product,checkQueue:true })) continue;
         const readMarkers = await this.store.readMarkers(scope.organizationId, device.actorUid);
         if (!recipientUid && readMarkers[scope.conversationId]?.eventId === thread.lastEventId) continue;
@@ -71,7 +79,7 @@ export class InboxPushService {
         // An unchanged event ID does not imply the recipient is still eligible:
         // status and assignment may change during the Hub/device lookups.
         if (!latest || latest.lastEventId !== thread.lastEventId ||
-            ['resolved', 'archived', 'waiting_person'].includes(latest.status) ||
+            (followUpMatches ? !followUpMatches(latest) : ['resolved', 'archived', 'waiting_person'].includes(latest.status)) ||
             (latest.assignedTo && (latest.assignedTo.type !== 'user' || latest.assignedTo.ref !== device.actorUid))) continue;
         const id = pushId(scope.organizationId, messageId, device.id);
         if (!await this.store.claim(id, new Date(this.now().getTime() + 30 * 86400000).toISOString())) {
@@ -87,7 +95,7 @@ export class InboxPushService {
             outcome.failed++;
             continue;
           }
-          await this.send(device, privatePushPayload({ ...scope, messageId }));
+          await this.send(device, privatePushPayload({ ...scope, messageId, kind:followUpMatches?'follow_up':'message' }));
           await this.store.result(id, 'accepted_by_push_service');
           outcome.accepted++;
           this.logger?.info('CONNECT_WEB_PUSH_PROVIDER_ACCEPTED');

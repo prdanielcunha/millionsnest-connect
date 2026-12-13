@@ -20,7 +20,8 @@ export function createAutomationEventHandler(store: AutomationJobStore, keys: Re
 }
 export function createAutomationWorkerHandler(worker: InternalAutomationWorker, secret: string, now = () => new Date(),
   catchup?: { run(limit: number): Promise<{ scanned: number; recovered: number; review: number; retry: number }> },
-  idleSessions?: {run(limit:number):Promise<{scanned:number;closed:number;failed:number}>}) {
+  idleSessions?: {run(limit:number):Promise<{scanned:number;closed:number;failed:number}>},
+  followUps?: {run(limit:number):Promise<{scanned:number;due:number;attempted:number;accepted:number;failed:number}>}) {
   return async (req: express.Request, res: express.Response) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!Buffer.isBuffer(req.body) || !verifyAutomationSignature(req.body, 'worker', req.headers['x-connect-timestamp'], req.headers['x-connect-signature'], secret, +now())) {
@@ -38,7 +39,9 @@ export function createAutomationWorkerHandler(worker: InternalAutomationWorker, 
       const recovery = catchup ? await catchup.run(limit) : null;
       const result=await worker.run(limit);
       const idle=idleSessions?await idleSessions.run(limit):null;
-      res.json({ ...result, ...(recovery ? { recovery } : {}), ...(idle?{idleSessions:idle}:{}) });
+      // Keep the optional reminder pilot isolated from the existing recovery workload.
+      const reminders=followUps?await followUps.run(limit).catch(()=>({scanned:0,due:0,attempted:0,accepted:0,failed:1})):null;
+      res.json({ ...result, ...(recovery ? { recovery } : {}), ...(idle?{idleSessions:idle}:{}), ...(reminders?{followUps:reminders}:{}) });
     } catch { res.status(503).json({ code: 'AUTOMATION_WORKER_UNAVAILABLE' }); }
   };
 }

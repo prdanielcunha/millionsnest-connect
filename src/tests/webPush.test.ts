@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { InboxFollowUpSweep } from '../core/push/inboxFollowUpSweep';
 import { generateKeyPairSync } from 'node:crypto';
 import webPush from 'web-push';
 import { pushId, validateSubscription, privatePushPayload, isQuiet, type PushDevice } from '../core/push/pushPolicy';
@@ -181,3 +182,19 @@ console.log('Web Push: provider SSRF guard, Hub authority, tenant/device isolati
   assert.equal(outcome.failed, 1);assert.deepEqual(statuses, ['suppressed_source_authority']);
 }
 console.log('Journey source proof after durable push claim: revocation blocks actual sender invocation. No real device delivery claimed.');
+
+{
+ const old=await threads.load(scope);assert(old);
+ const followUpAt=new Date(+now-3600000).toISOString();
+ const due={...old,mode:'human' as const,status:'waiting_person' as const,assignedTo:{type:'user' as const,ref:'operator'},followUpAt};
+ let current=due;
+ const followThreads={async load(){return current},async listByOrganization(){return [due]}};
+ store.devices=[device];store.claims.clear();eligible=true;
+ let delivered=0;
+ const reminderPush=new InboxPushService(store,followThreads as unknown as InMemoryConnectThreadStore,directory,async (_d,payload)=>{delivered++;assert(payload.includes('retorno'));assert(!payload.includes('sensitive'));},registry,()=>now);
+ const sweep=new InboxFollowUpSweep({organizationId:'org-a',threads:followThreads as unknown as InMemoryConnectThreadStore,push:reminderPush,now:()=>now});
+ await sweep.run(10);await sweep.run(10);assert.equal(delivered,1,'scheduled waiting-person reminder deduplicated');
+ store.claims.clear();current={...due,assignedTo:{type:'user',ref:'other'}};await sweep.run(10);assert.equal(delivered,1,'reassigned reminder suppressed');
+ current=due;eligible=false;await sweep.run(10);assert.equal(delivered,1,'revoked queue access suppressed');
+ eligible=true;store.devices=[{...device,quietStart:11,quietEnd:13}];await sweep.run(10);assert.equal(delivered,1,'quiet hours respected');
+}

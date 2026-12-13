@@ -32,8 +32,8 @@ export function isQuiet(device: PushDevice, now: Date): boolean {
     ? hour >= device.quietStart && hour < device.quietEnd
     : hour >= device.quietStart || hour < device.quietEnd;
 }
-export function privatePushPayload(input: { organizationId: string; conversationId: string; messageId: string }) {
-  return JSON.stringify({ title: 'MillionsNest Connect', body: 'Há uma nova mensagem para atendimento.',
+export function privatePushPayload(input: { organizationId: string; conversationId: string; messageId: string; kind?:'message'|'follow_up' }) {
+  return JSON.stringify({ title: 'MillionsNest Connect', body: input.kind==='follow_up'?'Há um retorno de atendimento agendado.':'Há uma nova mensagem para atendimento.',
     tag: pushId(input.organizationId, input.conversationId, input.messageId),
     url: `/inbox?organizationId=${encodeURIComponent(input.organizationId)}&conversationId=${encodeURIComponent(input.conversationId)}` });
 }
