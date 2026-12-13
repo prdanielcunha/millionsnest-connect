@@ -1,6 +1,7 @@
 import { useInboxLongPress } from './useInboxLongPress';
 import { InboxKnowledgePanel } from './InboxKnowledgePanel';
-import { relevantInboxKnowledge } from '../../core/knowledge/inboxKnowledge';
+import { relevantInboxKnowledge,findInboxKnowledgeCandidates } from '../../core/knowledge/inboxKnowledge';
+import type {InboxReplyStyle} from '../../core/client/inboxReplyStyle';
 import { InboxMessageAttachment } from './InboxMessageAttachment';
 import { InboxAudioRecorder, InboxAttachmentPreview } from './InboxAudioRecorder';
 import { whatsappUploadFormat, whatsappUploadFormats, mediaMime } from '../../core/channels/whatsappMedia';
@@ -603,7 +604,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const invalidateSuggestion=()=>{suggestionSequence.current++;setAiSuggesting(false);setSuggestion(null);setSuggestionError(null);};
   const [suggestionError, setSuggestionError] = useState<{scopeKey:string; code:string} | null>(null);
   const [recordingScope, setRecordingScope] = useState('');
-  const [suggestion, setSuggestion] = useState<{ scopeKey: string; text: string } | null>(null);
+  const [suggestion, setSuggestion] = useState<{ scopeKey: string; text: string; knowledgeQuestions?:string[] } | null>(null);
   const [showContext, setShowContext] = useState(false);
   const [contextView, setContextView] = useState<ContextView>('summary');
   const [internalNotes, setInternalNotes] = useState<LiveInboxInternalNote[]>([]);
@@ -956,13 +957,13 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     setQuote({scope:draftKey,message});
     setMessageMenu('');
   };
-  const suggestReply = async (target:LiveInboxMessage|null=activeQuote, fromMenu=false) => {
+  const suggestReply = async (target:LiveInboxMessage|null=activeQuote, fromMenu=false, style:InboxReplyStyle='standard', revisionDraft?:string) => {
     if (!selected || (!fromMenu&&aiSuggesting) || messages.length === 0 || !isOpenConversation(selected) || !humanReplyReady || !canManage || replySending || selectedAttachment || recordingScope===draftKey) return;
     if(target&&!messages.some(message=>message.messageId===target.messageId))return;
     if(fromMenu&&target)selectReplyTarget(target);
     const sequence=++suggestionSequence.current;
     const focus=target??latestInbound;
-    if (focus && isIncompleteWhatsAppMessage(focus)) {
+    if (focus && isIncompleteWhatsAppMessage(focus) && !revisionDraft) {
       setAiSuggesting(false);
       setSuggestionError(null);
       setSuggestion({ scopeKey: draftKey, text: supportResendReply(selected.supportContext?.product, currentLang) });
@@ -970,7 +971,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       return;
     }
     setAiSuggesting(true);
-    setSuggestion(null);
+    if(!revisionDraft)setSuggestion(null);
     setSuggestionError(null);
     setError('');
     setNotice('');
@@ -983,12 +984,13 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
         approvedKnowledge,
         conversationId: selected.conversationId,
         messages,
-        currentDraft: replyText,
+        currentDraft: revisionDraft ?? replyText,
+        style,
         ...(target?{replyToMessageId:target.messageId}:{}),
         teamName: supportTeamName(selected.supportContext?.product, currentLang),
       });
       if (selectedScopeRef.current === requestedScope && sequence===suggestionSequence.current) {
-        setSuggestion({ scopeKey: requestedScope, text });
+        setSuggestion({ scopeKey: requestedScope, text,knowledgeQuestions:approvedKnowledge.map(item=>item.question) });
         setNotice(t.suggested);
       }
     } catch (e) {
@@ -1671,7 +1673,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   {historySearch&&<div className="flex gap-2 px-3 pb-3"><input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder={msgText.search} aria-label={msgText.search} className="min-w-0 flex-1 rounded-lg border border-[#315064] bg-[#0C141E] px-3 py-2 text-base"/><span className="self-center text-xs text-[#A9BAC9]">{displayedMessages.length}/{messages.length}</span></div>}
                 </div>
 
-                {knowledgeOpen?.scope===draftKey&&<InboxKnowledgePanel key={draftKey+':'+(knowledgeOpen.sourceId??'list')} client={client} conversationId={selected.conversationId} sourceId={knowledgeOpen.sourceId} initialQuestion={knowledgeOpen.sourceId ? (messages.find(m=>m.messageId===messages.find(x=>x.messageId===knowledgeOpen.sourceId)?.replyToMessageId&&m.direction==='inbound')??messages.slice(0,messages.findIndex(m=>m.messageId===knowledgeOpen.sourceId)).reverse().find(m=>m.direction==='inbound'&&m.messageType==='text'))?.body??undefined : undefined} initialAnswer={messages.find(m=>m.messageId===knowledgeOpen.sourceId)?.body??undefined} lang={currentLang} onClose={()=>setKnowledgeOpen(null)}/>}
+                {knowledgeOpen?.scope===draftKey&&<InboxKnowledgePanel key={draftKey+':'+(knowledgeOpen.sourceId??'list')} client={client} conversationId={selected.conversationId} sourceId={knowledgeOpen.sourceId} candidates={findInboxKnowledgeCandidates(messages)} initialQuestion={knowledgeOpen.sourceId ? (messages.find(m=>m.messageId===messages.find(x=>x.messageId===knowledgeOpen.sourceId)?.replyToMessageId&&m.direction==='inbound')??messages.slice(0,messages.findIndex(m=>m.messageId===knowledgeOpen.sourceId)).reverse().find(m=>m.direction==='inbound'&&m.messageType==='text'))?.body??undefined : undefined} initialAnswer={messages.find(m=>m.messageId===knowledgeOpen.sourceId)?.body??undefined} lang={currentLang} onClose={()=>setKnowledgeOpen(null)}/>}
                 <div
                   ref={timelineRef}
                   tabIndex={0}
@@ -1784,7 +1786,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           <button type="button" onClick={() => void suggestReply()} disabled={aiSuggesting} className="mt-2 min-h-9 rounded border px-3">{currentLang === 'pt-BR' ? 'Tentar novamente' : currentLang === 'es-ES' ? 'Reintentar' : 'Try again'}</button>
                         </div>
                       )}
-                      {aiSuggesting&&activeQuote&&<div role="status" className="mb-2 flex items-center gap-2 rounded-lg border border-[#315064] bg-[#122334] p-3 text-xs text-[#B6F1F9]"><Loader2 size={14} className="animate-spin"/>{currentLang==='pt-BR'?'Preparando resposta para a mensagem selecionada…':currentLang==='es-ES'?'Preparando respuesta al mensaje seleccionado…':'Preparing a reply to the selected message…'}</div>}
+                      {aiSuggesting&&<div role="status" className="mb-2 flex items-center gap-2 rounded-lg border border-[#315064] bg-[#122334] p-3 text-xs text-[#B6F1F9]"><Loader2 size={14} className="animate-spin"/>{currentLang==='pt-BR'?'Preparando sua resposta…':currentLang==='es-ES'?'Preparando tu respuesta…':'Preparing your reply…'}</div>}
                       {activeSuggestion && (
                         <div className="mb-3 rounded-[12px] border border-[#315064] bg-[#122334] p-3" aria-live="polite">
                           <div className="flex items-center gap-2 text-xs font-semibold text-[#B6F1F9]">
@@ -1792,17 +1794,19 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </div>
                           {activeQuote&&<div className="mt-2 rounded-md border-l-2 border-[#66D9EF] bg-[#0C141E] px-2 py-1.5 text-xs text-[#B8DCE5]"><span className="font-semibold">{msgText.reply}: </span><span className="break-words">{inboxMessageLabel(activeQuote,currentLang)}</span></div>}
                           <p className="mt-3 whitespace-pre-wrap break-words text-[13px] leading-6 text-[#E8EFF5]">{activeSuggestion}</p>
+                          {Boolean(suggestion?.knowledgeQuestions?.length)&&<details className="mt-2 rounded-lg border border-[#315064] p-2 text-xs text-[#B8CFDC]"><summary className="cursor-pointer font-medium">{currentLang==='pt-BR'?'Referências aprovadas consultadas':currentLang==='es-ES'?'Referencias aprobadas consultadas':'Approved references consulted'} · {suggestion?.knowledgeQuestions?.length}</summary>{suggestion?.knowledgeQuestions?.map((q,i)=><p key={i} className="mt-1 break-words">{q}</p>)}</details>}
+                          <div className="mt-3 flex flex-wrap gap-1.5">{([['concise',currentLang==='pt-BR'?'Mais curta':currentLang==='es-ES'?'Más breve':'Shorter'],['warm',currentLang==='pt-BR'?'Mais acolhedora':currentLang==='es-ES'?'Más cálida':'Warmer'],['professional',currentLang==='pt-BR'?'Mais profissional':currentLang==='es-ES'?'Más profesional':'More professional'],['standard',currentLang==='pt-BR'?'Outra sugestão':currentLang==='es-ES'?'Otra sugerencia':'Another suggestion']] as [InboxReplyStyle,string][]).map(([style,label])=><button key={style} type="button" disabled={aiSuggesting||replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onClick={()=>void suggestReply(activeQuote,false,style,activeSuggestion)} className="connect-focus min-h-9 rounded-lg border border-[#315064] px-2 text-xs text-[#B6F1F9] disabled:opacity-40">{label}</button>)}</div>
                           <div className="mt-3 flex flex-wrap justify-end gap-2">
                             <button
                               type="button"
-                              onClick={() => setSuggestion(null)}
+                              onClick={() => invalidateSuggestion()}
                               className="connect-focus min-h-10 rounded-lg border border-[#365064] px-3 text-xs font-semibold text-[#AAB8C9] hover:text-white"
                             >
                               {t.discardSuggestion}
                             </button>
                             <button
                               type="button"
-                              disabled={replySending}
+                              disabled={replySending||aiSuggesting}
                               onClick={() => {
                                 setDrafts((current) => ({ ...current, [draftKey]: activeSuggestion }));
                                 pendingReplyRef.current = null;
@@ -1861,14 +1865,14 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           <div className="ml-auto flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => void suggestReply()}
+                              onClick={() => void suggestReply(activeQuote,false,replyText.trim()?'polish':'standard',replyText.trim()||undefined)}
                               disabled={aiSuggesting || messages.length === 0 || replySending || Boolean(selectedAttachment) || recordingScope===draftKey}
                               className="connect-focus inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-2 text-xs font-semibold text-[#B6F1F9] transition hover:bg-[#163442]/80 sm:px-3 disabled:cursor-not-allowed disabled:opacity-35"
-                              aria-label={t.suggest}
-                              title={t.suggest}
+                              aria-label={replyText.trim()?(currentLang==='pt-BR'?'Melhorar texto com IA':currentLang==='es-ES'?'Mejorar texto con IA':'Improve text with AI'):t.suggest}
+                              title={replyText.trim()?(currentLang==='pt-BR'?'Melhorar texto com IA':currentLang==='es-ES'?'Mejorar texto con IA':'Improve text with AI'):t.suggest}
                             >
                               {aiSuggesting ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                              <span className="hidden min-[370px]:inline">{aiSuggesting ? t.suggesting : t.suggest}</span>
+                              <span className="hidden min-[370px]:inline">{aiSuggesting ? t.suggesting : replyText.trim()?(currentLang==='pt-BR'?'Melhorar com IA':currentLang==='es-ES'?'Mejorar con IA':'Improve with AI'):t.suggest}</span>
                             </button>
                             <button
                               type="button"

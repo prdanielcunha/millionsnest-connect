@@ -17,3 +17,21 @@ export function relevantInboxKnowledge(entries:readonly InboxKnowledgeEntry[],qu
     return {e,score};
   }).filter(x=>x.score>=3).sort((a,b)=>b.score-a.score||b.e.createdAt.localeCompare(a.e.createdAt)).slice(0,4).map(x=>x.e);
 }
+
+export type InboxKnowledgeCandidate={sourceId:string;question:string;answer:string};
+/** Local, unsaved candidates from loaded messages. Never infer private facts or approve automatically. */
+export function findInboxKnowledgeCandidates(messages:readonly import('../client/liveInboxClient').LiveInboxMessage[]):InboxKnowledgeCandidate[]{
+ const result:InboxKnowledgeCandidate[]=[];
+ const seen=new Set<string>();
+ for(let i=messages.length-1;i>=0&&result.length<8;i--){
+   const m=messages[i];
+   if(m.channel!=='whatsapp'||m.direction!=='outbound'||m.messageType!=='text'||m.contentIssue||!['sent','delivered','read'].includes(m.deliveryStatus))continue;
+   const previous=m.replyToMessageId?messages.slice(0,i).find(x=>x.messageId===m.replyToMessageId):messages[i-1];
+   if(!previous||previous.channel!=='whatsapp'||previous.direction!=='inbound'||previous.messageType!=='text'||previous.contentIssue)continue;
+   const question=knowledgeText(previous.body,500),answer=knowledgeText(m.body,2000);
+   if(!question||!answer||question.length<12||answer.length<30||!question.includes('?'))continue;
+   const key=question.toLowerCase()+'\n'+answer.toLowerCase();
+   if(seen.has(key))continue;seen.add(key);result.push({sourceId:m.messageId,question,answer});
+ }
+ return result;
+}

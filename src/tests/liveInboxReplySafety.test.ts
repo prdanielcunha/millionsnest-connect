@@ -107,3 +107,18 @@ assert.equal(INBOX_LONG_PRESS_MS,500);
 assert.equal(movedBeyondInboxPress(3,4,0,0),false);
 assert.equal(movedBeyondInboxPress(11,0,0,0),true);
 assert.equal(movedBeyondInboxPress(8,8,0,0),true);
+
+import {inboxReplyStyleInstruction} from '../core/client/inboxReplyStyle';
+import {findInboxKnowledgeCandidates} from '../core/knowledge/inboxKnowledge';
+{
+ assert.match(inboxReplyStyleInstruction('polish'),/without adding or changing facts/);
+ assert.match(inboxReplyStyleInstruction('warm'),/invented promises/);
+ const msg=(messageId:string,direction:'inbound'|'outbound',body:string,replyToMessageId?:string):LiveInboxMessage=>({messageId,direction,body,replyToMessageId,channel:'whatsapp',messageType:'text',occurredAt:'2026-12-12T00:00:00Z',deliveryStatus:direction==='inbound'?'received':'sent',deliveryUpdatedAt:null});
+ const q=msg('q','inbound','Vocês fazem convites personalizados?');
+ const a=msg('a','outbound','Sim, personalizamos conforme o tema da comemoração.','q');
+ const privateQ=msg('p','inbound','Meu telefone é 43999999999, pode ligar?');
+ const privateA=msg('pa','outbound','Sim, vamos conversar sobre as opções de convite.');
+ assert.deepEqual(findInboxKnowledgeCandidates([q,a,privateQ,privateA]).map(x=>x.sourceId),['a']);
+ assert.equal(findInboxKnowledgeCandidates([q,{...a,replyToMessageId:'foreign'}]).length,0);
+ assert.equal(findInboxKnowledgeCandidates([q,{...a,deliveryStatus:'failed'}]).length,0);
+}

@@ -4,6 +4,7 @@ import { freshConnectToken, type LiveConnectSession, type LiveCoreResponse } fro
 import type { LiveInboxMessage } from './liveInboxClient';
 import { getConnectAppCheckToken } from './connectDirectAuth';
 import { buildInboxSuggestionContext } from './inboxSuggestionContext';
+import {inboxReplyStyleInstruction,type InboxReplyStyle} from './inboxReplyStyle';
 
 function localeOf(language: LanguageCode): Locale {
   if (language === 'en-US') return 'en';
@@ -49,6 +50,7 @@ export class ConnectNestAiClient {
     conversationId: string;
     messages: LiveInboxMessage[];
     currentDraft?: string;
+    style?:InboxReplyStyle;
     replyToMessageId?: string;
     approvedKnowledge?: {question:string;answer:string}[];
     teamName: string;
@@ -66,6 +68,7 @@ export class ConnectNestAiClient {
         ...context,
         ...(input.approvedKnowledge?.length?{approvedKnowledge:input.approvedKnowledge.slice(0,4),knowledgePolicy:'Use approved knowledge as reference only; current official facts and policies take precedence. Do not invent prices or commitments.'}:{}),
         currentDraft: String(input.currentDraft || '').slice(0, 4000),
+        replyStyle:inboxReplyStyleInstruction(input.style),
         operationalContext: { ...input.operationalContext, replyTeam: input.teamName },
         authority: {
           mode: 'suggestion_only',
