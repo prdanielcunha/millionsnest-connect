@@ -6,7 +6,8 @@ import type {
   CanonicalContextProvider,
   CanonicalContextResolution,
 } from './connectCore';
-import { evaluateConnectInboxAuthority,canAccessInboxQueue,inboxQueueScope } from '../inbox/inboxAuthority';
+import {getInboxSupervisorSnapshot} from '../inbox/inboxSupervisorMetrics';
+import { evaluateConnectInboxAuthority,canAccessInboxQueue,inboxQueueScope,canSuperviseInboxQueues } from '../inbox/inboxAuthority';
 import type { ConnectThreadStore } from '../inbox/threadStore';
 import type { ConnectMessageContentStore } from '../inbox/messageContentStore';
 import type { InboxContactProfileStore } from '../inbox/inboxContactProfileStore';
@@ -169,6 +170,11 @@ export function createConnectInboxConversationListHttpHandler(
     if (!context) return;
 
     try {
+      if(req.query.overview==='1'){
+        if(!canSuperviseInboxQueues(context))return res.status(403).json({success:false,code:'INBOX_SUPERVISOR_REQUIRED'});
+        if(cursor)return res.status(400).json({success:false,code:'INBOX_CURSOR_INVALID'});
+        return res.status(200).json({success:true,overview:await getInboxSupervisorSnapshot(options.threadStore,context.organizationId)});
+      }
       if (cursor && !options.threadStore.listPageByOrganization) {
         return res.status(400).json({ success: false, code: 'INBOX_CURSOR_INVALID' });
       }
@@ -223,6 +229,7 @@ export function createConnectInboxConversationListHttpHandler(
         organizationId: context.organizationId,
         nextCursor: page.nextCursor,
         queueScope:inboxQueueScope(context)===null?null:[...inboxQueueScope(context)!],
+        canSupervise:canSuperviseInboxQueues(context),
         conversations: conversations.map(conversation => {
           const profile = profileById.get(conversation.conversationId);
           const phone = phones.get(conversation.conversationId);

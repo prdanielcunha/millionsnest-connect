@@ -27,7 +27,7 @@ function mockRes() {
   state.json = (body: unknown) => { state.body = body; return state; };
   return state;
 }
-function contextProvider(role: string | null): CanonicalContextProvider {
+function contextProvider(role: string | null,permissions:string[]=[]): CanonicalContextProvider {
   return {
     async resolve({ requestedOrganizationId }) {
       return {
@@ -38,7 +38,7 @@ function contextProvider(role: string | null): CanonicalContextProvider {
           globalAccess: false,
           organizationId: requestedOrganizationId || 'org-1',
           organizationRole: role,
-          permissions: [],
+          permissions,
           capabilities: [],
           appAccess: { musicscale: true },
         },
@@ -200,3 +200,10 @@ const messageStore = new QueryMessageStore([{
 }
 
 console.log(`✅ Passed ${passed} / ${total} tests.`);
+
+{
+ const admin=createConnectInboxConversationListHttpHandler({contextProvider:contextProvider('admin'),threadStore,messageStore});
+ const res=mockRes();await admin({headers:{authorization:'Bearer token'},query:{organizationId:'org-1',overview:'1'}} as any,res);
+ equal(res.statusCode,200,'supervisor overview authorized');equal(res.body.overview.scanned,1,'counts one scoped thread');equal(res.body.overview.queues.find(q=>q.queue==='general').open,1,'general open count');equal(JSON.stringify(res.body).includes('conversation-1'),false,'overview exposes no conversation IDs');equal(JSON.stringify(res.body).includes('Mensagem real'),false,'overview exposes no private bodies');
+ const specialist=createConnectInboxConversationListHttpHandler({contextProvider:contextProvider('member',['connect.inbox.manage','connect.inbox.queue.musicscale']),threadStore,messageStore});const deny=mockRes();await specialist({headers:{authorization:'Bearer token'},query:{organizationId:'org-1',overview:'1'}} as any,deny);equal(deny.statusCode,403,'specialist cannot inspect all queues');
+}

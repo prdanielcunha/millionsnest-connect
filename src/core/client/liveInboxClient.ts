@@ -1,3 +1,4 @@
+import type {InboxSupervisorSnapshot} from '../inbox/inboxSupervisorMetrics';
 import type {InboxSalesStage} from '../inbox/inboxSalesStage';
 import type {SharedInboxResource} from '../knowledge/sharedInboxResources';
 import type {InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
@@ -152,7 +153,7 @@ export class LiveInboxClient {
   async listConversationsPage(
     limit = 50,
     cursor = '',
-  ): Promise<{ conversations: LiveInboxConversation[]; nextCursor: string | null;queueScope?:string[]|null }> {
+  ): Promise<{ conversations: LiveInboxConversation[]; nextCursor: string | null;queueScope?:string[]|null;canSupervise?:boolean }> {
     const url = `/api/core/inbox/conversations?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&includeContact=1&limit=${Math.max(1, Math.min(limit, 100))}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
     const response = await this.request(url, {
       method: 'GET',
@@ -162,10 +163,17 @@ export class LiveInboxClient {
     const body = await parse(response);
     return {
       conversations: Array.isArray(body.conversations) ? body.conversations : [],
+      canSupervise:body.canSupervise===true,
       queueScope:body.queueScope===null?null:Array.isArray(body.queueScope)?body.queueScope.filter((x:unknown):x is string=>typeof x==='string'):undefined,
       nextCursor: typeof body.nextCursor === 'string' && body.nextCursor.length <= 1024
         ? body.nextCursor : null,
     };
+  }
+
+  async getSupervisorOverview():Promise<InboxSupervisorSnapshot>{
+    const body=await parse(await this.request('/api/core/inbox/conversations?overview=1&organizationId='+encodeURIComponent(this.session.expectedOrganizationId),{method:'GET',headers:this.headers(),cache:'no-store'}));
+    if(!body.overview||!Array.isArray(body.overview.queues))throw Error('INBOX_OVERVIEW_UNAVAILABLE');
+    return body.overview;
   }
 
   async getConversation(conversationId: string): Promise<LiveInboxConversation> {
