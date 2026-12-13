@@ -158,7 +158,7 @@ export function createConnectThreadEvent(
     sensitivity: 'internal',
     version: 1,
     payload: {
-      ...((input.eventType === 'SUPPORT_CONTEXT_RECORDED' || input.eventType==='THREAD_ASSIGNED'&&input.reasonCode==='operator_claim') && input.supportContext ? { supportContext: input.supportContext } : {}),
+      ...((input.eventType === 'SUPPORT_CONTEXT_RECORDED' || input.eventType==='THREAD_ASSIGNED'&&input.reasonCode==='operator_claim'||input.eventType==='HANDOFF_CREATED'&&input.reasonCode==='operator_queue_transfer') && input.supportContext ? { supportContext: input.supportContext } : {}),
       channel: input.channel ? safeSegment(input.channel, 'unknown') : undefined,
       assigneeType: input.assigneeType,
       assigneeRef,
@@ -295,6 +295,13 @@ export function projectConnectThread(
         next.automationPaused = true;
         break;
       case 'HANDOFF_CREATED':
+        if(event.payload.reasonCode==='operator_queue_transfer'){
+          if(!next.detectedSupportContext&&state.supportContext&&!state.supportProductManuallySelected)next.detectedSupportContext={...state.supportContext};
+          next.supportProductManuallySelected=true;
+          if(validSupportContext(event.payload.supportContext))next.supportContext={...event.payload.supportContext};else delete next.supportContext;
+          delete next.assignedTo;
+          next.mode='human';next.automationPaused=true;break;
+        }
         next.assignedTo = {
           type: event.payload.assigneeType!,
           ref: event.payload.assigneeRef!,

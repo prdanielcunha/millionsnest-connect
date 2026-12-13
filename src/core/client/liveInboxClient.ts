@@ -266,7 +266,7 @@ export class LiveInboxClient {
 
   async manageThread(input: {
     conversationId: string;
-    action: 'assign' | 'handoff' | 'wait_for_person' | 'resolve' | 'reopen' | 'archive' | 'claim' | 'classify_product';
+    action: 'assign' | 'handoff' | 'wait_for_person' | 'resolve' | 'reopen' | 'archive' | 'claim' | 'classify_product' | 'transfer_queue';
     product?:SupportContext['product'];
     expectedVersion?:number;
     requestId: string;
@@ -286,7 +286,7 @@ export class LiveInboxClient {
           action: input.action,
           requestId: input.requestId,
           evidenceRef: input.evidenceRef,
-          ...((input.action==='claim'||input.action==='classify_product')?{expectedVersion:input.expectedVersion,...(input.product?{product:input.product}:{})}:{}),
+          ...((input.action==='claim'||input.action==='classify_product'||input.action==='transfer_queue')?{expectedVersion:input.expectedVersion,...(input.product?{product:input.product}:{})}:{}),
           ...((input.action === 'assign' || input.action === 'handoff')
             ? { assigneeType: 'user', assigneeRef: input.assigneeRef }
             : {}),

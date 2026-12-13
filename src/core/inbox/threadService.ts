@@ -110,6 +110,15 @@ export class ConnectThreadCommandService {
     return this.store.append(createConnectThreadEvent({...command,eventType:'SUPPORT_CONTEXT_RECORDED',reasonCode:'operator_product_selected',supportContext:{product:command.product,source:current.supportContext?.source??'whatsapp',topic:current.supportContext?.product===command.product?current.supportContext.topic:'other'},occurredAt:new Date(Math.max(+this.now(),Date.parse(current.updatedAt)+1))}),current.sourceEventCount);
   }
 
+  async operatorTransferQueue(command:ConnectThreadCommandBase&{actorUid:string;supervisor:boolean;product?:SupportContext['product'];expectedVersion:number}):Promise<ConnectThreadCommandResult>{
+    const current=await this.store.load(scopeOf(command));
+    if(!current)throw Error('THREAD_NOT_FOUND');
+    if(!command.supervisor&&current.assignedTo&&(current.assignedTo.type!=='user'||current.assignedTo.ref!==command.actorUid))throw Error('THREAD_ALREADY_ASSIGNED');
+    if(current.sourceEventCount!==command.expectedVersion)throw Error('THREAD_VERSION_CONFLICT');
+    const supportContext=command.product?{product:command.product,source:current.supportContext?.source??current.detectedSupportContext?.source??'whatsapp' as const,topic:current.supportContext?.product===command.product?current.supportContext.topic:'other' as const}:undefined;
+    return this.store.append(createConnectThreadEvent({...command,eventType:'HANDOFF_CREATED',assigneeType:'team',assigneeRef:'queue:'+(command.product??'general'),reasonCode:'operator_queue_transfer',supportContext,occurredAt:new Date(Math.max(+this.now(),Date.parse(current.updatedAt)+1))}),current.sourceEventCount);
+  }
+
   async handoff(
     command: HandoffConnectThreadCommand,
   ): Promise<ConnectThreadCommandResult> {

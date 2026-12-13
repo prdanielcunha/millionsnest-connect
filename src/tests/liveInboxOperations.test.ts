@@ -124,3 +124,19 @@ const classified=await service.operatorClassify({...claimScope,requestId:'classi
 assert.equal(classified.projection.supportContext?.product,'nestlocal');
 await service.recordSupportContext({...claimScope,requestId:'auto-detected',supportContext:{product:'lumevia',source:'ad',topic:'sales'}});
 assert.equal((await service.getThread(claimScope))?.supportContext?.product,'nestlocal');
+
+const queueScope={organizationId:'org-1',conversationId:'queue-test',evidenceRef:'source:queue'};
+await service.open({...queueScope,requestId:'open-queue',channel:'whatsapp'});
+await service.operatorClaim({...queueScope,requestId:'claim-queue',actorUid:'user-1',expectedVersion:1,product:'musicscale'});
+await assert.rejects(service.operatorTransferQueue({...queueScope,requestId:'unauthorized-transfer',actorUid:'user-2',supervisor:false,expectedVersion:2,product:'lumevia'}),/THREAD_ALREADY_ASSIGNED/);
+const moved=await service.operatorTransferQueue({...queueScope,requestId:'transfer',actorUid:'user-1',supervisor:false,expectedVersion:2,product:'lumevia'});
+assert.equal(moved.projection.supportContext?.product,'lumevia');
+assert.equal(moved.projection.assignedTo,undefined);
+assert.equal(moved.projection.status,'waiting_team');
+assert.equal(moved.projection.mode,'human');
+const claimedAgain=await service.operatorClaim({...queueScope,requestId:'claim-destination',actorUid:'user-2',expectedVersion:3,product:'lumevia'});
+assert.equal(claimedAgain.projection.assignedTo?.ref,'user-2');
+const general=await service.operatorTransferQueue({...queueScope,requestId:'general',actorUid:'admin',supervisor:true,expectedVersion:4});
+assert.equal(general.projection.supportContext,undefined);
+assert.equal(general.projection.assignedTo,undefined);
+assert.equal(general.projection.automationPaused,true);
