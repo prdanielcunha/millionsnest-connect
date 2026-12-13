@@ -22,6 +22,7 @@ export type LiveCoreResponse = {
 
 export type LiveConnectSession = {
   idToken: string;
+  getIdToken?(forceRefresh?: boolean): Promise<string>;
   expectedOrganizationId: string;
   entrySource: 'handoff' | 'direct';
   organizationSelectionRequired: boolean;
@@ -110,7 +111,7 @@ async function exchangeCustomToken(
   payload: ConnectHandoffPayload,
   apiKey: string,
   fetchFn: typeof fetch,
-): Promise<string> {
+): Promise<{idToken:string;refreshToken:string;expiresIn:number}> {
   const response = await fetchFn(
     `https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${encodeURIComponent(apiKey)}`,
     {
@@ -126,7 +127,7 @@ async function exchangeCustomToken(
   const localId = safeString(body?.localId);
   if (!idToken) throw new Error('HANDOFF_IDENTITY_MISMATCH');
   if (localId && localId !== payload.userId) throw new Error('HANDOFF_IDENTITY_MISMATCH');
-  return idToken;
+  return {idToken,refreshToken:safeString(body.refreshToken),expiresIn:Number(body.expiresIn)||3600};
 }
 
 function mapCanonicalSessionToContext(
@@ -254,20 +255,51 @@ async function requestCanonicalSession(
   return mapCanonicalSessionToContext(payload, organizationId || null, expectedUid);
 }
 
+/** Refresh credentials without changing the session object or clearing tenant-scoped UI state. */
+export async function freshConnectToken(session: LiveConnectSession, forceRefresh = false): Promise<string> {
+  return session.getIdToken ? session.getIdToken(forceRefresh) : session.idToken;
+}
+
+function createHandoffTokenSource(initial:{idToken:string;refreshToken:string;expiresIn:number},uid:string,apiKey:string,fetchFn:typeof fetch,now:()=>number) {
+  let token=initial.idToken, refreshToken=initial.refreshToken, expiresAt=now()+initial.expiresIn*1000;
+  let pending:Promise<string>|undefined;
+  return async (force=false):Promise<string>=>{
+    if(pending)return pending;
+    if(!force && now()<expiresAt-60_000)return token;
+    if(!refreshToken)throw new Error('IDENTITY_REQUIRED');
+    pending=(async()=>{
+      const response=await fetchFn('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(apiKey),{
+        method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
+        body:new URLSearchParams({grant_type:'refresh_token',refresh_token:refreshToken}),cache:'no-store',
+      });
+      const body=await response.json().catch(()=>({})) as any;
+      const next=safeString(body.id_token), nextRefresh=safeString(body.refresh_token), duration=Number(body.expires_in);
+      if(!response.ok||safeString(body.user_id)!==uid||!next||!nextRefresh||!Number.isFinite(duration)||duration<=0)throw new Error('IDENTITY_REQUIRED');
+      token=next;refreshToken=nextRefresh;expiresAt=now()+duration*1000;
+      return token;
+    })();
+    try{return await pending;}finally{pending=undefined;}
+  };
+}
+
 function createLiveSession(params: {
   idToken: string;
   expectedUid: string;
   context: EffectiveEcosystemContext;
   entrySource: 'handoff' | 'direct';
   organizationSelectionRequired?: boolean;
+  tokenSource?: (forceRefresh?:boolean)=>Promise<string>;
   fetchFn: typeof fetch;
 }): LiveConnectSession {
-  const { idToken, expectedUid, context, entrySource, fetchFn } = params;
+  const { idToken, expectedUid, context, entrySource, fetchFn, tokenSource } = params;
+  let latestToken=idToken;
+  const getIdToken=async(forceRefresh=false)=>{ if(tokenSource)latestToken=await tokenSource(forceRefresh);return latestToken; };
   const organizationSelectionRequired = params.organizationSelectionRequired === true;
   const organizationId = context.activeOrganization.id;
 
   return {
-    idToken,
+    get idToken(){return latestToken;},
+    getIdToken,
     expectedOrganizationId: organizationId,
     entrySource,
     organizationSelectionRequired,
@@ -275,10 +307,11 @@ function createLiveSession(params: {
     async selectOrganization(nextOrganizationId) {
       const allowed = context.availableOrganizations.some((organization) => organization.id === nextOrganizationId);
       if (!allowed) throw new Error('ORGANIZATION_ACCESS_DENIED');
-      const nextContext = await requestCanonicalSession(idToken, expectedUid, fetchFn, nextOrganizationId);
+      const nextContext = await requestCanonicalSession(await getIdToken(), expectedUid, fetchFn, nextOrganizationId);
       try { localStorage.setItem('mn_connect_last_org_id', nextOrganizationId); } catch {}
       return createLiveSession({
-        idToken,
+        idToken:latestToken,
+        tokenSource,
         expectedUid,
         context: nextContext,
         entrySource,
@@ -290,7 +323,7 @@ function createLiveSession(params: {
       const response = await fetchFn('/api/core/message', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${idToken}`,
+          Authorization: `Bearer ${await getIdToken()}`,
           'Content-Type': 'application/json',
           Accept: 'application/json',
           'Cache-Control': 'no-store',
@@ -339,13 +372,16 @@ export async function bootstrapLiveConnectSession(
 
     const handoff = decodeHandoff(encoded, deps.now());
     const apiKey = await resolveFirebaseApiKey(deps);
-    const idToken = await exchangeCustomToken(handoff, apiKey, deps.fetchFn);
+    const exchange = await exchangeCustomToken(handoff, apiKey, deps.fetchFn);
+    const idToken=exchange.idToken;
+    const tokenSource=createHandoffTokenSource(exchange,handoff.userId,apiKey,deps.fetchFn,deps.now);
     const context = await requestCanonicalSession(idToken, handoff.userId, deps.fetchFn, handoff.orgId);
     return createLiveSession({
       idToken,
       expectedUid: handoff.userId,
       context,
       entrySource: 'handoff',
+      tokenSource,
       fetchFn: deps.fetchFn,
     });
   }
@@ -371,6 +407,11 @@ export async function bootstrapLiveConnectSession(
     expectedUid: identity.uid,
     context,
     entrySource: 'direct',
+    tokenSource: async(forceRefresh=false)=>{
+      const refreshed=await deps.restoreDirectIdentity!(forceRefresh);
+      if(!refreshed||refreshed.uid!==identity.uid||!refreshed.idToken)throw new Error('IDENTITY_REQUIRED');
+      return refreshed.idToken;
+    },
     organizationSelectionRequired: context.availableOrganizations.length > 1 && !rememberedIsEligible,
     fetchFn: deps.fetchFn,
   });

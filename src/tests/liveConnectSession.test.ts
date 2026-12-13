@@ -1,4 +1,4 @@
-import { bootstrapLiveConnectSession } from '../core/client/liveConnectSession';
+import { bootstrapLiveConnectSession, freshConnectToken } from '../core/client/liveConnectSession';
 import { buildHubConnectLaunchUrl, shouldRedirectToHubConnectLaunch } from '../core/client/connectLaunchBridge';
 
 let passed = 0;
@@ -320,3 +320,34 @@ ok(shouldRedirectToHubConnectLaunch('HANDOFF_INVALID'), 'invalid handoff is disc
 ok(!shouldRedirectToHubConnectLaunch('ORGANIZATION_ACCESS_DENIED'), 'authorization denial never becomes a redirect loop');
 
 console.log(`✅ Passed ${passed} / ${total} tests.`);
+
+{
+  let currentUid='direct-user',token='first-token';
+  const session=await bootstrapLiveConnectSession({
+    locationHref:'https://connect.example/start',replaceUrl:()=>{},now:()=>now,configuredApiKey:'public-api-key',
+    restoreDirectIdentity:async()=>({uid:currentUid,idToken:token}),
+    fetchFn:(async()=>new Response(JSON.stringify({success:true,user:{uid:'direct-user'},activeOrganizationId:'org-1',activeOrganization:{id:'org-1'}}),{status:200})) as typeof fetch,
+  });
+  token='renewed-token';
+  equal(await freshConnectToken(session),'renewed-token','direct requests use current identity, not bootstrap token');
+  equal(session.idToken,'renewed-token','legacy readers see most recent token');
+  currentUid='other-user';
+  let rejected=false;try{await freshConnectToken(session,true);}catch(e){rejected=(e as Error).message==='IDENTITY_REQUIRED';}
+  ok(rejected,'refresh refuses a changed principal');
+}
+{
+  let clock=now,refreshes=0;
+  const session=await bootstrapLiveConnectSession({
+    locationHref:'https://connect.example/start?ecosystem_ctx='+encodeURIComponent(encoded),replaceUrl:()=>{},now:()=>clock,configuredApiKey:'public-api-key',
+    fetchFn:(async(input:any)=>{
+      const url=String(input);
+      if(url.includes('identitytoolkit.googleapis.com'))return new Response(JSON.stringify({idToken:'first-token',refreshToken:'private-refresh',expiresIn:'3600',localId:'user-1'}),{status:200});
+      if(url.includes('securetoken.googleapis.com')){refreshes++;return new Response(JSON.stringify({id_token:'new-token',refresh_token:'new-refresh',expires_in:'3600',user_id:'user-1'}),{status:200});}
+      return new Response(JSON.stringify({success:true,user:{uid:'user-1'},activeOrganizationId:'org-1',activeOrganization:{id:'org-1'}}),{status:200});
+    }) as typeof fetch,
+  });
+  clock+=3600000;
+  const tokens=await Promise.all([freshConnectToken(session),freshConnectToken(session)]);
+  equal(tokens.join(','),'new-token,new-token','handoff refresh returns current token to parallel calls');
+  equal(refreshes,1,'parallel refresh is single flight');
+}

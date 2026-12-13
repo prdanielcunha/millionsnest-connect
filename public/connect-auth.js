@@ -85,14 +85,14 @@ function waitForUser(auth) {
   });
 }
 
-async function restore() {
+async function restore(forceRefresh = true) {
   const auth = await getConnectAuth();
   // The direct Google flow now uses popup authentication. Reading a redirect
   // result on every page load can reintroduce Safari cross-origin storage
   // failures even after a successful popup login.
   const user = auth.currentUser || await waitForUser(auth);
   if (!user) return null;
-  return { uid: user.uid, idToken: await user.getIdToken(true) };
+  return { uid: user.uid, idToken: await user.getIdToken(forceRefresh) };
 }
 
 async function signInGoogle() {

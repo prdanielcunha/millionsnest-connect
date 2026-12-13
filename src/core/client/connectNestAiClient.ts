@@ -1,6 +1,6 @@
 import { createNestAiClient, type Locale } from '@millionsnest/ai';
 import type { LanguageCode } from '../../types';
-import type { LiveConnectSession, LiveCoreResponse } from './liveConnectSession';
+import { freshConnectToken, type LiveConnectSession, type LiveCoreResponse } from './liveConnectSession';
 import type { LiveInboxMessage } from './liveInboxClient';
 import { getConnectAppCheckToken } from './connectDirectAuth';
 
@@ -15,7 +15,7 @@ function clientFor(session: LiveConnectSession, language: LanguageCode) {
     appId: 'connect',
     organizationId: session.expectedOrganizationId,
     locale: localeOf(language),
-    getFirebaseIdToken: async () => session.idToken,
+    getFirebaseIdToken: () => freshConnectToken(session),
     getAppCheckToken: getConnectAppCheckToken,
     baseUrl: 'https://ai.millionsnest.com/v1/',
     hubBaseUrl: 'https://www.millionsnest.com/',

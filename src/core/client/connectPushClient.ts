@@ -1,4 +1,4 @@
-import type { LiveConnectSession } from './liveConnectSession';
+import { freshConnectToken, type LiveConnectSession } from './liveConnectSession';
 
 export type InboxUnreadMarkers = Record<string, { eventId: string; evidenceRef: string }>;
 export type PushDeviceStatus = { publicKey: string; devices: PushDeviceView[]; deliveryMode?: 'test' | 'live'; operatorEligible?: boolean };
@@ -36,7 +36,7 @@ export class ConnectPushClient {
   private async request(method: string, body?: unknown, id = '') {
     const query = method === 'GET' ? `?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}` : '';
     const response = await fetch(`/api/core/inbox/push${id ? '/' + encodeURIComponent(id) : ''}${query}`, {
-      method, cache: 'no-store', headers: { Authorization: `Bearer ${this.session.idToken}`, 'Content-Type': 'application/json' },
+      method, cache: 'no-store', headers: { Authorization: `Bearer ${await freshConnectToken(this.session)}`, 'Content-Type': 'application/json' },
       ...(method !== 'GET' ? { body: JSON.stringify({ organizationId: this.session.expectedOrganizationId, ...(body as object || {}) }) } : {}),
     });
     if (!response.ok) {

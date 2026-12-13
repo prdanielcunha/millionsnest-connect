@@ -565,6 +565,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [timelineLoading, setTimelineLoading] = useState(false);
+  const [timelineError,setTimelineError]=useState('');
+  const [timelineReload,setTimelineReload]=useState(0);
+  const timelineScope=useRef('');
   const [olderCursor, setOlderCursor] = useState<string | null>(null);
   const [olderLoading, setOlderLoading] = useState(false);
   const timelineSequenceRef = useRef(0);
@@ -713,11 +716,16 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
 
   useEffect(() => {
     const sequence = ++timelineSequenceRef.current;
-    setOlderCursor(null);
+    const scope=session.expectedOrganizationId+':'+session.context.user.uid+':'+selectedId;
+    if(timelineScope.current!==scope){
+      timelineScope.current=scope;
+      setOlderCursor(null);
+      setTimelineContact(null);
+      setMessages([]);
+      setContextView('summary');
+    }
     setOlderLoading(false);
-    setTimelineContact(null);
-    setMessages([]);
-    setContextView('summary');
+    setTimelineError('');
     if (!selectedId) {
       setTimelineLoading(false);
       return;
@@ -735,14 +743,14 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       })
       .catch((e) => {
         if (!cancelled && sequence === timelineSequenceRef.current) {
-          setError(e instanceof Error ? e.message : 'INBOX_MESSAGES_FAILED');
+          setTimelineError(e instanceof Error ? e.message : 'INBOX_MESSAGES_FAILED');
         }
       })
       .finally(() => {
         if (!cancelled && sequence === timelineSequenceRef.current) setTimelineLoading(false);
       });
     return () => { cancelled = true; timelineSequenceRef.current += 1; };
-  }, [client, selectedId]);
+  }, [client, selectedId, timelineReload]);
 
   useEffect(() => {
     setInternalNotes([]);
@@ -976,9 +984,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
           timelineSequenceRef.current += 1;
           setMessages(timeline.messages);
           setOlderCursor(timeline.olderCursor);
+          setTimelineError('');
         }
       } catch {
-        if (selectedScopeRef.current === draftKey) setError(t.refreshFailed);
+        if (selectedScopeRef.current === draftKey) setTimelineError(t.refreshFailed);
       }
     } catch (e) {
       // Preserve requestId after uncertain network outcomes; backend idempotency
@@ -1348,7 +1357,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       {error && (
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-[#FF9AA7]/20 bg-[#FF9AA7]/[0.06] px-4 py-3 text-xs text-[#FFD0D5]">
           <CircleAlert size={15} className="mt-0.5 shrink-0" />
-          <span>{error}</span>
+          <span>{/^(IDENTITY_REQUIRED|AUTH_REQUIRED|SESSION_EXPIRED)$/.test(error) ? (currentLang==='pt-BR'?'Sua sessão precisa ser confirmada. Atualize a página se o problema persistir.':currentLang==='es-ES'?'Tu sesión debe confirmarse. Actualiza la página si el problema continúa.':'Your session needs confirmation. Refresh the page if the issue persists.') : error}</span>
         </div>
       )}
       {notice && (
@@ -1592,10 +1601,14 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   }}
                   className="connect-focus relative min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none] bg-[radial-gradient(ellipse_at_top_right,#16232F_0%,transparent_64%)] px-3 py-3 sm:px-6 sm:py-4"
                 >
-                  {timelineLoading ? (
+                  {timelineError && <div role="alert" className="mb-3 rounded-lg border border-[#FF9AA7]/30 bg-[#FF9AA7]/[0.06] p-3 text-xs text-[#FFD0D5]">
+                    <p>{currentLang==='pt-BR'?'Não foi possível atualizar o histórico. As mensagens existentes foram preservadas.':currentLang==='es-ES'?'No se pudo actualizar el historial. Se conservaron los mensajes existentes.':'Could not refresh history. Existing messages were preserved.'}</p>
+                    <button type="button" onClick={()=>setTimelineReload(x=>x+1)} disabled={timelineLoading} className="mt-2 min-h-10 rounded-lg border border-[#315064] px-3">{currentLang==='pt-BR'?'Recarregar conversa':currentLang==='es-ES'?'Recargar conversación':'Reload conversation'}</button>
+                  </div>}
+                  {timelineLoading && messages.length===0 ? (
                     <div className="grid min-h-full place-items-center text-[#687C91]"><Loader2 size={20} className="animate-spin" /></div>
                   ) : messages.length === 0 ? (
-                    <div className="grid min-h-full place-items-center px-6 text-center text-xs text-[#667A90]">{t.noMessages}</div>
+                    timelineError ? null : <div className="grid min-h-full place-items-center px-6 text-center text-xs text-[#667A90]">{t.noMessages}</div>
                   ) : (
                     <div className="mx-auto max-w-[44rem] space-y-2.5 pb-1">
                       {olderCursor && (

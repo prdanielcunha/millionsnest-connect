@@ -1,6 +1,6 @@
 import type { WhatsAppContentIssue } from '../channels/whatsappOfficial';
 import type { SupportContext } from '../routing/supportIntake';
-import type { LiveConnectSession } from './liveConnectSession';
+import { freshConnectToken, type LiveConnectSession } from './liveConnectSession';
 
 export type LiveInboxReadiness = {
   organizationId: string;
@@ -84,8 +84,21 @@ export class LiveInboxClient {
     };
   }
 
+  /** Retry only safe reads after a confirmed authentication rejection. Never replay an outbound message. */
+  private async request(input:string,init:RequestInit={}):Promise<Response> {
+    const execute=async(force=false)=>{
+      const token=await freshConnectToken(this.session,force);
+      const headers=new Headers(init.headers);
+      headers.set('Authorization','Bearer '+token);
+      return fetch(input,{...init,headers});
+    };
+    const response=await execute();
+    if((init.method??'GET').toUpperCase()==='GET'&&response.status===401&&this.session.getIdToken) return execute(true);
+    return response;
+  }
+
   async listConversations(limit = 50): Promise<LiveInboxConversation[]> {
-    const response = await fetch(
+    const response = await this.request(
       `/api/core/inbox/conversations?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&includeContact=1&limit=${Math.max(1, Math.min(limit, 100))}`,
       {
         method: 'GET',
@@ -101,7 +114,7 @@ export class LiveInboxClient {
     query: string,
     limit = 20,
   ): Promise<{ enabled: boolean; conversations: LiveInboxConversation[] }> {
-    const response = await fetch(
+    const response = await this.request(
       `/api/core/inbox/conversations/search?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&q=${encodeURIComponent(query)}&limit=${Math.max(1, Math.min(limit, 30))}`,
       { method: 'GET', headers: this.headers(), cache: 'no-store' },
     );
@@ -117,7 +130,7 @@ export class LiveInboxClient {
     cursor = '',
   ): Promise<{ conversations: LiveInboxConversation[]; nextCursor: string | null }> {
     const url = `/api/core/inbox/conversations?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&includeContact=1&limit=${Math.max(1, Math.min(limit, 100))}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
-    const response = await fetch(url, {
+    const response = await this.request(url, {
       method: 'GET',
       headers: this.headers(),
       cache: 'no-store',
@@ -131,7 +144,7 @@ export class LiveInboxClient {
   }
 
   async getConversation(conversationId: string): Promise<LiveInboxConversation> {
-    const response = await fetch(`/api/core/inbox/threads/${encodeURIComponent(conversationId)}?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}`, {
+    const response = await this.request(`/api/core/inbox/threads/${encodeURIComponent(conversationId)}?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}`, {
       headers: this.headers(), cache: 'no-store',
     });
     const result = await parse(response);
@@ -140,7 +153,7 @@ export class LiveInboxClient {
   }
 
   async listMessages(conversationId: string, limit = 100): Promise<LiveInboxMessage[]> {
-    const response = await fetch(
+    const response = await this.request(
       `/api/core/inbox/threads/${encodeURIComponent(conversationId)}/messages?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&limit=${Math.max(1, Math.min(limit, 200))}`,
       {
         method: 'GET',
@@ -158,7 +171,7 @@ export class LiveInboxClient {
     cursor = '',
   ): Promise<{ messages: LiveInboxMessage[]; olderCursor: string | null; contact?: LiveInboxConversation['contact'] }> {
     const url = `/api/core/inbox/threads/${encodeURIComponent(conversationId)}/messages?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&includeContact=1&limit=${Math.max(1, Math.min(limit, 200))}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
-    const response = await fetch(url, {
+    const response = await this.request(url, {
       method: 'GET',
       headers: this.headers(),
       cache: 'no-store',
@@ -182,7 +195,7 @@ export class LiveInboxClient {
     messageId: string;
     deliveryStatus: 'sent';
   }> {
-    const response = await fetch(
+    const response = await this.request(
       `/api/core/inbox/threads/${encodeURIComponent(input.conversationId)}/reply`,
       {
         method: 'POST',
@@ -202,7 +215,7 @@ export class LiveInboxClient {
 
   async downloadAttachment(conversationId: string, messageId: string, signal: AbortSignal) {
     const query = new URLSearchParams({ organizationId: this.session.expectedOrganizationId });
-    const response = await fetch(
+    const response = await this.request(
       `/api/core/inbox/threads/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/media?${query}`,
       { headers: this.headers(), cache: 'no-store', signal },
     );
@@ -214,7 +227,7 @@ export class LiveInboxClient {
 
   async sendAttachment(conversationId: string, requestId: string, file: File, mime: string): ReturnType<LiveInboxClient['sendReply']> {
     const query = new URLSearchParams({ organizationId: this.session.expectedOrganizationId, requestId });
-    const response = await fetch(
+    const response = await this.request(
       `/api/core/inbox/threads/${encodeURIComponent(conversationId)}/reply-attachment?${query}`,
       { method: 'POST', cache: 'no-store', headers: {
         ...this.headers(), 'Content-Type': mime, 'X-Connect-File-Name': encodeURIComponent(file.name),
@@ -224,7 +237,7 @@ export class LiveInboxClient {
   }
 
   async listOperators(): Promise<LiveInboxOperator[]> {
-    const response = await fetch(
+    const response = await this.request(
       `/api/core/inbox/operators?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}`, {
         method: 'GET',
         headers: this.headers(),
@@ -242,7 +255,7 @@ export class LiveInboxClient {
     evidenceRef: string;
     assigneeRef?: string;
   }): Promise<{ outcome: 'appended' | 'duplicate'; thread: LiveInboxConversation }> {
-    const response = await fetch(
+    const response = await this.request(
       `/api/core/inbox/threads/${encodeURIComponent(input.conversationId)}/actions`,
       {
         method: 'POST',
@@ -265,7 +278,7 @@ export class LiveInboxClient {
   }
 
   async listInternalNotes(conversationId: string): Promise<LiveInboxInternalNote[]> {
-    const response = await fetch(
+    const response = await this.request(
       `/api/core/inbox/threads/${encodeURIComponent(conversationId)}/notes?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}`, {
         method: 'GET',
         headers: this.headers(),
@@ -281,7 +294,7 @@ export class LiveInboxClient {
     requestId: string;
     body: string;
   }): Promise<{ outcome: 'created' | 'duplicate'; note: LiveInboxInternalNote }> {
-    const response = await fetch(
+    const response = await this.request(
       `/api/core/inbox/threads/${encodeURIComponent(input.conversationId)}/notes`, {
         method: 'POST',
         headers: { ...this.headers(), 'Content-Type': 'application/json' },
@@ -296,7 +309,7 @@ export class LiveInboxClient {
   }
 
   async getReadiness(): Promise<LiveInboxReadiness> {
-    const response = await fetch(
+    const response = await this.request(
       `/api/core/inbox/readiness?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}`,
       {
         method: 'GET',

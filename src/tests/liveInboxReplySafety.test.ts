@@ -30,3 +30,25 @@ assert.equal(timelineDayKey(now.toISOString(), 'pt-BR'), timelineDayKey(now.toIS
 assert.notEqual(timelineDayKey(yesterday.toISOString(), 'pt-BR'), timelineDayKey(now.toISOString(), 'pt-BR'));
 assert.equal(timelineDayLabel('invalid', 'pt-BR', 'Hoje', now), '—');
 console.log('Live Inbox reply idempotency and calendar labels: passed');
+
+import { LiveInboxClient } from '../core/client/liveInboxClient';
+import type { LiveConnectSession } from '../core/client/liveConnectSession';
+{
+  const originalFetch=globalThis.fetch;
+  let token='old',calls=0,forced=0;
+  const session={idToken:'stale',expectedOrganizationId:'org-a',getIdToken:async(force=false)=>{if(force){forced++;token='fresh';}return token;}} as LiveConnectSession;
+  try{
+    globalThis.fetch=(async(_url,init)=>{
+      calls++;
+      const auth=new Headers(init?.headers).get('Authorization');
+      if(auth==='Bearer old')return new Response(JSON.stringify({code:'IDENTITY_REQUIRED'}),{status:401});
+      assert.equal(auth,'Bearer fresh');
+      return new Response(JSON.stringify({messages:[],olderCursor:null}),{status:200});
+    }) as typeof fetch;
+    await new LiveInboxClient(session).listMessagesPage('conversation-1');
+    assert.equal(calls,2);assert.equal(forced,1);
+    token='old';calls=0;forced=0;
+    await assert.rejects(new LiveInboxClient(session).sendReply({conversationId:'conversation-1',requestId:'request-1',text:'Olá'}),/IDENTITY_REQUIRED/);
+    assert.equal(calls,1);assert.equal(forced,0,'never replay outgoing write');
+  }finally{globalThis.fetch=originalFetch;}
+}

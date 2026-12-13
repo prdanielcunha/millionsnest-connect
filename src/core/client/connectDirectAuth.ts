@@ -5,7 +5,7 @@ export type ConnectDirectIdentity = {
 };
 
 type ConnectFirebaseAuthBridge = {
-  restore(): Promise<ConnectDirectIdentity | null>;
+  restore(forceRefresh?: boolean): Promise<ConnectDirectIdentity | null>;
   signInGoogle(): Promise<void>;
   signOut(): Promise<void>;
   getAppCheckToken(): Promise<string>;
@@ -26,8 +26,8 @@ async function bridge(timeoutMs = 12_000): Promise<ConnectFirebaseAuthBridge> {
   return window.ConnectFirebaseAuth;
 }
 
-export async function restoreConnectDirectIdentity(): Promise<ConnectDirectIdentity | null> {
-  return (await bridge()).restore();
+export async function restoreConnectDirectIdentity(forceRefresh = true): Promise<ConnectDirectIdentity | null> {
+  return (await bridge()).restore(forceRefresh);
 }
 
 export async function startConnectGoogleSignIn(): Promise<void> {
