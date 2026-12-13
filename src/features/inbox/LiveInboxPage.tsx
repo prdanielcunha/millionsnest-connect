@@ -1,4 +1,5 @@
 import { useInboxLongPress } from './useInboxLongPress';
+import { InboxSmartComposer } from './InboxSmartComposer';
 import { InboxKnowledgePanel } from './InboxKnowledgePanel';
 import { relevantInboxKnowledge,findInboxKnowledgeCandidates } from '../../core/knowledge/inboxKnowledge';
 import type {InboxReplyStyle} from '../../core/client/inboxReplyStyle';
@@ -1870,23 +1871,11 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               onClick={() => setAttachment(null)}><X size={16} /></button>
                           </div>
                         )}
-                        <textarea
-                          ref={replyInputRef}
-                          value={replyText}
-                          disabled={Boolean(selectedAttachment) || recordingScope === draftKey}
-                          title={selectedAttachment ? mediaCopy.pending : undefined}
-                          aria-label={t.replyPlaceholder}
-                          onChange={(event) => {
-                            const next = event.target.value.slice(0, 4096);
-                            if (pendingReplyRef.current?.scopeKey === draftKey && pendingReplyRef.current.text !== next.trim()) {
-                              pendingReplyRef.current = null;
-                            }
-                            setDrafts((current) => ({ ...current, [draftKey]: next }));
-                          }}
-                          placeholder={t.replyPlaceholder}
-                          rows={1}
-                          className="block max-h-28 w-full resize-none [field-sizing:content] bg-transparent px-2 py-1.5 text-base leading-6 text-[#EEF4F8] outline-none placeholder:text-[#9AABBC] md:text-sm"
-                        />
+                        <InboxSmartComposer key={session.context.user.uid+':'+draftKey+':'+(selected.supportContext?.product??'unknown')} client={client} conversation={selected} uid={session.context.user.uid} lang={currentLang} value={replyText} inputRef={replyInputRef} disabled={Boolean(selectedAttachment)||recordingScope===draftKey||replySending} placeholder={t.replyPlaceholder} title={selectedAttachment?mediaCopy.pending:undefined} onChange={next=>{
+                          if(pendingReplyRef.current?.scopeKey===draftKey&&pendingReplyRef.current.text!==next.trim())pendingReplyRef.current=null;
+                          invalidateSuggestion();
+                          setDrafts(current=>({...current,[draftKey]:next}));
+                        }}/>
                         <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[#27394B] pt-2">
                           <label className="connect-focus relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg text-[#B8EEF7] hover:bg-white/[0.06] focus-within:ring-2 focus-within:ring-[#66D9EF]" title={mediaCopy.attach}>
                             <Paperclip size={17} aria-hidden="true" />

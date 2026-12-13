@@ -153,3 +153,26 @@ import {safeAutomaticKnowledge,exactAutomaticKnowledge,inboxKnowledgeQuestionKey
  assert.equal(safeAutomaticKnowledge('Qual o preço do convite?','O preço é combinado com a equipe.'),false);
  assert.equal(safeAutomaticKnowledge(question,'O convite custa R$ 200 e será entregue amanhã.'),false);
 }
+
+import {composerTokenAt,insertComposerValue,composerReferences,composerMacros,filterComposerItems,macroStorageKey,validPersonalMacro,parsePersonalMacros} from '../core/client/inboxComposerCommands';
+{
+ const draft='Confira @site quando puder';
+ const token=composerTokenAt(draft,13)!;
+ assert.equal(token.trigger,'@');assert.equal(token.query,'site');
+ assert.equal(insertComposerValue(draft,token,'https://example.com')?.text,'Confira https://example.com quando puder');
+ assert.equal(composerTokenAt('teste@email.com',15),null);
+ assert.equal(composerTokenAt('https://example.com',19),null);
+ assert.equal(composerTokenAt('Olá /obrigado',13)?.trigger,'/');
+ assert.equal(filterComposerItems(composerReferences('lumevia','pt-BR'),'site')[0].product,'lumevia');
+ assert.equal(filterComposerItems(composerReferences('musicscale','pt-BR'),'site')[0].product,'musicscale');
+ assert.equal(filterComposerItems(composerReferences(undefined,'pt-BR'),'instagram')[0].value,'https://www.instagram.com/lumeviastudio/');
+ assert.equal(composerReferences(undefined,'pt-BR').some(x=>x.product==='nestfinance'),false);
+ assert.equal(composerReferences('nestfinance','pt-BR')[0].product,'nestfinance');
+ assert.notEqual(macroStorageKey('a','org','hub'),macroStorageKey('b','org','hub'));
+ assert.notEqual(macroStorageKey('a','org','hub'),macroStorageKey('a','org','lumevia'));
+ assert.equal(validPersonalMacro('obrigado','Obrigado pelo contato!'),true);
+ assert.equal(validPersonalMacro('cliente','Ligue 43999999999'),false);
+ assert.equal(parsePersonalMacros('[{"id":"a","name":"ok","body":"Obrigado!"}]').length,1);
+ assert.equal(composerMacros('lumevia','pt-BR',[],[])[0].id,'builtin:event');
+ assert.equal(insertComposerValue('x'.repeat(4095)+'@',{trigger:'@',query:'',start:4095,end:4096},'abc'),null);
+}
