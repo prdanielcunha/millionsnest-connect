@@ -12,7 +12,7 @@ function localeOf(language: LanguageCode): Locale {
   return 'pt-BR';
 }
 
-function clientFor(session: LiveConnectSession, language: LanguageCode) {
+function clientFor(session: LiveConnectSession, language: LanguageCode, timeoutMs=25000) {
   return createNestAiClient({
     appId: 'connect',
     organizationId: session.expectedOrganizationId,
@@ -21,7 +21,7 @@ function clientFor(session: LiveConnectSession, language: LanguageCode) {
     getAppCheckToken: getConnectAppCheckToken,
     baseUrl: 'https://ai.millionsnest.com/v1/',
     hubBaseUrl: 'https://www.millionsnest.com/',
-    fetcher: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(25000) }),
+    fetcher: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(timeoutMs) }),
   });
 }
 
@@ -52,12 +52,13 @@ export class ConnectNestAiClient {
     currentDraft?: string;
     style?:InboxReplyStyle;
     replyToMessageId?: string;
+    transcripts?:Readonly<Record<string,string>>;
     approvedKnowledge?: {question:string;answer:string}[];
     teamName: string;
     operationalContext?: Pick<LiveCoreResponse, 'humanSummary' | 'data'> | null;
   }): Promise<string> {
     const client = clientFor(this.session, this.language);
-    const context = buildInboxSuggestionContext(input.messages,input.replyToMessageId);
+    const context = buildInboxSuggestionContext(input.messages,input.replyToMessageId,input.transcripts);
 
     // A suggestion is a single reviewed draft. Use the structured HTTP response
     // instead of depending on streaming events or the extra ai:stream grant.
@@ -89,7 +90,7 @@ export class ConnectNestAiClient {
     mimeType: 'audio/webm' | 'audio/wav' | 'audio/mpeg' | 'audio/mp4' | 'audio/ogg';
     fileName?: string;
   }): Promise<string> {
-    const response = await clientFor(this.session, this.language).transcribe<{ text: string }>(
+    const response = await clientFor(this.session, this.language, 65000).transcribe<{ text: string }>(
       'connect.audio.transcribe',
       {
         audioBase64: input.audioBase64,

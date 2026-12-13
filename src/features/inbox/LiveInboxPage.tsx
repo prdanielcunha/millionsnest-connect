@@ -2,6 +2,7 @@ import { useInboxLongPress } from './useInboxLongPress';
 import { InboxKnowledgePanel } from './InboxKnowledgePanel';
 import { relevantInboxKnowledge,findInboxKnowledgeCandidates } from '../../core/knowledge/inboxKnowledge';
 import type {InboxReplyStyle} from '../../core/client/inboxReplyStyle';
+import {inboxAudioPayload} from '../../core/client/inboxAudioPayload';
 import { InboxMessageAttachment } from './InboxMessageAttachment';
 import { InboxAudioRecorder, InboxAttachmentPreview } from './InboxAudioRecorder';
 import { whatsappUploadFormat, whatsappUploadFormats, mediaMime } from '../../core/channels/whatsappMedia';
@@ -562,6 +563,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const [timelineContact,setTimelineContact] = useState<{conversationId:string; contact:NonNullable<LiveInboxConversation['contact']>} | null>(null);
   const [readStatusReady,setReadStatusReady] = useState(false);
   const [messages, setMessages] = useState<LiveInboxMessage[]>([]);
+  const [audioResults,setAudioResults]=useState<Record<string,{text?:string;error?:string;busy?:boolean}>>({});
+  const audioScopeRef=useRef('');
+  const audioTasks=useRef(new Map<string,Promise<string>>());
   const [filter, setFilter] = useState<ConversationFilter>('all');
   const [query, setQuery] = useState('');
   const [remoteConversations, setRemoteConversations] = useState<LiveInboxConversation[]>([]);
@@ -621,6 +625,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const loadSequenceRef = useRef(0);
   const selectedScopeRef = useRef('');
   selectedScopeRef.current = `${session.expectedOrganizationId}:${selectedId}`;
+  audioScopeRef.current = `${session.context.user.uid}:${selectedScopeRef.current}`;
 
   const contentReady = readiness?.foundations.some(
     (item) => item.id === 'message_content_store' && item.status === 'ready',
@@ -706,6 +711,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     pendingNoteAttemptRef.current = null;
     setDrafts({});
     setKnowledgeOpen(null);
+    setAudioResults({});audioTasks.current.clear();
     setThreadActing(false);
     closeActionMenu();
     setQuote(null);setMessageMenu('');setHistorySearch(false);setHistoryQuery('');setGalleryOnly(false);reactionAttempt.current=null;
@@ -753,6 +759,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       setMessages([]);
       setContextView('summary');
       setMessageMenu('');setHistorySearch(false);setHistoryQuery('');setGalleryOnly(false);
+      setAudioResults({});audioTasks.current.clear();
       invalidateSuggestion();
     }
     setOlderLoading(false);
@@ -957,6 +964,30 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     setQuote({scope:draftKey,message});
     setMessageMenu('');
   };
+  const transcribeMessage=async(message:LiveInboxMessage):Promise<string>=>{
+    if(!selected||!canManage||message.channel!=='whatsapp'||message.messageType!=='audio'||!message.attachment||!messages.some(item=>item.messageId===message.messageId))throw new Error('INBOX_AUDIO_UNAVAILABLE');
+    const scope=audioScopeRef.current,key=scope+':'+message.messageId;
+    const existing=audioResults[message.messageId]?.text;if(existing)return existing;
+    const pending=audioTasks.current.get(key);if(pending)return pending;
+    setAudioResults(current=>({...current,[message.messageId]:{busy:true}}));
+    const task=(async()=>{
+      try{
+        const {blob}=await client.downloadAttachment(selected.conversationId,message.messageId,AbortSignal.timeout(30000));
+        if(audioScopeRef.current!==scope)throw new Error('INBOX_AUDIO_SCOPE_CHANGED');
+        const payload=await inboxAudioPayload(blob);
+        if(audioScopeRef.current!==scope)throw new Error('INBOX_AUDIO_SCOPE_CHANGED');
+        const text=(await nestAi.transcribeAudio(payload)).slice(0,12000);
+        if(audioScopeRef.current!==scope)throw new Error('INBOX_AUDIO_SCOPE_CHANGED');
+        setAudioResults(current=>({...current,[message.messageId]:{text}}));
+        return text;
+      }catch(e){
+        if(audioScopeRef.current===scope)setAudioResults(current=>({...current,[message.messageId]:{error:e instanceof Error&&/^INBOX_AUDIO_[A-Z_]+$/.test(e.message)?e.message:'INBOX_AUDIO_TRANSCRIPTION_FAILED'}}));
+        throw e;
+      }
+    })();
+    audioTasks.current.set(key,task);
+    try{return await task;}finally{if(audioTasks.current.get(key)===task)audioTasks.current.delete(key);}
+  };
   const suggestReply = async (target:LiveInboxMessage|null=activeQuote, fromMenu=false, style:InboxReplyStyle='standard', revisionDraft?:string) => {
     if (!selected || (!fromMenu&&aiSuggesting) || messages.length === 0 || !isOpenConversation(selected) || !humanReplyReady || !canManage || replySending || selectedAttachment || recordingScope===draftKey) return;
     if(target&&!messages.some(message=>message.messageId===target.messageId))return;
@@ -977,11 +1008,16 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     setNotice('');
     const requestedScope = draftKey;
     try {
+      const transcripts:Record<string,string>={};
+      for(const [id,value] of Object.entries(audioResults))if(value.text&&messages.some(m=>m.messageId===id))transcripts[id]=value.text;
+      if(focus?.messageType==='audio'&&focus.attachment&&!transcripts[focus.messageId]&&style!=='polish')transcripts[focus.messageId]=await transcribeMessage(focus);
+      if(selectedScopeRef.current!==requestedScope||sequence!==suggestionSequence.current)return;
       let approvedKnowledge:{question:string;answer:string}[]=[];
-      try { const entries=await client.listKnowledge(selected.conversationId); approvedKnowledge=relevantInboxKnowledge(entries,(target??latestInbound)?.body??'').map(({question,answer})=>({question,answer})); } catch { /* Knowledge is optional; do not block ordinary replies. */ }
+      try { const entries=await client.listKnowledge(selected.conversationId); approvedKnowledge=relevantInboxKnowledge(entries,focus?(transcripts[focus.messageId]||focus.body||''):'').map(({question,answer})=>({question,answer})); } catch { /* Knowledge is optional; do not block ordinary replies. */ }
       if(selectedScopeRef.current!==requestedScope||sequence!==suggestionSequence.current)return;
       const text = await nestAi.suggestReply({
         approvedKnowledge,
+        transcripts,
         conversationId: selected.conversationId,
         messages,
         currentDraft: revisionDraft ?? replyText,
@@ -1731,6 +1767,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                   : 'rounded-bl-md bg-[#192635]'}`}>
                                 {message.replyToMessageId&&<div className="mb-2 rounded-md border-l-2 border-[#66D9EF] bg-black/15 px-2 py-1.5 text-xs text-[#B8DCE5]"><span className="block font-semibold">{message.messageType==='reaction'?msgText.react:msgText.reply}</span><span className="block truncate">{quoted?inboxMessageLabel(quoted,currentLang):currentLang==='pt-BR'?'Mensagem anterior':currentLang==='es-ES'?'Mensaje anterior':'Earlier message'}</span></div>}
                                 {message.attachment && <InboxMessageAttachment client={client} conversationId={selected.conversationId} message={message} lang={currentLang} />}
+                                {canManage&&message.messageType==='audio'&&message.attachment&&<div className="mb-2 space-y-2 rounded-lg border border-[#315064] bg-black/10 p-2 text-xs text-[#B8CFDC]">
+                                  {audioResults[message.messageId]?.text?<><div className="flex items-center gap-1 font-semibold text-[#B6F1F9]"><Sparkles size={13}/>{currentLang==='pt-BR'?'Transcrição do NestAI':currentLang==='es-ES'?'Transcripción de NestAI':'NestAI transcript'}</div><p className="whitespace-pre-wrap break-words leading-5">{audioResults[message.messageId].text}</p><p className="opacity-75">{currentLang==='pt-BR'?'Pode conter imprecisões. Confira o áudio.':currentLang==='es-ES'?'Puede contener errores. Comprueba el audio.':'May contain inaccuracies. Check the audio.'}</p><button type="button" onClick={()=>{void navigator.clipboard.writeText(audioResults[message.messageId].text!).catch(()=>setError('CLIPBOARD_UNAVAILABLE'));}} className="connect-focus min-h-9 rounded border border-[#315064] px-2">{msgText.copy}</button></>:<><button type="button" disabled={Boolean(audioResults[message.messageId]?.busy)} onClick={()=>void transcribeMessage(message).catch(()=>{})} className="connect-focus flex min-h-10 items-center gap-2 rounded-lg px-2 font-semibold text-[#B6F1F9] disabled:opacity-50">{audioResults[message.messageId]?.busy?<Loader2 size={15} className="animate-spin"/>:<Sparkles size={15}/>} {audioResults[message.messageId]?.busy?(currentLang==='pt-BR'?'Transcrevendo…':currentLang==='es-ES'?'Transcribiendo…':'Transcribing…'):(currentLang==='pt-BR'?'Transcrever áudio':currentLang==='es-ES'?'Transcribir audio':'Transcribe audio')}</button>{audioResults[message.messageId]?.error&&<p role="alert" className="text-[#FFD0D5]">{currentLang==='pt-BR'?'Não foi possível transcrever. Confira o formato (até 10 MB) ou tente novamente.':currentLang==='es-ES'?'No se pudo transcribir. Comprueba el formato (hasta 10 MB) o reintenta.':'Unable to transcribe. Check the format (up to 10 MB) or retry.'}</p>}</>}
+                                </div>}
                                 <p className={`flex items-start gap-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-[14px] leading-relaxed ${incomplete ? 'font-semibold text-[#F5DBA5]' : 'text-[#EAF0F6]'}`}>
                                   {incomplete && <CircleAlert size={16} className="mt-1 shrink-0" aria-hidden="true" />}
                                   <span className="min-w-0">{inboxMessageLabel(message, currentLang)}</span>

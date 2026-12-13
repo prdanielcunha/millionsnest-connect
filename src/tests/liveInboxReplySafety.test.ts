@@ -122,3 +122,18 @@ import {findInboxKnowledgeCandidates} from '../core/knowledge/inboxKnowledge';
  assert.equal(findInboxKnowledgeCandidates([q,{...a,replyToMessageId:'foreign'}]).length,0);
  assert.equal(findInboxKnowledgeCandidates([q,{...a,deliveryStatus:'failed'}]).length,0);
 }
+
+import {inboxAudioMime,inboxAudioPayload,INBOX_AUDIO_MAX_BYTES} from '../core/client/inboxAudioPayload';
+{
+ assert.equal(inboxAudioMime('audio/ogg; codecs=opus'),'audio/ogg');
+ assert.equal(inboxAudioMime('audio/x-m4a'),'audio/mp4');
+ assert.throws(()=>inboxAudioMime('video/mp4'),/INBOX_AUDIO_FORMAT_UNSUPPORTED/);
+ assert.equal(INBOX_AUDIO_MAX_BYTES,10485760);
+ const payload=await inboxAudioPayload(new Blob([new Uint8Array([1,2,3])],{type:'audio/ogg'}));
+ assert.equal(payload.audioBase64,'AQID');
+ await assert.rejects(inboxAudioPayload(new Blob([],{type:'audio/ogg'})),/INBOX_AUDIO_SIZE_UNSUPPORTED/);
+ const audio:LiveInboxMessage={messageId:'audio-1',channel:'whatsapp',direction:'inbound',messageType:'audio',occurredAt:'2026-12-12T00:00:00Z',deliveryStatus:'received',deliveryUpdatedAt:null};
+ const result=buildInboxSuggestionContext([audio],'audio-1',{'audio-1':'Quero um orçamento.'});
+ assert.equal(result.selectedMessage?.audioTranscript,'Quero um orçamento.');
+ assert.equal(result.messages.length,1);
+}
