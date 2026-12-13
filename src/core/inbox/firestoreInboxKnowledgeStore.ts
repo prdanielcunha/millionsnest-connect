@@ -49,7 +49,7 @@ export class FirestoreInboxKnowledgeStore {
   }
   async revoke(scope:Scope,id:string){
     if(!/^[a-f0-9]{64}$/.test(id))throw Error('KNOWLEDGE_SCOPE_INVALID');
-    const r=await this.req(this.parent(scope)+'/approvedKnowledge/'+id+'?updateMask.fieldPaths=status&updateMask.fieldPaths=question&updateMask.fieldPaths=answer&currentDocument.exists=true',{method:'PATCH',body:JSON.stringify({fields:{status:str('revoked'),question:str(''),answer:str('')}})});
+    const r=await this.req(this.parent(scope)+'/approvedKnowledge/'+id+'?updateMask.fieldPaths=status&updateMask.fieldPaths=question&updateMask.fieldPaths=answer&updateMask.fieldPaths=questionKey&updateMask.fieldPaths=autoReply&currentDocument.exists=true',{method:'PATCH',body:JSON.stringify({fields:{status:str('revoked'),question:str(''),answer:str(''),questionKey:str(''),autoReply:{booleanValue:false}}})});
     if(!r.ok)throw Error('KNOWLEDGE_WRITE_UNAVAILABLE');
   }
 }
