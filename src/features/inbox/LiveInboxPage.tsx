@@ -1904,7 +1904,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               onClick={() => setAttachment(null)}><X size={16} /></button>
                           </div>
                         )}
-                        <InboxSmartComposer key={session.context.user.uid+':'+draftKey+':'+(selected.supportContext?.product??'unknown')} client={client} conversation={selected} uid={session.context.user.uid} lang={currentLang} value={replyText} inputRef={replyInputRef} disabled={Boolean(selectedAttachment)||recordingScope===draftKey||replySending} placeholder={t.replyPlaceholder} title={selectedAttachment?mediaCopy.pending:undefined} onChange={next=>{
+                        <InboxSmartComposer key={session.context.user.uid+':'+draftKey+':'+(selected.supportContext?.product??'unknown')} client={client} conversation={selected} uid={session.context.user.uid} lang={currentLang} contextText={timelineScope.current===draftKey&&latestInbound?.messageType==='text'?latestInbound.body??'':''} value={replyText} inputRef={replyInputRef} disabled={Boolean(selectedAttachment)||recordingScope===draftKey||replySending} placeholder={t.replyPlaceholder} title={selectedAttachment?mediaCopy.pending:undefined} onChange={next=>{
                           if(pendingReplyRef.current?.scopeKey===draftKey&&pendingReplyRef.current.text!==next.trim())pendingReplyRef.current=null;
                           invalidateSuggestion();
                           setDrafts(current=>({...current,[draftKey]:next}));

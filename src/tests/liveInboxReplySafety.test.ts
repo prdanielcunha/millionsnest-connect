@@ -83,12 +83,12 @@ import {knowledgeText,relevantInboxKnowledge} from '../core/knowledge/inboxKnowl
 
 import {createInboxKnowledgeHandler} from '../core/runtime/connectInboxKnowledgeHttpHandler';
 {
-  let writes=0,reads=0,canonicalOrg='org-a',product='lumevia',manage=true;
+  let writes=0,reads=0,sharedWrites=0,canonicalOrg='org-a',product='lumevia',manage=true,supervisor=true,grants:string[]=[];
   const handler=createInboxKnowledgeHandler({
-    contextProvider:{resolve:async()=>({status:'resolved',context:{organizationId:canonicalOrg,actorUid:'operator',globalAccess:false,organizationRole:manage?'admin':'member',capabilities:[],permissions:[]}})} as any,
+    contextProvider:{resolve:async()=>({status:'resolved',context:{organizationId:canonicalOrg,actorUid:'operator',globalAccess:false,organizationRole:manage&&supervisor?'admin':'member',capabilities:[],permissions:manage&&!supervisor?['connect.inbox.manage',...grants]:[]}})} as any,
     threadStore:{load:async()=>({organizationId:'org-a',conversationId:'thread-a',supportContext:{product}})} as any,
     messageStore:{get:async(input:any)=>input.messageId==='out-a'?{organizationId:'org-a',conversationId:'thread-a',direction:'outbound',messageType:'text',body:'Resposta',deliveryStatus:'sent'}:null} as any,
-    store:{list:async(scope)=>{reads++;assert.equal(scope.product,'lumevia');assert.equal(scope.organizationId,'org-a');return [];},approve:async(scope,input)=>{writes++;assert.equal(scope.product,'lumevia');return {id:'a',question:input.question,answer:input.answer,createdAt:'',validUntil:''};},revoke:async()=>{}}
+    store:{list:async(scope)=>{reads++;assert.equal(scope.product,'lumevia');assert.equal(scope.organizationId,'org-a');return [];},approve:async(scope,input)=>{writes++;assert.equal(scope.product,'lumevia');return {id:'a',question:input.question,answer:input.answer,createdAt:'',validUntil:''};},revoke:async()=>{},listResources:async()=>[],addResource:async(scope,input)=>{sharedWrites++;assert.equal(scope.product,'lumevia');return {id:'a',createdAt:'',kind:input.kind,label:input.label,value:input.value};},removeResource:async()=>{sharedWrites++;}}
   });
   const request=async(method:string,body:any={},org='org-a')=>{let status=200;const res={setHeader:()=>{},status:(n:number)=>{status=n;return res;},json:()=>res};await handler({method,body,params:{conversationId:'thread-a'},query:{organizationId:org},headers:{authorization:'Bearer token'}} as any,res as any);return status;};
   assert.equal(await request('GET'),200);assert.equal(reads,1);
@@ -100,6 +100,10 @@ import {createInboxKnowledgeHandler} from '../core/runtime/connectInboxKnowledge
   canonicalOrg='org-b';assert.equal(await request('POST',valid),403);canonicalOrg='org-a';
   manage=false;assert.equal(await request('GET'),403);manage=true;
   product='nestfinance';assert.equal(await request('POST',{...valid,autoReply:true}),400);assert.equal(writes,1);
+  product='lumevia';const resource={organizationId:'org-a',action:'add_resource',kind:'macro',label:'Boas-vindas',value:'Obrigado pelo contato!',reviewed:true};
+  supervisor=false;assert.equal(await request('POST',resource),403);assert.equal(sharedWrites,0);
+  grants=['connect.inbox.queue.musicscale'];assert.equal(await request('GET'),404);grants=[];
+  supervisor=true;assert.equal(await request('POST',{...resource,reviewed:false}),400);assert.equal(await request('POST',resource),201);assert.equal(sharedWrites,1);
 }
 
 import {INBOX_LONG_PRESS_MS,movedBeyondInboxPress} from '../features/inbox/inboxGesturePolicy';
@@ -227,3 +231,9 @@ assert.equal(validateSharedInboxResource('link','Site','https://millionsnest.com
 assert.equal(validateSharedInboxResource('macro','Contato','Ligue 43999999999'),null);
 assert.equal(validateSharedInboxResource('macro','Olá','Obrigado pelo contato!')?.kind,'macro');
 assert.equal(sharedComposerItems([{id:'a',kind:'macro',label:'Olá',value:'Obrigado!',createdAt:''}],'@').length,0);
+
+import {composerRelevance} from '../core/client/inboxComposerCommands';
+const contextual=composerMacros('musicscale','pt-BR',[],[]);
+assert.equal(filterComposerItems(contextual,'',[],'Preciso consultar cifras e tons')[0].id,'product:cifra');
+assert.equal(filterComposerItems(contextual,'',['builtin:ola'],'Preciso consultar cifras e tons')[0].id,'builtin:ola');
+assert.equal(composerRelevance(contextual[0],''),0);

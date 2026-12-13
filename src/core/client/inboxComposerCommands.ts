@@ -62,10 +62,10 @@ export function composerMacros(product:Product|undefined,lang:SupportLocale,pers
  const approved=knowledge.filter(e=>Date.parse(e.validUntil)>Date.now()).map(e=>({id:'knowledge:'+e.id,label:e.question,detail:e.answer,value:e.answer,keywords:e.question}));
  return [...saved,...generic,...approved];
 }
-export function filterComposerItems(items:ComposerItem[],query:string,favorites:readonly string[]=[]){
+export function filterComposerItems(items:ComposerItem[],query:string,favorites:readonly string[]=[],context=''){
  const q=normalize(query).replace(/[-_]/g,' ').trim();
  const terms=q.split(/\s+/).filter(Boolean);
- return items.filter(item=>terms.every(term=>normalize(item.label+' '+item.keywords).includes(term))).sort((a,b)=>Number(favorites.includes(b.id))-Number(favorites.includes(a.id))).slice(0,20);
+ return items.filter(item=>terms.every(term=>normalize(item.label+' '+item.keywords).includes(term))).sort((a,b)=>Number(favorites.includes(b.id))-Number(favorites.includes(a.id))||composerRelevance(b,context)-composerRelevance(a,context)).slice(0,20);
 }
 export function macroStorageKey(uid:string,org:string,product:Product|undefined){return 'connect:personal-macros:v1:'+JSON.stringify([uid,org,product??'unidentified']);}
 export function validPersonalMacro(name:unknown,body:unknown):boolean{
@@ -101,3 +101,12 @@ export function parseComposerFavorites(raw:string|null):string[]{
 }
 
 export function sharedComposerItems(resources:readonly SharedInboxResource[],trigger:'@'|'/'):ComposerItem[]{return resources.filter(r=>r.kind===(trigger==='@'?'link':'macro')).map(r=>({id:'shared:'+r.id,label:r.label,detail:r.value,value:r.value,keywords:r.label}));}
+
+/** Small local relevance heuristic: never stores or sends customer text. */
+export function composerRelevance(item:ComposerItem,context:string):number{
+ const stop=new Set(['para','como','sobre','quero','gostaria','mais','isso','essa','esse','vocês','voces','pode','what','with','about','this','that','want','como','quiero','puede']);
+ const words=(value:string)=>new Set(normalize(value.slice(0,3000)).split(/[^a-z0-9]+/).filter(w=>w.length>=4&&!stop.has(w)));
+ const tokens=words(context),labels=words(item.label+' '+item.keywords);let score=0;
+ for(const token of tokens)if(labels.has(token))score+=1;
+ return score;
+}
