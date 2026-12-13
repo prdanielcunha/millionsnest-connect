@@ -78,13 +78,18 @@ export class HumanReplyService {
     conversationId: string;
     requestId: string;
     text?: string;
+    replyToMessageId?: string;
+    reaction?: string;
     file?: WhatsAppMediaUpload;
   }): Promise<HumanReplyResult> {
     const file = input.file;
-    const text = file ? undefined : safeText(input.text ?? '');
+    const reacting=input.reaction!==undefined;
+    if(reacting && (file || !input.replyToMessageId || !['👍','❤️','😂','😮','😢','🙏',''].includes(input.reaction!))) throw new Error('WHATSAPP_REACTION_INVALID');
+    if(file && input.replyToMessageId) throw new Error('WHATSAPP_REPLY_TARGET_INVALID');
+    const text = file ? undefined : reacting ? input.reaction : safeText(input.text ?? '');
     const fingerprint = file
       ? createHash('sha256').update(JSON.stringify([file.mime, file.filename])).update(file.bytes).digest('hex')
-      : fingerprintReplyBody(text!);
+      : input.replyToMessageId ? fingerprintReplyBody(JSON.stringify([reacting?'reaction':'reply',input.replyToMessageId,text])) : fingerprintReplyBody(text!);
     const requestId = safeRequestId(input.requestId);
     const thread = await this.threadService.getThread({
       organizationId: input.organizationId,
@@ -117,6 +122,13 @@ export class HumanReplyService {
       throw new Error('WHATSAPP_CONNECTION_NOT_MAPPED');
     }
 
+    let targetProviderId:string|undefined;
+    if(input.replyToMessageId){
+      const target=await this.options.messageStore.get({organizationId:input.organizationId,conversationId:input.conversationId,messageId:input.replyToMessageId});
+      if(!target || target.organizationId!==input.organizationId || target.conversationId!==input.conversationId || target.channel!=='whatsapp' || target.messageType==='reaction' || target.deliveryStatus==='failed' || target.deliveryStatus==='queued' ||
+        (target.direction==='inbound' ? target.senderRef!==latestInbound.senderRef||target.recipientRef!==latestInbound.recipientRef : target.senderRef!==latestInbound.recipientRef||target.recipientRef!==latestInbound.senderRef)) throw new Error('WHATSAPP_REPLY_TARGET_INVALID');
+      targetProviderId=target.providerMessageId;
+    }
     const now = this.now().toISOString();
     const begun = await this.options.dispatchStore.begin({
       organizationId: input.organizationId,
@@ -158,8 +170,12 @@ export class HumanReplyService {
         mediaId = await this.options.provider.uploadMedia(phoneNumberId, file);
         const result = await this.options.provider.sendMedia({ phoneNumberId, recipientPhone, mediaId, file });
         providerMessageId = result.providerMessageId;
+      } else if(reacting) {
+        if(!this.options.provider.sendReaction||!targetProviderId)throw new Error('WHATSAPP_REACTION_UNAVAILABLE');
+        const result=await this.options.provider.sendReaction({phoneNumberId,recipientPhone,targetProviderId,emoji:input.reaction!});
+        providerMessageId=result.providerMessageId;
       } else {
-        const result = await this.options.provider.sendText({ phoneNumberId, recipientPhone, text: text! });
+        const result = await this.options.provider.sendText({ phoneNumberId, recipientPhone, text: text!, ...(targetProviderId ? {replyToProviderId:targetProviderId}: {}) });
         providerMessageId = result.providerMessageId;
       }
     } catch (error) {
@@ -182,8 +198,9 @@ export class HumanReplyService {
         providerMessageId,
         senderRef: latestInbound.recipientRef,
         recipientRef: latestInbound.senderRef,
-        messageType: file?.kind ?? 'text',
+        messageType: reacting ? 'reaction' : file?.kind ?? 'text',
         body: text,
+        ...(input.replyToMessageId ? {replyToMessageId:input.replyToMessageId}: {}),
         ...(file && mediaId ? { media: { id: mediaId, filename: file.filename } } : {}),
         occurredAt: sentAt,
         recordedAt: sentAt,
@@ -192,7 +209,7 @@ export class HumanReplyService {
         evidenceRef,
       });
 
-      await this.threadService.recordHumanReplySent({
+      if(!reacting) await this.threadService.recordHumanReplySent({
         requestId: eventRequestId(requestId),
         organizationId: input.organizationId,
         conversationId: input.conversationId,

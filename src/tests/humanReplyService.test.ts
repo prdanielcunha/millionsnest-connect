@@ -313,6 +313,7 @@ const service = new HumanReplyService({
   });
   equal(duplicate.kind, 'duplicate', 'same request id converges to sent result');
   equal(provider.calls, 1, 'idempotent retry never dispatches twice');
+  await rejects(()=>service.send({organizationId:'org-1',conversationId:conversationId,requestId:'invalid-target',text:'teste',replyToMessageId:'missing-message'}),'WHATSAPP_REPLY_TARGET_INVALID','unknown quote cannot send');
 }
 
 {

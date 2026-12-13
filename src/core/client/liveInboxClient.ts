@@ -55,6 +55,7 @@ export type LiveInboxMessage = {
   channel: string;
   direction: 'inbound' | 'outbound';
   messageType: string;
+  replyToMessageId?:string;
   body: string | null;
   attachment?: { filename: string | null };
   contentIssue?: WhatsAppContentIssue;
@@ -188,7 +189,9 @@ export class LiveInboxClient {
   async sendReply(input: {
     conversationId: string;
     requestId: string;
-    text: string;
+    text?: string;
+    replyToMessageId?:string;
+    reaction?:string;
   }): Promise<{
     kind: 'sent' | 'duplicate';
     conversationId: string;
@@ -206,7 +209,9 @@ export class LiveInboxClient {
         body: JSON.stringify({
           organizationId: this.session.expectedOrganizationId,
           requestId: input.requestId,
-          text: input.text,
+          ...(input.text!==undefined?{text:input.text}:{}),
+          ...(input.replyToMessageId?{replyToMessageId:input.replyToMessageId}:{}),
+          ...(input.reaction!==undefined?{reaction:input.reaction}:{}),
         }),
       },
     );

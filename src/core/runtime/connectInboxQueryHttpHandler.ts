@@ -331,6 +331,7 @@ export function createConnectInboxMessageListHttpHandler(
         channel: record.channel,
         direction: record.direction,
         messageType: record.messageType,
+        ...(record.replyToMessageId?{replyToMessageId:record.replyToMessageId}:{}),
         body: record.body ?? null,
         ...(record.contentIssue ? { contentIssue: record.contentIssue } : {}),
         ...(record.media ? { attachment: { filename: record.media.filename ?? null } } : {}),

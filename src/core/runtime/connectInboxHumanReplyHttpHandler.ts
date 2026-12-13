@@ -66,6 +66,7 @@ function publicFailure(error: unknown): { status: number; code: string } {
   }
   if (
     code === 'WHATSAPP_REPLY_TEXT_INVALID' ||
+    code === 'WHATSAPP_REPLY_TARGET_INVALID' || code === 'WHATSAPP_REACTION_INVALID' ||
     code === 'HUMAN_REPLY_REQUEST_ID_INVALID' ||
     code === 'HUMAN_REPLY_IDEMPOTENCY_COLLISION'
   ) {
@@ -104,12 +105,16 @@ export function createConnectInboxHumanReplyHttpHandler(
     const conversationId = safeId(req.params.conversationId);
     const requestId = safeId(options.attachment ? req.query.requestId : req.body?.requestId);
     const text = safeText(req.body?.text);
+    const replyToMessageId=options.attachment?undefined:safeId(req.body?.replyToMessageId,300)||undefined;
+    const reaction=options.attachment?undefined:req.body?.reaction;
+    const reacting=reaction!==undefined;
+    if(!options.attachment && ((req.body?.replyToMessageId!==undefined&&!replyToMessageId)||(reacting&&(!replyToMessageId||typeof reaction!=='string'||!['👍','❤️','😂','😮','😢','🙏',''].includes(reaction)||text)))) return res.status(400).json({success:false,code:'WHATSAPP_REPLY_TARGET_INVALID'});
 
-    if (!organizationId || !conversationId || !requestId || (!options.attachment && !text)) {
+    if (!organizationId || !conversationId || !requestId || (!options.attachment && !text && !reacting)) {
       return res.status(400).json({ success: false, code: 'HUMAN_REPLY_REQUEST_INVALID' });
     }
 
-    const allowedFields = new Set(['organizationId', 'requestId', 'text']);
+    const allowedFields = new Set(['organizationId', 'requestId', 'text','replyToMessageId','reaction']);
     if (!options.attachment && (
       !req.body ||
       typeof req.body !== 'object' ||
@@ -194,7 +199,7 @@ export function createConnectInboxHumanReplyHttpHandler(
         organizationId,
         conversationId,
         requestId,
-        ...(file ? { file } : { text }),
+        ...(file ? { file } : { text,...(replyToMessageId?{replyToMessageId}:{}),...(reacting?{reaction}: {}) }),
       });
 
       logger.info('CONNECT_INBOX_HUMAN_REPLY', {

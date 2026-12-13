@@ -6,6 +6,7 @@ export type InboxReplyAttempt = Readonly<{
   scopeKey: string;
   text: string;
   requestId: string;
+  replyToMessageId?:string;
 }>;
 
 export function prepareInboxReplyAttempt(
@@ -13,11 +14,12 @@ export function prepareInboxReplyAttempt(
   scopeKey: string,
   draft: string,
   createRequestId: () => string,
+  replyToMessageId?:string,
 ): InboxReplyAttempt {
   const text = draft.trim();
   if (!scopeKey || !text) throw new Error('INBOX_REPLY_DRAFT_REQUIRED');
-  if (previous?.scopeKey === scopeKey && previous.text === text) return previous;
-  return { scopeKey, text, requestId: createRequestId() };
+  if (previous?.scopeKey === scopeKey && previous.text === text && previous.replyToMessageId===replyToMessageId) return previous;
+  return { scopeKey, text, requestId: createRequestId(), ...(replyToMessageId?{replyToMessageId}:{}) };
 }
 
 export function timelineDayKey(isoDate: string, locale: string): string {

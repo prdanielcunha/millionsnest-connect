@@ -13,6 +13,7 @@ export type WhatsAppProviderSendTextInput = {
   recipientPhone: string;
   text: string;
   interactive?: WhatsAppInteractive;
+  replyToProviderId?: string;
 };
 
 export type WhatsAppProviderSendResult = {
@@ -21,6 +22,7 @@ export type WhatsAppProviderSendResult = {
 
 export interface WhatsAppProvider {
   sendText(input: WhatsAppProviderSendTextInput): Promise<WhatsAppProviderSendResult>;
+  sendReaction?(input:{phoneNumberId:string;recipientPhone:string;targetProviderId:string;emoji:string}):Promise<WhatsAppProviderSendResult>;
   sendMedia?(input: { phoneNumberId: string; recipientPhone: string; mediaId: string; file: WhatsAppMediaUpload }): Promise<WhatsAppProviderSendResult>;
   uploadMedia?(phoneNumberId: string, file: WhatsAppMediaUpload): Promise<string>;
 }
@@ -225,7 +227,12 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
     const text = safeText(input.text);
     return this.sendMessage(input.phoneNumberId, input.recipientPhone, input.interactive
       ? { type: 'interactive', interactive: interactivePayload(input.interactive) }
-      : { type: 'text', text: { preview_url: false, body: text } });
+      : { type: 'text', text: { preview_url: false, body: text }, ...(input.replyToProviderId ? { context:{message_id:input.replyToProviderId} } : {}) });
+  }
+
+  async sendReaction(input:{phoneNumberId:string;recipientPhone:string;targetProviderId:string;emoji:string}) {
+    if (!['👍','❤️','😂','😮','😢','🙏',''].includes(input.emoji) || !input.targetProviderId || input.targetProviderId.length>300) throw new Error('WHATSAPP_REACTION_INVALID');
+    return this.sendMessage(input.phoneNumberId,input.recipientPhone,{type:'reaction',reaction:{message_id:input.targetProviderId,emoji:input.emoji}});
   }
 
   async uploadMedia(phoneNumberId: string, file: WhatsAppMediaUpload) {

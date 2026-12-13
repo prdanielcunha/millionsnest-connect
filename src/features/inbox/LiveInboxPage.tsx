@@ -24,6 +24,10 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Reply,
+  Copy,
+  MoreHorizontal,
+  Images,
   Send,
   Sparkles,
   ShieldCheck,
@@ -565,6 +569,13 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [timelineLoading, setTimelineLoading] = useState(false);
+  const [messageMenu,setMessageMenu]=useState('');
+  const [quote,setQuote]=useState<{scope:string;message:LiveInboxMessage}|null>(null);
+  const [historySearch,setHistorySearch]=useState(false);
+  const [historyQuery,setHistoryQuery]=useState('');
+  const [galleryOnly,setGalleryOnly]=useState(false);
+  const [reactionBusy,setReactionBusy]=useState(false);
+  const reactionAttempt=useRef<{key:string;requestId:string}|null>(null);
   const [timelineError,setTimelineError]=useState('');
   const [timelineReload,setTimelineReload]=useState(0);
   const timelineScope=useRef('');
@@ -681,6 +692,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     setNoteError('');
     pendingNoteAttemptRef.current = null;
     setDrafts({});
+    setQuote(null);setMessageMenu('');setHistorySearch(false);setHistoryQuery('');setGalleryOnly(false);reactionAttempt.current=null;
     setSuggestion(null);
     pendingReplyRef.current = null;
     pendingThreadActionRef.current = null;
@@ -723,6 +735,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       setTimelineContact(null);
       setMessages([]);
       setContextView('summary');
+      setMessageMenu('');setHistorySearch(false);setHistoryQuery('');setGalleryOnly(false);
     }
     setOlderLoading(false);
     setTimelineError('');
@@ -849,6 +862,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   }, [pushClient, selectedId, selectedUnread?.eventId, messages, timelineLoading]);
   const draftKey = selected ? `${session.expectedOrganizationId}:${selected.conversationId}` : '';
   const selectedAttachment = attachment?.scope === draftKey ? attachment : null;
+  const activeQuote=quote?.scope===draftKey?quote.message:null;
+  const displayedMessages=messages.filter(message=>(!galleryOnly||Boolean(message.attachment))&&(!historyQuery.trim()||inboxMessageLabel(message,currentLang).toLocaleLowerCase(currentLang).includes(historyQuery.trim().toLocaleLowerCase(currentLang))));
+  const msgText={reply:currentLang==='pt-BR'?'Responder':currentLang==='es-ES'?'Responder':'Reply',copy:currentLang==='pt-BR'?'Copiar':currentLang==='es-ES'?'Copiar':'Copy',react:currentLang==='pt-BR'?'Reagir':currentLang==='es-ES'?'Reaccionar':'React',search:currentLang==='pt-BR'?'Buscar nesta conversa':currentLang==='es-ES'?'Buscar en conversación':'Search conversation',gallery:currentLang==='pt-BR'?'Mídias e arquivos':currentLang==='es-ES'?'Medios y archivos':'Media and files',cancel:currentLang==='pt-BR'?'Cancelar resposta':currentLang==='es-ES'?'Cancelar respuesta':'Cancel reply'};
   const chooseAttachment = (file: File) => {
     const extension = file.name.split('.').at(-1)?.toLowerCase();
     const inferred = Object.entries(whatsappUploadFormats).find(([, format]) => format[2] === extension)?.[0];
@@ -859,6 +875,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       return;
     }
     setError('');
+    setQuote(null);
     setAttachment({ scope: draftKey, file, mime, requestId: crypto.randomUUID() });
   };
 
@@ -957,6 +974,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       draftKey,
       replyText,
       () => globalThis.crypto?.randomUUID?.() || `reply-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      activeQuote?.messageId,
     );
     pendingReplyRef.current = attempt;
     setReplySending(true);
@@ -965,10 +983,11 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     try {
       const result = selectedAttachment
         ? await client.sendAttachment(submittedConversationId, selectedAttachment.requestId, selectedAttachment.file, selectedAttachment.mime)
-        : await client.sendReply({ conversationId: submittedConversationId, requestId: attempt!.requestId, text: attempt!.text });
+        : await client.sendReply({ conversationId: submittedConversationId, requestId: attempt!.requestId, text: attempt!.text,replyToMessageId:attempt!.replyToMessageId });
       if (selectedAttachment) setAttachment(current => current === selectedAttachment ? null : current);
       // A successful provider request is different from refreshing the timeline.
       pendingReplyRef.current = null;
+      setQuote(current=>current?.scope===draftKey?null:current);
       setSuggestion((current) => current?.scopeKey === draftKey ? null : current);
       if (attempt) setDrafts((current) => current[draftKey]?.trim() === attempt.text ? { ...current, [draftKey]: '' } : current);
       if (selectedScopeRef.current === draftKey) {
@@ -998,6 +1017,18 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     } finally {
       setReplySending(false);
     }
+  };
+  const reactToMessage=async(message:LiveInboxMessage,emoji:string)=>{
+    if(!selected||!canManage||!humanReplyReady||!isOpenConversation(selected)||reactionBusy||replySending)return;
+    const scope=draftKey,key=JSON.stringify([scope,message.messageId,emoji]);
+    if(reactionAttempt.current?.key!==key)reactionAttempt.current={key,requestId:crypto.randomUUID()};
+    setReactionBusy(true);setError('');
+    try{
+      await client.sendReply({conversationId:selected.conversationId,requestId:reactionAttempt.current.requestId,replyToMessageId:message.messageId,reaction:emoji});
+      reactionAttempt.current=null;
+      if(selectedScopeRef.current===scope){setMessageMenu('');setTimelineReload(x=>x+1);}
+    }catch(e){if(selectedScopeRef.current===scope)setError(e instanceof Error?e.message:'WHATSAPP_REACTION_UNAVAILABLE');}
+    finally{setReactionBusy(false);}
   };
   const runThreadAction = async (action: InboxThreadAction) => {
     if (!selected || !canManage || threadActing || replySending || !availableInboxThreadActions(selected.status).includes(action)) return;
@@ -1577,7 +1608,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                       <PanelRightOpen size={16} />
                     </button>
                   </div>
-                  <div className={`flex flex-wrap items-center gap-2 border-t border-white/[0.05] px-3.5 py-2 sm:px-4 ${selected.supportContext ? '' : 'sm:hidden'}`}>
+                  <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.05] px-3.5 py-2 sm:px-4">
                     <span className="inline-flex sm:hidden">
                       <ConversationStatus status={selected.status} label={t.status[selected.status]} />
                     </span>
@@ -1587,7 +1618,12 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         <span className="min-w-0 truncate" title={supportDescription(selected.supportContext, currentLang)}>{conversationSource(selected.supportContext, currentLang)}</span>
                       </span>
                     )}
+                    <div className="ml-auto flex items-center gap-1">
+                      <button type="button" aria-label={msgText.search} aria-pressed={historySearch} title={msgText.search} onClick={()=>{setHistorySearch(x=>!x);setHistoryQuery('');}} className="connect-focus grid h-9 w-9 place-items-center rounded-lg text-[#A8DCE6] hover:bg-white/[0.06]"><Search size={16}/></button>
+                      <button type="button" aria-label={msgText.gallery} title={msgText.gallery} aria-pressed={galleryOnly} onClick={()=>setGalleryOnly(x=>!x)} className={`connect-focus grid h-9 w-9 place-items-center rounded-lg text-[#A8DCE6] ${galleryOnly?'bg-[#24505E]':'hover:bg-white/[0.06]'}`}><Images size={17}/></button>
+                    </div>
                   </div>
+                  {historySearch&&<div className="flex gap-2 px-3 pb-3"><input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder={msgText.search} aria-label={msgText.search} className="min-w-0 flex-1 rounded-lg border border-[#315064] bg-[#0C141E] px-3 py-2 text-base"/><span className="self-center text-xs text-[#A9BAC9]">{displayedMessages.length}/{messages.length}</span></div>}
                 </div>
 
                 <div
@@ -1624,10 +1660,12 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </button>
                         </div>
                       )}
-                      {messages.map((message, index) => {
+                      {(historyQuery.trim()||galleryOnly)&&<p className="text-center text-xs text-[#A9BAC9]">{currentLang==='pt-BR'?'Resultados do histórico carregado':currentLang==='es-ES'?'Resultados del historial cargado':'Results in loaded history'} · {displayedMessages.length}</p>}
+                      {displayedMessages.map((message, index) => {
                         const outbound = message.direction === 'outbound';
                         const incomplete = isIncompleteWhatsAppMessage(message);
-                        const previous = messages[index - 1];
+                        const previous = displayedMessages[index - 1];
+                        const quoted=messages.find(item=>item.messageId===message.replyToMessageId);
                         const showDay = !previous || timelineDayKey(previous.occurredAt, currentLang) !== timelineDayKey(message.occurredAt, currentLang);
                         return (
                           <React.Fragment key={message.messageId}>
@@ -1643,6 +1681,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                 ? 'rounded-br-md bg-[#1B3948]'
                                 : incomplete ? 'rounded-bl-md border border-[#F1C77A]/22 bg-[#25241F]'
                                   : 'rounded-bl-md bg-[#192635]'}`}>
+                                {message.replyToMessageId&&<div className="mb-2 rounded-md border-l-2 border-[#66D9EF] bg-black/15 px-2 py-1.5 text-xs text-[#B8DCE5]"><span className="block font-semibold">{message.messageType==='reaction'?msgText.react:msgText.reply}</span><span className="block truncate">{quoted?inboxMessageLabel(quoted,currentLang):currentLang==='pt-BR'?'Mensagem anterior':currentLang==='es-ES'?'Mensaje anterior':'Earlier message'}</span></div>}
                                 {message.attachment && <InboxMessageAttachment client={client} conversationId={selected.conversationId} message={message} lang={currentLang} />}
                                 <p className={`flex items-start gap-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-[14px] leading-relaxed ${incomplete ? 'font-semibold text-[#F5DBA5]' : 'text-[#EAF0F6]'}`}>
                                   {incomplete && <CircleAlert size={16} className="mt-1 shrink-0" aria-hidden="true" />}
@@ -1677,7 +1716,15 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                 <div className="mt-1.5 flex items-center justify-end gap-2 text-[11px] tabular-nums text-[#A9BAC9]">
                                   <span>{new Date(message.occurredAt).toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit' })}</span>
                                   <span className={message.deliveryStatus === 'failed' ? 'text-[#FF9AA7]' : ''}>{t.delivery[message.deliveryStatus]}</span>
+                                  <button type="button" aria-label={currentLang==='pt-BR'?'Ações da mensagem':currentLang==='es-ES'?'Acciones del mensaje':'Message actions'} aria-expanded={messageMenu===message.messageId} onClick={()=>setMessageMenu(x=>x===message.messageId?'':message.messageId)} className="connect-focus grid h-8 w-8 place-items-center rounded-md hover:bg-white/10"><MoreHorizontal size={17}/></button>
                                 </div>
+                                {messageMenu===message.messageId&&<div className="mt-2 space-y-2 rounded-xl border border-[#486070] bg-[#111E2A] p-2">
+                                  {canManage&&humanReplyReady&&isOpenConversation(selected)&&message.channel==='whatsapp'&&message.messageType!=='reaction'&&message.deliveryStatus!=='failed'&&message.deliveryStatus!=='queued'&&<>
+                                    <div className="flex flex-wrap gap-1" aria-label={msgText.react}>{['👍','❤️','😂','😮','😢','🙏'].map(emoji=><button key={emoji} type="button" disabled={reactionBusy||replySending} aria-label={msgText.react+' '+emoji} onClick={()=>void reactToMessage(message,emoji)} className="connect-focus min-h-10 min-w-10 rounded-lg text-xl hover:bg-white/10 disabled:opacity-40">{emoji}</button>)}</div>
+                                    <button type="button" disabled={replySending||Boolean(selectedAttachment)} onClick={()=>{setQuote({scope:draftKey,message});setMessageMenu('');replyInputRef.current?.focus();}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Reply size={16}/>{msgText.reply}</button>
+                                  </>}
+                                  {message.body&&<button type="button" onClick={()=>{void navigator.clipboard.writeText(message.body!).then(()=>{setMessageMenu('');setNotice(currentLang==='pt-BR'?'Mensagem copiada.':currentLang==='es-ES'?'Mensaje copiado.':'Message copied.');}).catch(()=>setError('CLIPBOARD_UNAVAILABLE'));}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Copy size={16}/>{msgText.copy}</button>}
+                                </div>}
                               </article>
                             </div>
                           </React.Fragment>
@@ -1728,6 +1775,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         </div>
                       )}
                       <div className="rounded-xl border border-[#2B3A4D] bg-[#0C141E] p-2 focus-within:border-[#66D9EF]/45">
+                        {activeQuote&&!selectedAttachment&&<div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-[#66D9EF] bg-[#193544] px-3 py-2"><div className="min-w-0 flex-1 text-xs"><div className="font-semibold text-[#B6F1F9]">{msgText.reply}</div><div className="truncate text-[#D4E1EA]">{inboxMessageLabel(activeQuote,currentLang)}</div></div><button type="button" disabled={replySending} onClick={()=>setQuote(null)} aria-label={msgText.cancel} className="connect-focus grid h-9 w-9 place-items-center rounded-lg"><X size={16}/></button></div>}
                         {selectedAttachment && <InboxAttachmentPreview file={selectedAttachment.file} mime={selectedAttachment.mime} />}
                         {selectedAttachment && (
                           <div className="flex items-center gap-2 px-2 py-1 text-sm">

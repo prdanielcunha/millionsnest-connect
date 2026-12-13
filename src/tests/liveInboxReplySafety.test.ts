@@ -52,3 +52,6 @@ import type { LiveConnectSession } from '../core/client/liveConnectSession';
     assert.equal(calls,1);assert.equal(forced,0,'never replay outgoing write');
   }finally{globalThis.fetch=originalFetch;}
 }
+
+const quoted=prepareInboxReplyAttempt(first,'org-a:conversation-1','Olá!',createId,'message-a');
+assert.notEqual(quoted.requestId,first.requestId);assert.equal(prepareInboxReplyAttempt(quoted,'org-a:conversation-1','Olá!',createId,'message-a').requestId,quoted.requestId);

@@ -58,6 +58,11 @@ console.log('--- Running Meta WhatsApp Provider Tests ---');
   equal(capturedBody.messaging_product, 'whatsapp', 'official WhatsApp product is explicit');
   equal(capturedBody.to, '5543999999999', 'recipient is normalized before provider dispatch');
   equal(capturedBody.text.body, 'Resposta humana', 'text body is sent only in provider request');
+  await provider.sendText({phoneNumberId:'123456789',recipientPhone:'5543999999999',text:'Resposta',replyToProviderId:'wamid.original=='});
+  equal(capturedBody.context.message_id,'wamid.original==','official native reply context');
+  await provider.sendReaction({phoneNumberId:'123456789',recipientPhone:'5543999999999',targetProviderId:'wamid.original==',emoji:'❤️'});
+  equal(capturedBody.type,'reaction','official reaction payload');
+  equal(capturedBody.reaction.message_id,'wamid.original==','reaction references original provider message');
 
   const interactive = { menuId: 'home', body: 'Como podemos ajudar?', listButton: 'Ver opções',
     rows: [{ id: 'lum:home:prices', title: 'Preços e formatos' }] };

@@ -17,6 +17,7 @@ export type ConnectMessageContentRecord = {
   senderRef: string;
   recipientRef?: string;
   messageType: string;
+  replyToMessageId?: string;
   body?: string;
   media?: WhatsAppStoredMedia;
   contentIssue?: WhatsAppContentIssue;
@@ -142,6 +143,8 @@ export function normalizeMessageContentRecord(
       : undefined,
     evidenceRef: cleanSegment(input.evidenceRef, 300),
   };
+
+  if(input.replyToMessageId && record.channel==='whatsapp') record.replyToMessageId=cleanSegment(input.replyToMessageId,300);
 
   if (input.contentIssue && record.channel === 'whatsapp' && record.direction === 'inbound') {
     const { code, originalType } = input.contentIssue;
