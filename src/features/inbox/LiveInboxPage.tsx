@@ -602,7 +602,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const [aiSuggesting, setAiSuggesting] = useState(false);
   const suggestionSequence=useRef(0);
   const invalidateSuggestion=()=>{suggestionSequence.current++;setAiSuggesting(false);setSuggestion(null);setSuggestionError(null);};
-  const [suggestionError, setSuggestionError] = useState<{scopeKey:string; code:string} | null>(null);
+  const [suggestionError, setSuggestionError] = useState<{scopeKey:string; code:string;style?:InboxReplyStyle;revisionDraft?:string} | null>(null);
   const [recordingScope, setRecordingScope] = useState('');
   const [suggestion, setSuggestion] = useState<{ scopeKey: string; text: string; knowledgeQuestions?:string[] } | null>(null);
   const [showContext, setShowContext] = useState(false);
@@ -995,7 +995,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       }
     } catch (e) {
       if (selectedScopeRef.current === requestedScope && sequence===suggestionSequence.current) {
-        setSuggestionError({scopeKey:requestedScope,code:e instanceof Error && /^[A-Z0-9_]{1,100}$/.test(e.message) ? e.message : 'NESTAI_REPLY_SUGGESTION_FAILED'});
+        setSuggestionError({scopeKey:requestedScope,style,revisionDraft,code:e instanceof Error && /^[A-Z0-9_]{1,100}$/.test(e.message) ? e.message : 'NESTAI_REPLY_SUGGESTION_FAILED'});
       }
     } finally {
       if(sequence===suggestionSequence.current)setAiSuggesting(false);
@@ -1783,7 +1783,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         <div role="alert" className="mb-3 rounded-lg border border-[#FF9AA7]/30 p-3 text-xs text-[#FFD0D5]">
                           {currentLang === 'pt-BR' ? 'Não foi possível gerar uma sugestão agora. Seu rascunho foi preservado. Tente novamente.' : currentLang === 'es-ES' ? 'No se pudo generar una sugerencia. Tu borrador se conserva. Inténtalo de nuevo.' : 'Could not generate a suggestion. Your draft is preserved. Try again.'}
                           <span className="mt-1 block text-[10px] opacity-80">{suggestionError.code}</span>
-                          <button type="button" onClick={() => void suggestReply()} disabled={aiSuggesting} className="mt-2 min-h-9 rounded border px-3">{currentLang === 'pt-BR' ? 'Tentar novamente' : currentLang === 'es-ES' ? 'Reintentar' : 'Try again'}</button>
+                          <button type="button" onClick={() => void suggestReply(activeQuote,false,suggestionError.style??'standard',suggestionError.revisionDraft)} disabled={aiSuggesting} className="mt-2 min-h-9 rounded border px-3">{currentLang === 'pt-BR' ? 'Tentar novamente' : currentLang === 'es-ES' ? 'Reintentar' : 'Try again'}</button>
                         </div>
                       )}
                       {aiSuggesting&&<div role="status" className="mb-2 flex items-center gap-2 rounded-lg border border-[#315064] bg-[#122334] p-3 text-xs text-[#B6F1F9]"><Loader2 size={14} className="animate-spin"/>{currentLang==='pt-BR'?'Preparando sua resposta…':currentLang==='es-ES'?'Preparando tu respuesta…':'Preparing your reply…'}</div>}

@@ -573,7 +573,10 @@ test('Structural: live inbox uses the canonical NestAI reply client', () => {
 
 test('Structural: NestAI suggestion requires human approval before overwriting any draft', () => {
   const content = fs.readFileSync(path.join(process.cwd(), 'src/features/inbox/LiveInboxPage.tsx'), 'utf8');
-  checkOk(content.includes('setSuggestion({ scopeKey: requestedScope, text })'));
+  checkOk(content.includes('setSuggestion({ scopeKey: requestedScope, text,knowledgeQuestions:approvedKnowledge.map(item=>item.question) })'));
+  checkOk(content.includes('currentDraft: revisionDraft ?? replyText'));
+  checkOk(content.includes('if(!revisionDraft)setSuggestion(null)'));
+  checkOk(content.includes('disabled={replySending||aiSuggesting}'));
   checkOk(content.includes('activeSuggestion && ('));
   checkOk(content.includes('t.applySuggestion'));
   checkOk(content.includes('t.discardSuggestion'));
