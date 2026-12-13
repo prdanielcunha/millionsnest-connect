@@ -99,7 +99,7 @@ import {createInboxKnowledgeHandler} from '../core/runtime/connectInboxKnowledge
   assert.equal(await request('POST',{...valid,product:'musicscale'}),400);
   canonicalOrg='org-b';assert.equal(await request('POST',valid),403);canonicalOrg='org-a';
   manage=false;assert.equal(await request('GET'),403);manage=true;
-  product='nestfinance';assert.equal(await request('POST',valid),409);assert.equal(writes,1);
+  product='nestfinance';assert.equal(await request('POST',{...valid,autoReply:true}),400);assert.equal(writes,1);
 }
 
 import {INBOX_LONG_PRESS_MS,movedBeyondInboxPress} from '../features/inbox/inboxGesturePolicy';
@@ -165,7 +165,9 @@ import {composerTokenAt,insertComposerValue,composerReferences,composerMacros,fi
  assert.equal(composerTokenAt('Olá /obrigado',13)?.trigger,'/');
  assert.equal(filterComposerItems(composerReferences('lumevia','pt-BR'),'site')[0].product,'lumevia');
  assert.equal(filterComposerItems(composerReferences('musicscale','pt-BR'),'site')[0].product,'musicscale');
- assert.equal(filterComposerItems(composerReferences(undefined,'pt-BR'),'instagram')[0].value,'https://www.instagram.com/lumeviastudio/');
+ assert.equal(filterComposerItems(composerReferences(undefined,'pt-BR'),'instagram').length,0);
+ assert.equal(filterComposerItems(composerReferences('lumevia','pt-BR'),'instagram')[0].value,'https://www.instagram.com/lumeviastudio/');
+ assert.equal(composerReferences('musicscale','pt-BR').some(x=>x.product==='lumevia'),false);
  assert.equal(composerReferences(undefined,'pt-BR').some(x=>x.product==='nestfinance'),false);
  assert.equal(composerReferences('nestfinance','pt-BR')[0].product,'nestfinance');
  assert.notEqual(macroStorageKey('a','org','hub'),macroStorageKey('b','org','hub'));

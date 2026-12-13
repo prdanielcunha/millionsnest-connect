@@ -46,6 +46,8 @@ export interface ConnectThreadEvent {
 
 export interface ConnectThreadProjection {
   supportContext?: SupportContext;
+  supportProductManuallySelected?: boolean;
+  detectedSupportContext?: SupportContext;
   automatedSessionClosedAt?: string;
   automatedSessionReopenedEvidenceRef?: string;
   schemaVersion: 1;
@@ -156,7 +158,7 @@ export function createConnectThreadEvent(
     sensitivity: 'internal',
     version: 1,
     payload: {
-      ...(input.eventType === 'SUPPORT_CONTEXT_RECORDED' ? { supportContext: input.supportContext } : {}),
+      ...((input.eventType === 'SUPPORT_CONTEXT_RECORDED' || input.eventType==='THREAD_ASSIGNED'&&input.reasonCode==='operator_claim') && input.supportContext ? { supportContext: input.supportContext } : {}),
       channel: input.channel ? safeSegment(input.channel, 'unknown') : undefined,
       assigneeType: input.assigneeType,
       assigneeRef,
@@ -199,6 +201,7 @@ function assertTransition(
     }
     throw new Error('THREAD_MUST_REOPEN');
   }
+  if(event.eventType==='THREAD_ASSIGNED'&&event.payload.reasonCode==='operator_claim'&&previous.assignedTo?.type==='user'&&previous.assignedTo.ref!==event.payload.assigneeRef)throw new Error('THREAD_ALREADY_ASSIGNED');
   if (event.eventType === 'THREAD_PRODUCT_NAVIGATION_RESTARTED' && previous.assignedTo) throw new Error('PRODUCT_NAVIGATION_HUMAN_OWNER');
   if (event.eventType === 'THREAD_ARCHIVED') {
     throw new Error('THREAD_MUST_BE_RESOLVED_BEFORE_ARCHIVE');
@@ -269,14 +272,21 @@ export function projectConnectThread(
     switch (event.eventType) {
       case 'SUPPORT_CONTEXT_RECORDED':
         if (!validSupportContext(event.payload.supportContext)) throw new Error('INVALID_SUPPORT_CONTEXT');
-        next.supportContext = { ...event.payload.supportContext };
+        if(event.payload.reasonCode==='operator_product_selected'){
+          if(!next.detectedSupportContext&&state.supportContext&&!state.supportProductManuallySelected)next.detectedSupportContext={...state.supportContext};
+          next.supportProductManuallySelected=true;next.supportContext={...event.payload.supportContext};
+        }else if(!state.supportProductManuallySelected){next.supportContext={...event.payload.supportContext};}
         break;
       case 'THREAD_PRODUCT_NAVIGATION_RESTARTED':
-        delete next.supportContext;
+        delete next.supportContext;delete next.supportProductManuallySelected;delete next.detectedSupportContext;
         next.mode = 'approval';
         next.automationPaused = true;
         break;
       case 'THREAD_ASSIGNED':
+        if(event.payload.reasonCode==='operator_claim'&&validSupportContext(event.payload.supportContext)){
+          if(!next.detectedSupportContext&&state.supportContext&&!state.supportProductManuallySelected)next.detectedSupportContext={...state.supportContext};
+          next.supportProductManuallySelected=true;next.supportContext={...event.payload.supportContext};
+        }
         next.assignedTo = {
           type: event.payload.assigneeType!,
           ref: event.payload.assigneeRef!,
@@ -306,13 +316,13 @@ export function projectConnectThread(
       case 'THREAD_REOPENED':
         next.automationPaused = true;
         if(state.automatedSessionClosedAt && event.payload.reasonCode==='automated_session_reopened') {
-          next.mode='approval'; delete next.supportContext; delete next.automatedSessionClosedAt;
+          next.mode='approval'; delete next.supportContext; delete next.supportProductManuallySelected;delete next.detectedSupportContext; delete next.automatedSessionClosedAt;
           next.automatedSessionReopenedEvidenceRef=event.evidenceRef;
         } else { next.mode = 'human'; delete next.automatedSessionClosedAt; delete next.automatedSessionReopenedEvidenceRef; }
         break;
       case 'THREAD_RESOLVED':
         if(['automated_session_idle','automated_session_manual'].includes(event.payload.reasonCode??'')) {
-          next.automatedSessionClosedAt=event.occurredAt; delete next.supportContext; delete next.automatedSessionReopenedEvidenceRef;
+          next.automatedSessionClosedAt=event.occurredAt; delete next.supportContext; delete next.supportProductManuallySelected;delete next.detectedSupportContext; delete next.automatedSessionReopenedEvidenceRef;
           if(event.payload.reasonCode==='automated_session_manual') delete next.assignedTo;
         }
         next.automationPaused=true;

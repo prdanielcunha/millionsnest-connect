@@ -1,4 +1,5 @@
 import express from 'express';
+import {SUPPORT_PRODUCTS,type SupportContext} from '../routing/supportIntake';
 import type {
   CanonicalContextProvider,
   CanonicalContextResolution,
@@ -23,6 +24,8 @@ export interface ConnectInboxThreadHttpHandlerOptions {
 
 type InboxCommandAction =
   | 'assign'
+  | 'claim'
+  | 'classify_product'
   | 'handoff'
   | 'wait_for_person'
   | 'resolve'
@@ -36,7 +39,7 @@ const COMMAND_FIELDS = new Set([
   'evidenceRef',
   'assigneeType',
   'assigneeRef',
-  'reasonCode',
+  'reasonCode','product','expectedVersion',
 ]);
 
 function bearerFromRequest(req: express.Request): string {
@@ -176,6 +179,7 @@ function mapCommandError(error: unknown): {
   const code = error instanceof Error ? error.message : 'INBOX_COMMAND_FAILED';
 
   if (
+    code === 'THREAD_ALREADY_ASSIGNED' ||
     code === 'THREAD_VERSION_CONFLICT' ||
     code === 'EVENT_ID_COLLISION' ||
     code === 'THREAD_MUST_REOPEN' ||
@@ -322,7 +326,7 @@ export function createConnectInboxThreadCommandHttpHandler(
     const reasonCode = safeReasonCode(body.reasonCode);
 
     const allowedActions = new Set<InboxCommandAction>([
-      'assign',
+      'assign','claim','classify_product',
       'handoff',
       'wait_for_person',
       'resolve',
@@ -345,6 +349,9 @@ export function createConnectInboxThreadCommandHttpHandler(
       });
     }
 
+    const product=typeof body.product==='string'&&Object.hasOwn(SUPPORT_PRODUCTS,body.product)?body.product as SupportContext['product']:undefined;
+    const scopedAction=action==='claim'||action==='classify_product';
+    if(scopedAction?(!Number.isSafeInteger(body.expectedVersion)||Number(body.expectedVersion)<1||body.product!==undefined&&!product||action==='classify_product'&&!product||body.assigneeRef!==undefined||body.assigneeType!==undefined||body.reasonCode!==undefined):(body.product!==undefined||body.expectedVersion!==undefined||body.reasonCode==='operator_claim'||body.reasonCode==='operator_product_selected'))return res.status(400).json({success:false,code:'INVALID_REQUEST'});
     const context = await resolveAuthorizedContext(
       req,
       res,
@@ -364,7 +371,9 @@ export function createConnectInboxThreadCommandHttpHandler(
 
     try {
       let result;
-      if (action === 'assign' || action === 'handoff') {
+      if(action==='claim') result=await service.operatorClaim({...base,actorUid:context.actorUid,product,expectedVersion:Number(body.expectedVersion)});
+      else if(action==='classify_product')result=await service.operatorClassify({...base,actorUid:context.actorUid,product:product!,expectedVersion:Number(body.expectedVersion)});
+      else if (action === 'assign' || action === 'handoff') {
         const assigneeType =
           body.assigneeType === 'user' || body.assigneeType === 'team'
             ? body.assigneeType

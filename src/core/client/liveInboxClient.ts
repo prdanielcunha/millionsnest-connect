@@ -25,6 +25,8 @@ export type LiveInboxReadiness = {
 
 export type LiveInboxConversation = {
   supportContext?: SupportContext;
+  supportProductManuallySelected?:boolean;
+  detectedSupportContext?:SupportContext;
   schemaVersion: 1;
   organizationId: string;
   conversationId: string;
@@ -264,7 +266,9 @@ export class LiveInboxClient {
 
   async manageThread(input: {
     conversationId: string;
-    action: 'assign' | 'handoff' | 'wait_for_person' | 'resolve' | 'reopen' | 'archive';
+    action: 'assign' | 'handoff' | 'wait_for_person' | 'resolve' | 'reopen' | 'archive' | 'claim' | 'classify_product';
+    product?:SupportContext['product'];
+    expectedVersion?:number;
     requestId: string;
     evidenceRef: string;
     assigneeRef?: string;
@@ -282,6 +286,7 @@ export class LiveInboxClient {
           action: input.action,
           requestId: input.requestId,
           evidenceRef: input.evidenceRef,
+          ...((input.action==='claim'||input.action==='classify_product')?{expectedVersion:input.expectedVersion,...(input.product?{product:input.product}:{})}:{}),
           ...((input.action === 'assign' || input.action === 'handoff')
             ? { assigneeType: 'user', assigneeRef: input.assigneeRef }
             : {}),

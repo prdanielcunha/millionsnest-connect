@@ -112,3 +112,15 @@ assert.equal(repeated.kind, 'duplicate');
 assert.equal(repeated.projection.sourceEventCount, 2);
 
 console.log('Live Inbox management affordances, tenant scope and action idempotency: passed');
+
+const claimScope={organizationId:'org-1',conversationId:'claim-test',evidenceRef:'source:claim'};
+await service.open({...claimScope,requestId:'open-claim',channel:'whatsapp'});
+const claimed=await service.operatorClaim({...claimScope,requestId:'claim',actorUid:'user-1',expectedVersion:1,product:'nestfinance'});
+assert.equal(claimed.projection.assignedTo?.ref,'user-1');
+assert.equal(claimed.projection.supportContext?.product,'nestfinance');
+assert.equal(claimed.projection.supportProductManuallySelected,true);
+await assert.rejects(service.operatorClaim({...claimScope,requestId:'steal',actorUid:'user-2',expectedVersion:2}),/THREAD_ALREADY_ASSIGNED/);
+const classified=await service.operatorClassify({...claimScope,requestId:'classify',actorUid:'user-1',expectedVersion:2,product:'nestlocal'});
+assert.equal(classified.projection.supportContext?.product,'nestlocal');
+await service.recordSupportContext({...claimScope,requestId:'auto-detected',supportContext:{product:'lumevia',source:'ad',topic:'sales'}});
+assert.equal((await service.getThread(claimScope))?.supportContext?.product,'nestlocal');

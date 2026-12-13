@@ -4,6 +4,7 @@ import {evaluateConnectInboxAuthority} from '../inbox/inboxAuthority';
 import type {ConnectThreadStore} from '../inbox/threadStore';
 import type {ConnectMessageContentStore} from '../inbox/messageContentStore';
 import type {FirestoreInboxKnowledgeStore} from '../inbox/firestoreInboxKnowledgeStore';
+import {SUPPORT_PRODUCTS} from '../routing/supportIntake';
 import {knowledgeText,safeAutomaticKnowledge} from '../knowledge/inboxKnowledge';
 const id=(x:unknown,max=180)=>typeof x==='string'&&x.trim()&&x.length<=max&&!/[\/\\]/.test(x)?x.trim():'';
 export function createInboxKnowledgeHandler(options:{contextProvider:CanonicalContextProvider;threadStore:ConnectThreadStore;messageStore:ConnectMessageContentStore;store:Pick<FirestoreInboxKnowledgeStore,'list'|'approve'|'revoke'>}){
@@ -19,7 +20,7 @@ export function createInboxKnowledgeHandler(options:{contextProvider:CanonicalCo
       if(resolution.context.organizationId!==organizationId||!evaluateConnectInboxAuthority(resolution.context,'manage').allowed)return res.status(403).json({success:false,code:'KNOWLEDGE_ACCESS_DENIED'});
       const thread=await options.threadStore.load({organizationId,conversationId});
       const product=thread?.supportContext?.product;
-      if(!thread||thread.organizationId!==organizationId||thread.conversationId!==conversationId||!product||!['lumevia','musicscale','hub'].includes(product))return res.status(409).json({success:false,code:'KNOWLEDGE_PRODUCT_REQUIRED'});
+      if(!thread||thread.organizationId!==organizationId||thread.conversationId!==conversationId||!product||!Object.hasOwn(SUPPORT_PRODUCTS,product))return res.status(409).json({success:false,code:'KNOWLEDGE_PRODUCT_REQUIRED'});
       const scope={organizationId,product};
       if(!write)return res.json({success:true,entries:await options.store.list(scope)});
       if(req.body?.action==='revoke'){

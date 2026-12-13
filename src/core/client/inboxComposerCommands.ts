@@ -6,7 +6,6 @@ export type ComposerToken={trigger:'@'|'/';query:string;start:number;end:number}
 export type PersonalMacro={id:string;name:string;body:string};
 const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const names:Record<Product,string>=SUPPORT_PRODUCTS;
-const active:Product[]=['lumevia','musicscale','hub'];
 const resources:Partial<Record<Product,Array<[string,string,string]>>>={
  lumevia:[['site','https://lumevia.millionsnest.com','website acceso'],['portfolio','https://lumevia.millionsnest.com/#trabalhos','portfólio exemplos trabalhos modelos'],['formatos','https://lumevia.millionsnest.com/#formatos','preços formatos catálogo'],['orcamento','https://lumevia.millionsnest.com/#orcamento','orçamento proposta'],['instagram','https://www.instagram.com/lumeviastudio/','redes sociais social'],['tiktok','https://www.tiktok.com/@lumevia.studio','redes sociais social'],['youtube','https://www.youtube.com/@canallumeviastudio','redes sociais social vídeos']],
  musicscale:[['site','https://musicscale.millionsnest.com','website acesso']],
@@ -33,7 +32,7 @@ export function insertComposerValue(text:string,token:ComposerToken,value:string
  return {text:next,caret:token.start+value.length+space.length};
 }
 export function composerReferences(product:Product|undefined,lang:SupportLocale):ComposerItem[]{
- const order=[...new Set<Product>([...(product?[product]:[]),...active])];
+ const order:Product[]=product?[product]:[];
  const items:ComposerItem[]=order.flatMap(p=>(resources[p]??[]).map(([kind,value,keywords])=>({id:p+':'+kind,product:p,label:captions[kind][lang]+' · '+names[p],detail:value,value,keywords:kind+' '+keywords+' '+names[p]})));
  items.push({id:'team',label:lang==='pt-BR'?'Assinatura da equipe':lang==='es-ES'?'Firma del equipo':'Team signature',detail:supportTeamName(product,lang),value:supportTeamName(product,lang),keywords:'equipe assinatura team firma assinatura'});
  return items;
@@ -47,6 +46,15 @@ export function composerMacros(product:Product|undefined,lang:SupportLocale,pers
  const generic=data.map(([id,label,value])=>({id:'builtin:'+id,label,detail:value,value,keywords:id+' '+label}));
  generic.push({id:'builtin:resend',label:lang==='pt-BR'?'Pedir reenvio':lang==='es-ES'?'Pedir reenvío':'Request resend',detail:supportResendReply(product,lang),value:supportResendReply(product,lang),keywords:'reenviar reenvio resend'});
  if(product==='lumevia'&&lang==='pt-BR')generic.unshift({id:'builtin:event',label:'Detalhes do evento',detail:'Qual é o tema e a data da comemoração? Você já tem alguma referência de convite que gostaria de compartilhar?',value:'Qual é o tema e a data da comemoração? Você já tem alguma referência de convite que gostaria de compartilhar?',keywords:'evento festa tema orçamento'});
+ const productMacros:Partial<Record<Product,[string,string,string][]>>={
+ musicscale:[['escala','Detalhes da escala','Você precisa consultar uma escala, confirmar sua participação ou organizar o repertório?'],['cifra','Cifras e tons','Qual é a música e o tom que você precisa consultar?']],
+ nestfinance:[['conciliacao','Conciliação','Em qual etapa da conciliação você precisa de ajuda? Por segurança, mantenha valores e documentos dentro do aplicativo.'],['contagem','Contagem','Sua dúvida é sobre a contagem, a conferência ou o lançamento?']],
+ nestlocal:[['servico','Solicitação de serviço','Qual serviço você deseja solicitar ou cadastrar? Conte um pouco mais sobre a necessidade.'],['orcamento','Orçamento','Sua dúvida é sobre solicitar um orçamento ou organizar os orçamentos no aplicativo?']],
+ nestjourney:[['acompanhamento','Acompanhamento','Em qual etapa do acompanhamento ou acolhimento você precisa de orientação? Não envie registros pessoais por aqui.']],
+ nestaffiliate:[['campanha','Campanha','Sua dúvida é sobre encontrar produtos, preparar criativos ou revisar uma campanha?']],
+ hub:[['acesso','Acesso e organização','Sua dúvida é sobre acesso, organização, permissões ou assinatura? Não envie senhas nem códigos de acesso.']]
+ }; 
+ if(product&&lang==='pt-BR')for(const [id,label,value] of productMacros[product]??[])generic.unshift({id:'product:'+id,label,detail:value,value,keywords:id+' '+label});
  const saved=personal.map(m=>({id:'personal:'+m.id,label:m.name,detail:m.body,value:m.body,keywords:m.name}));
  const approved=knowledge.filter(e=>Date.parse(e.validUntil)>Date.now()).map(e=>({id:'knowledge:'+e.id,label:e.question,detail:e.answer,value:e.answer,keywords:e.question}));
  return [...saved,...generic,...approved];

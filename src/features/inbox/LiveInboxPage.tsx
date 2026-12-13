@@ -8,7 +8,7 @@ import {inboxAudioPayload} from '../../core/client/inboxAudioPayload';
 import { InboxMessageAttachment } from './InboxMessageAttachment';
 import { InboxAudioRecorder, InboxAttachmentPreview } from './InboxAudioRecorder';
 import { whatsappUploadFormat, whatsappUploadFormats, mediaMime } from '../../core/channels/whatsappMedia';
-import { SUPPORT_COPY, SUPPORT_PRODUCTS, supportDescription, supportResendReply, supportTeamName } from '../../core/routing/supportIntake';
+import { SUPPORT_COPY, SUPPORT_PRODUCTS, type SupportContext, supportDescription, supportResendReply, supportTeamName } from '../../core/routing/supportIntake';
 import { useInboxDialogA11y } from './useInboxDialogA11y';
 import { InboxPushControls } from '../notifications/InboxPushControls';
 import { ConnectPushClient, type InboxUnreadMarkers, readInboxPushLink } from '../../core/client/connectPushClient';
@@ -584,6 +584,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const [copyRange,setCopyRange]=useState({start:0,end:0});
   const [copyFeedback,setCopyFeedback]=useState('');
   const selectableTextRef=useRef<HTMLTextAreaElement>(null);
+  const [assignmentDialog,setAssignmentDialog]=useState<{scope:string;target:LiveInboxConversation;kind:'claim'|'classify_product'}|null>(null);
+  const [productChoice,setProductChoice]=useState<SupportContext['product']|''>('');
+  const [assignmentBusy,setAssignmentBusy]=useState(false);
+  const [assignmentError,setAssignmentError]=useState('');
   const [threadMenu,setThreadMenu]=useState<LiveInboxConversation|null>(null);
   const pressActions=useInboxLongPress();
   const closeActionMenu=()=>{setMessageMenu('');setThreadMenu(null);setSelectMessageText(false);setCopyRange({start:0,end:0});setCopyFeedback('');};
@@ -717,6 +721,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     pendingNoteAttemptRef.current = null;
     setDrafts({});
     setKnowledgeOpen(null);
+    setAssignmentDialog(null);setAssignmentBusy(false);setAssignmentError('');
     setAudioResults({});audioTasks.current.clear();
     setThreadActing(false);
     closeActionMenu();
@@ -864,6 +869,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     void Promise.all(batches.map(batch=>pushClient.unread(batch))).then(results => { if (active) {setUnreadMarkers(Object.assign({},...results));setReadStatusReady(true);} }).catch(() => {});
     return () => { active = false; };
   }, [pushClient, conversations, remoteConversations, openedRemote]);
+  const {containerRef:assignmentDialogRef}=useInboxDialogA11y(Boolean(assignmentDialog),()=>{if(!assignmentBusy)setAssignmentDialog(null);});
   const { containerRef: actionDialogRef } = useInboxDialogA11y(Boolean(messageMenu||threadMenu),closeActionMenu);
   const { containerRef: contextDialogRef } = useInboxDialogA11y(
     showContext && Boolean(selected), () => setShowContext(false),
@@ -913,6 +919,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   };
 
   const replyText = draftKey ? drafts[draftKey] || '' : '';
+  const ownThread=selected?.assignedTo?.type==='user'&&selected.assignedTo.ref===session.context.user.uid;
   const activeSuggestion = suggestion?.scopeKey === draftKey ? suggestion.text : '';
 
   const searchPool = query.trim().length >= 2
@@ -1045,8 +1052,11 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     }
   };
 
+  const openAssignment=(target:LiveInboxConversation,kind:'claim'|'classify_product'='claim')=>{setProductChoice(target.supportContext?.product??'');setAssignmentError('');setAssignmentDialog({scope:session.expectedOrganizationId+':'+target.conversationId,target,kind});};
+  const saveAssignment=async()=>{if(!assignmentDialog||assignmentBusy||!canManage)return;const {target,kind}=assignmentDialog;if(kind==='classify_product'&&!productChoice)return;setAssignmentBusy(true);setAssignmentError('');try{const result=await client.manageThread({conversationId:target.conversationId,action:kind,product:productChoice||undefined,expectedVersion:target.sourceEventCount,requestId:crypto.randomUUID(),evidenceRef:target.lastEvidenceRef});if(currentClientRef.current!==client)return;const update=(item:LiveInboxConversation)=>item.conversationId===result.thread.conversationId?{...item,...result.thread,contact:item.contact??result.thread.contact}:item;setConversations(items=>items.map(update));setRemoteConversations(items=>items.map(update));setOpenedRemote(item=>item?update(item):item);setAssignmentDialog(null);invalidateSuggestion();setNotice(currentLang==='pt-BR'?'Atendimento atualizado.':currentLang==='es-ES'?'Atención actualizada.':'Conversation updated.');}catch(e){if(currentClientRef.current===client){setAssignmentError(currentLang==='pt-BR'?'Não foi possível concluir. O atendimento pode ter mudado; feche e atualize a conversa antes de tentar novamente.':currentLang==='es-ES'?'No se pudo concluir. Actualiza la conversación antes de reintentar.':'Could not complete. Refresh the conversation before retrying.');}}finally{if(currentClientRef.current===client)setAssignmentBusy(false);}};
   const sendReply = async () => {
     if (!selected || !isOpenConversation(selected) || !humanReplyReady || (!selectedAttachment && !replyText.trim()) || replySending) return;
+    if(!ownThread){openAssignment(selected);return;}
     const submittedConversationId = selected.conversationId;
     const submittedOrgId = session.expectedOrganizationId;
     const attempt = selectedAttachment ? null : prepareInboxReplyAttempt(
@@ -1115,6 +1125,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   currentClientRef.current=client;
   const runThreadAction = async (action: InboxThreadAction, target:LiveInboxConversation|null=selected) => {
     if (!target || target.organizationId!==session.expectedOrganizationId || !canManage || threadActing || replySending || !availableInboxThreadActions(target.status).includes(action)) return;
+    if(action==='assign'){openAssignment(target);return;}
     if(action==='archive'&&!window.confirm(currentLang==='pt-BR'?'Arquivar definitivamente este atendimento no Connect? O histórico permanece, mas este atendimento não poderá ser reaberto. Nada será apagado no WhatsApp do cliente.':currentLang==='es-ES'?'¿Archivar definitivamente esta atención en Connect? Se conserva el historial, pero no se puede reabrir. No se elimina nada del WhatsApp del cliente.':'Permanently archive this Connect thread? History remains, but this thread cannot be reopened. Nothing is deleted from the customer’s WhatsApp.'))return;
     const scopeKey = `${session.expectedOrganizationId}:${target.conversationId}`;
     const attempt = prepareInboxThreadActionAttempt(
@@ -1708,7 +1719,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                       </span>
                     )}
                     <div className="ml-auto flex items-center gap-1">
-                      {canManage&&selected.supportContext&&['lumevia','musicscale','hub'].includes(selected.supportContext.product)&&<button type="button" onClick={()=>setKnowledgeOpen({scope:draftKey})} className="connect-focus min-h-9 rounded-lg px-2 text-xs font-semibold text-[#B6F1F9]">{currentLang==='pt-BR'?'Conhecimento':currentLang==='es-ES'?'Conocimiento':'Knowledge'}</button>}
+                      {canManage&&selected.supportContext&&<button type="button" onClick={()=>setKnowledgeOpen({scope:draftKey})} className="connect-focus min-h-9 rounded-lg px-2 text-xs font-semibold text-[#B6F1F9]">{currentLang==='pt-BR'?'Conhecimento':currentLang==='es-ES'?'Conocimiento':'Knowledge'}</button>}
                       <button type="button" aria-label={msgText.search} aria-pressed={historySearch} title={msgText.search} onClick={()=>{setHistorySearch(x=>!x);setHistoryQuery('');}} className="connect-focus grid h-9 w-9 place-items-center rounded-lg text-[#A8DCE6] hover:bg-white/[0.06]"><Search size={16}/></button>
                       <button type="button" aria-label={msgText.gallery} title={msgText.gallery} aria-pressed={galleryOnly} onClick={()=>setGalleryOnly(x=>!x)} className={`connect-focus grid h-9 w-9 place-items-center rounded-lg text-[#A8DCE6] ${galleryOnly?'bg-[#24505E]':'hover:bg-white/[0.06]'}`}><Images size={17}/></button>
                     </div>
@@ -1716,6 +1727,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   {historySearch&&<div className="flex gap-2 px-3 pb-3"><input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder={msgText.search} aria-label={msgText.search} className="min-w-0 flex-1 rounded-lg border border-[#315064] bg-[#0C141E] px-3 py-2 text-base"/><span className="self-center text-xs text-[#A9BAC9]">{displayedMessages.length}/{messages.length}</span></div>}
                 </div>
 
+                {canManage&&isOpenConversation(selected)&&<div className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-[#315064] px-3 py-2 text-xs ${selected.supportContext?'bg-[#132532] text-[#B8CFDC]':'bg-[#302B1F] text-[#F3D799]'}`}><span className="min-w-0 flex-1 font-medium">{selected.supportContext?SUPPORT_PRODUCTS[selected.supportContext.product]:(currentLang==='pt-BR'?'Aplicativo a identificar':currentLang==='es-ES'?'Aplicación por identificar':'Product to identify')}{selected.supportProductManuallySelected?' · '+(currentLang==='pt-BR'?'Definido pela equipe':currentLang==='es-ES'?'Definido por el equipo':'Set by team'):''}</span>{ownThread?<button type="button" onClick={()=>openAssignment(selected,'classify_product')} className="connect-focus min-h-9 rounded-lg border border-current/25 px-2 font-semibold">{selected.supportContext?(currentLang==='pt-BR'?'Alterar aplicativo':currentLang==='es-ES'?'Cambiar aplicación':'Change product'):(currentLang==='pt-BR'?'Definir aplicativo':currentLang==='es-ES'?'Definir aplicación':'Set product')}</button>:<button type="button" onClick={()=>openAssignment(selected)} className="connect-focus min-h-9 rounded-lg border border-current/25 px-2 font-semibold">{currentLang==='pt-BR'?'Assumir atendimento':currentLang==='es-ES'?'Asumir atención':'Claim conversation'}</button>}</div>}
                 {knowledgeOpen?.scope===draftKey&&<InboxKnowledgePanel key={draftKey+':'+(knowledgeOpen.sourceId??'list')} client={client} conversationId={selected.conversationId} sourceId={knowledgeOpen.sourceId} product={selected.supportContext?.product} candidates={findInboxKnowledgeCandidates(messages)} initialQuestion={knowledgeOpen.sourceId ? (messages.find(m=>m.messageId===messages.find(x=>x.messageId===knowledgeOpen.sourceId)?.replyToMessageId&&m.direction==='inbound')??messages.slice(0,messages.findIndex(m=>m.messageId===knowledgeOpen.sourceId)).reverse().find(m=>m.direction==='inbound'&&m.messageType==='text'))?.body??undefined : undefined} initialAnswer={messages.find(m=>m.messageId===knowledgeOpen.sourceId)?.body??undefined} lang={currentLang} onClose={()=>setKnowledgeOpen(null)}/>}
                 <div
                   ref={timelineRef}
@@ -1915,7 +1927,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               className="connect-accent-button connect-focus inline-flex min-h-9 items-center justify-center gap-2 rounded-[9px] px-4 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-35"
                             >
                               {replySending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-                              {replySending ? t.sending : t.send}
+                              {replySending ? t.sending : ownThread?t.send:(currentLang==='pt-BR'?'Assumir e enviar':currentLang==='es-ES'?'Asumir y enviar':'Claim & send')}
                             </button>
                           </div>
                         </div>
@@ -1940,6 +1952,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
         </section>
       )}
 
+      {assignmentDialog&&<div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={e=>{if(e.target===e.currentTarget&&!assignmentBusy)setAssignmentDialog(null);}}><div ref={assignmentDialogRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={currentLang==='pt-BR'?'Definir atendimento':currentLang==='es-ES'?'Definir atención':'Set conversation'} className="w-full max-w-md rounded-2xl border border-[#486070] bg-[#111E2A] p-4 text-[#EAF4F8] shadow-2xl"><div className="flex items-center justify-between gap-2"><h3 className="font-semibold">{assignmentDialog.kind==='claim'?(currentLang==='pt-BR'?'Assumir atendimento':currentLang==='es-ES'?'Asumir atención':'Claim conversation'):(currentLang==='pt-BR'?'Definir aplicativo':currentLang==='es-ES'?'Definir aplicación':'Set product')}</h3><button type="button" disabled={assignmentBusy} onClick={()=>setAssignmentDialog(null)} aria-label={t.close} className="grid h-10 w-10 place-items-center"><X size={18}/></button></div><p className="my-2 text-xs leading-5 text-[#B8CFDC]">{currentLang==='pt-BR'?'Escolha o aplicativo para organizar os atalhos e o conhecimento. Seu rascunho será preservado; nenhuma mensagem será enviada nesta etapa.':currentLang==='es-ES'?'Elige la aplicación para organizar atajos y conocimiento. Tu borrador se conserva; no se envía ningún mensaje.':'Choose the product to organize shortcuts and knowledge. Your draft is preserved; no message is sent yet.'}</p><label className="block text-xs font-medium">{currentLang==='pt-BR'?'Aplicativo do atendimento':currentLang==='es-ES'?'Aplicación de atención':'Support product'}<select value={productChoice} disabled={assignmentBusy} onChange={e=>setProductChoice(e.target.value as SupportContext['product']|'')} className="mt-2 w-full rounded-xl border border-[#315064] bg-[#0C141E] p-3 text-base"><option value="" disabled={Boolean(assignmentDialog.target.supportContext)||assignmentDialog.kind==='classify_product'}>{currentLang==='pt-BR'?'A identificar':currentLang==='es-ES'?'Por identificar':'To identify'}</option>{Object.entries(SUPPORT_PRODUCTS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>{assignmentDialog.target.assignedTo?.type==='user'&&assignmentDialog.target.assignedTo.ref!==session.context.user.uid&&<p className="mt-2 text-xs text-[#F3D799]">{currentLang==='pt-BR'?'Este atendimento já possui responsável. Solicite uma transferência à equipe.':currentLang==='es-ES'?'Esta atención ya tiene responsable. Solicita una transferencia.':'This conversation already has an owner. Request a transfer.'}</p>}{assignmentError&&<p role="alert" className="mt-2 text-xs text-[#FFD0D5]">{assignmentError}</p>}<button type="button" disabled={assignmentBusy||assignmentDialog.kind==='classify_product'&&!productChoice||assignmentDialog.target.assignedTo?.type==='user'&&assignmentDialog.target.assignedTo.ref!==session.context.user.uid} onClick={()=>void saveAssignment()} className="connect-accent-button mt-4 min-h-11 w-full rounded-xl px-3 font-semibold disabled:opacity-40">{assignmentBusy?'…':assignmentDialog.kind==='claim'?(currentLang==='pt-BR'?'Assumir e continuar':currentLang==='es-ES'?'Asumir y continuar':'Claim and continue'):(currentLang==='pt-BR'?'Salvar aplicativo':currentLang==='es-ES'?'Guardar aplicación':'Save product')}</button></div></div>}
       {(messageMenu||threadMenu)&&(
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55 p-3 backdrop-blur-[2px] sm:items-center" onClick={e=>{if(e.target===e.currentTarget)closeActionMenu();}}>
           <button type="button" tabIndex={-1} aria-label={t.close} className="absolute inset-0 cursor-default" onPointerDown={()=>{backdropPressed.current=true;}} onClick={()=>{if(backdropPressed.current){backdropPressed.current=false;closeActionMenu();}}}/>
@@ -1961,7 +1974,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                     <button type="button" disabled={replySending||Boolean(selectedAttachment)} onClick={()=>{selectReplyTarget(message);replyInputRef.current?.focus();}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Reply size={16}/>{msgText.reply}</button>
                                     {message.direction==='inbound'&&<button type="button" disabled={replySending||aiSuggesting||Boolean(selectedAttachment)||recordingScope===draftKey} onClick={()=>{closeActionMenu();void suggestReply(message,true);}} className="connect-focus flex min-h-11 w-full items-center gap-2 rounded-lg border border-[#66D9EF]/20 bg-[#17313D] px-2 text-sm font-semibold text-[#B6F1F9] hover:bg-[#224555] disabled:opacity-40"><Sparkles size={16}/>{currentLang==='pt-BR'?'Responder com IA':currentLang==='es-ES'?'Responder con IA':'Reply with AI'}</button>}
                                   </>}
-                                  {canManage&&message.direction==='outbound'&&message.messageType==='text'&&message.body&&['sent','delivered','read'].includes(message.deliveryStatus)&&selected.supportContext&&['lumevia','musicscale','hub'].includes(selected.supportContext.product)&&<button type="button" onClick={()=>{setKnowledgeOpen({scope:draftKey,sourceId:message.messageId});closeActionMenu();}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#B6F1F9]"><Sparkles size={16}/>{currentLang==='pt-BR'?'Salvar como conhecimento':currentLang==='es-ES'?'Guardar como conocimiento':'Save as knowledge'}</button>}
+                                  {canManage&&message.direction==='outbound'&&message.messageType==='text'&&message.body&&['sent','delivered','read'].includes(message.deliveryStatus)&&selected.supportContext&&<button type="button" onClick={()=>{setKnowledgeOpen({scope:draftKey,sourceId:message.messageId});closeActionMenu();}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#B6F1F9]"><Sparkles size={16}/>{currentLang==='pt-BR'?'Salvar como conhecimento':currentLang==='es-ES'?'Guardar como conocimiento':'Save as knowledge'}</button>}
                                   {message.body&&<button type="button" onClick={()=>{setCopyRange({start:0,end:0});setCopyFeedback('');setSelectMessageText(true);}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><MessageSquareText size={16}/>{currentLang==='pt-BR'?'Selecionar trecho':currentLang==='es-ES'?'Seleccionar fragmento':'Select text'}</button>}
                                   {message.body&&<button type="button" onClick={()=>{closeActionMenu();void navigator.clipboard.writeText(message.body!).then(()=>{setNotice(currentLang==='pt-BR'?'Mensagem copiada.':currentLang==='es-ES'?'Mensaje copiado.':'Message copied.');}).catch(()=>setError('CLIPBOARD_UNAVAILABLE'));}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Copy size={16}/>{msgText.copy}</button>}
                                   {message.direction==='outbound'&&message.messageType==='text'&&canManage&&humanReplyReady&&isOpenConversation(selected)&&!['failed','queued'].includes(message.deliveryStatus)&&<button type="button" disabled={replySending||Boolean(selectedAttachment)} onClick={()=>{selectReplyTarget(message);replyInputRef.current?.focus();}} className="connect-focus flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Reply size={16}/>{currentLang==='pt-BR'?'Enviar correção em nova mensagem':currentLang==='es-ES'?'Enviar corrección en otro mensaje':'Send correction as new message'}</button>}
