@@ -55,7 +55,11 @@ assert.throws(() => prepareInboxThreadActionAttempt(null, '', 'resolve', '', req
 const inbox = fs.readFileSync('src/features/inbox/LiveInboxPage.tsx', 'utf8');
 const client = fs.readFileSync('src/core/client/liveInboxClient.ts', 'utf8');
 assert.ok(inbox.includes('client.manageThread({'));
-assert.ok(inbox.includes('if (!selected || !canManage || threadActing'));
+assert.ok(inbox.includes('if (!target || target.organizationId!==session.expectedOrganizationId || !canManage || threadActing'));
+assert.ok(inbox.includes('conversationId: target.conversationId'));
+assert.ok(inbox.includes('availableInboxThreadActions(target.status).includes(action)'));
+assert.ok(inbox.includes('if(currentClientRef.current!==client)return'));
+assert.ok(inbox.includes("if(action==='archive'&&!window.confirm"));
 assert.ok(client.includes('/api/core/inbox/threads/'));
 assert.ok(client.includes('/actions'));
 assert.ok(!client.includes('connectSensitiveOrganizations'), 'no direct sensitive Firestore writes');
