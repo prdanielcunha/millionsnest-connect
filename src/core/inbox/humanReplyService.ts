@@ -77,6 +77,7 @@ export class HumanReplyService {
     organizationId: string;
     conversationId: string;
     requestId: string;
+    actorUid?:string;
     text?: string;
     replyToMessageId?: string;
     reaction?: string;
@@ -100,6 +101,7 @@ export class HumanReplyService {
       throw new Error('THREAD_MUST_REOPEN');
     }
 
+    if(input.actorUid&&(thread.assignedTo?.type!=='user'||thread.assignedTo.ref!==input.actorUid))throw Error('THREAD_CLAIM_REQUIRED');
     const messages = await this.options.messageStore.listConversation({
       organizationId: input.organizationId,
       conversationId: input.conversationId,

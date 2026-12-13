@@ -47,6 +47,7 @@ const readyEnv = {
 };
 const fakeService: any = {
   async send(input: any) {
+    equal(input.actorUid,'user-123456','canonical actor passed to ownership gate');
     equal(input.organizationId, 'org-1', 'reply service receives canonical organization');
     equal(input.conversationId, 'conversation-1', 'reply service stays on requested conversation');
     return {

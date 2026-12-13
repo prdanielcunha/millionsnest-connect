@@ -49,7 +49,7 @@ function resolutionError(resolution: CanonicalContextResolution) {
 function publicFailure(error: unknown): { status: number; code: string } {
   const code = error instanceof Error ? error.message : '';
   if (code === 'THREAD_NOT_FOUND') return { status: 404, code };
-  if (code === 'THREAD_MUST_REOPEN') return { status: 409, code };
+  if (code === 'THREAD_CLAIM_REQUIRED' || code === 'THREAD_MUST_REOPEN') return { status: 409, code };
   if (
     code === 'WHATSAPP_RECIPIENT_CONTEXT_MISSING' ||
     code === 'WHATSAPP_CONNECTION_NOT_MAPPED'
@@ -199,6 +199,7 @@ export function createConnectInboxHumanReplyHttpHandler(
         organizationId,
         conversationId,
         requestId,
+        actorUid:resolution.context.actorUid,
         ...(file ? { file } : { text,...(replyToMessageId?{replyToMessageId}:{}),...(reacting?{reaction}: {}) }),
       });
 

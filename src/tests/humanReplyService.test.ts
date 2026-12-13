@@ -274,6 +274,8 @@ const service = new HumanReplyService({
 }
 
 {
+  await rejects(()=>service.send({organizationId:'org-1',conversationId:'conversation-1',requestId:'unclaimed',actorUid:'unassigned-operator',text:'Olá'}),'THREAD_CLAIM_REQUIRED','unclaimed canonical actor cannot dispatch');
+  equal(provider.calls,0,'ownership denial never reaches provider');
   const sent = await service.send({
     organizationId: 'org-1',
     conversationId: 'conversation-1',

@@ -12,6 +12,8 @@ const resources:Partial<Record<Product,Array<[string,string,string]>>>={
  hub:[['site','https://www.millionsnest.com/','website acesso hub']],
  nestfinance:[['site','https://nestfinance.millionsnest.com','website acesso']],
  nestjourney:[['site','https://nestjourney.millionsnest.com','website acesso']],
+ nestlocal:[['site','https://nestlocal.millionsnest.com','website acesso']],
+ nestaffiliate:[['site','https://nestaffiliate.millionsnest.com','website acesso']],
 };
 const captions:Record<string,Record<SupportLocale,string>>={
  site:{'pt-BR':'Site oficial','en-US':'Official website','es-ES':'Sitio oficial'},portfolio:{'pt-BR':'Portfólio','en-US':'Portfolio','es-ES':'Portafolio'},formatos:{'pt-BR':'Preços e formatos','en-US':'Pricing and formats','es-ES':'Precios y formatos'},orcamento:{'pt-BR':'Solicitar orçamento','en-US':'Request a quote','es-ES':'Solicitar presupuesto'},instagram:{'pt-BR':'Instagram','en-US':'Instagram','es-ES':'Instagram'},tiktok:{'pt-BR':'TikTok','en-US':'TikTok','es-ES':'TikTok'},youtube:{'pt-BR':'YouTube','en-US':'YouTube','es-ES':'YouTube'}
