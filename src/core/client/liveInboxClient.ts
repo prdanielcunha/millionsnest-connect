@@ -1,3 +1,4 @@
+import type {InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
 import type { WhatsAppContentIssue } from '../channels/whatsappOfficial';
 import type { SupportContext } from '../routing/supportIntake';
 import { freshConnectToken, type LiveConnectSession } from './liveConnectSession';
@@ -96,6 +97,14 @@ export class LiveInboxClient {
     const response=await execute();
     if((init.method??'GET').toUpperCase()==='GET'&&response.status===401&&this.session.getIdToken) return execute(true);
     return response;
+  }
+
+  async listKnowledge(conversationId:string):Promise<InboxKnowledgeEntry[]>{
+    const r=await this.request('/api/core/inbox/threads/'+encodeURIComponent(conversationId)+'/knowledge?organizationId='+encodeURIComponent(this.session.expectedOrganizationId),{headers:this.headers(),cache:'no-store'});
+    const body=await parse(r);return Array.isArray(body.entries)?body.entries:[];
+  }
+  async changeKnowledge(conversationId:string,change:{action:'approve';question:string;answer:string;messageId:string;reviewed:true}|{action:'revoke';id:string}){
+    return parse(await this.request('/api/core/inbox/threads/'+encodeURIComponent(conversationId)+'/knowledge',{method:'POST',headers:{...this.headers(),'Content-Type':'application/json'},body:JSON.stringify({organizationId:this.session.expectedOrganizationId,...change})}));
   }
 
   async listConversations(limit = 50): Promise<LiveInboxConversation[]> {

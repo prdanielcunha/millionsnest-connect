@@ -1,0 +1,26 @@
+import {useEffect,useState} from 'react';
+import {BookOpen,X} from 'lucide-react';
+import type {LanguageCode} from '../../types';
+import type {LiveInboxClient} from '../../core/client/liveInboxClient';
+import {knowledgeText,type InboxKnowledgeEntry} from '../../core/knowledge/inboxKnowledge';
+const copy={
+'pt-BR':{title:'Conhecimento aprovado',intro:'Registre apenas uma pergunta e resposta genéricas, sem nomes, telefones, links privados ou condições negociadas. Consulte os dados oficiais para preços e políticas.',q:'Pergunta geral',a:'Resposta reutilizável',review:'Revisei e removi informações pessoais e condições particulares.',save:'Aprovar conhecimento',revoke:'Retirar',confirm:'Retirar este conhecimento das próximas sugestões?',empty:'Nenhum conhecimento aprovado neste produto.',error:'Não foi possível concluir. Revise os dados ou tente novamente.',loading:'Consultando…',close:'Fechar',valid:'Válido até'},
+'en-US':{title:'Approved knowledge',intro:'Record only generic questions and answers without personal data, private links or negotiated terms. Official pricing and policies take precedence.',q:'General question',a:'Reusable answer',review:'I reviewed and removed personal data and individual terms.',save:'Approve knowledge',revoke:'Withdraw',confirm:'Withdraw this knowledge from future suggestions?',empty:'No approved knowledge for this product.',error:'Unable to complete. Review the data or retry.',loading:'Loading…',close:'Close',valid:'Valid until'},
+'es-ES':{title:'Conocimiento aprobado',intro:'Registra preguntas y respuestas generales sin datos personales, enlaces privados ni condiciones negociadas. Los precios y políticas oficiales tienen prioridad.',q:'Pregunta general',a:'Respuesta reutilizable',review:'Revisé y eliminé datos personales y condiciones particulares.',save:'Aprobar conocimiento',revoke:'Retirar',confirm:'¿Retirar este conocimiento de futuras sugerencias?',empty:'No hay conocimiento aprobado para este producto.',error:'No se pudo completar. Revisa los datos o inténtalo de nuevo.',loading:'Consultando…',close:'Cerrar',valid:'Válido hasta'}
+} as const;
+export function InboxKnowledgePanel({client,conversationId,sourceId,lang,onClose}:{key?:string;client:LiveInboxClient;conversationId:string;sourceId?:string;lang:LanguageCode;onClose:()=>void}){
+ const t=copy[lang];const [entries,setEntries]=useState<InboxKnowledgeEntry[]>([]),[q,setQ]=useState(''),[a,setA]=useState(''),[review,setReview]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ useEffect(()=>{let active=true;client.listKnowledge(conversationId).then(v=>{if(active)setEntries(v);}).catch(()=>{if(active)setError(t.error);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[client,conversationId]);
+ const change=async(action:{action:'approve';question:string;answer:string;messageId:string;reviewed:true}|{action:'revoke';id:string})=>{setBusy(true);setError('');try{await client.changeKnowledge(conversationId,action);setEntries(await client.listKnowledge(conversationId));if(action.action==='approve'){setQ('');setA('');setReview(false);}}catch{setError(t.error);}finally{setBusy(false);}};
+ return <section className="max-h-[48%] shrink-0 overflow-y-auto border-b border-[#315064] bg-[#122334] p-3 text-sm text-[#E8EFF5]">
+ <div className="flex items-center gap-2 font-semibold"><BookOpen size={16}/>{t.title}<button type="button" onClick={onClose} aria-label={t.close} className="ml-auto grid h-9 w-9 place-items-center"><X size={16}/></button></div>
+ <p className="mb-3 text-xs leading-5 text-[#B8CFDC]">{t.intro}</p>
+ {sourceId&&<div className="space-y-2 pb-3">
+ <label className="block text-xs">{t.q}<textarea value={q} onChange={e=>setQ(e.target.value)} maxLength={500} rows={2} className="mt-1 w-full rounded-lg border border-[#315064] bg-[#0C141E] p-2 text-base"/></label>
+ <label className="block text-xs">{t.a}<textarea value={a} onChange={e=>setA(e.target.value)} maxLength={2000} rows={3} className="mt-1 w-full rounded-lg border border-[#315064] bg-[#0C141E] p-2 text-base"/></label>
+ <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={review} onChange={e=>setReview(e.target.checked)}/>{t.review}</label>
+ <button type="button" disabled={busy||!review||!knowledgeText(q,500)||!knowledgeText(a,2000)} onClick={()=>void change({action:'approve',question:q,answer:a,messageId:sourceId,reviewed:true})} className="connect-accent-button min-h-10 rounded-lg px-3 font-semibold disabled:opacity-40">{t.save}</button></div>}
+ {error&&<p role="alert" className="text-xs text-[#FFD0D5]">{error}</p>}
+ {loading?<p>{t.loading}</p>:!entries.length?<p className="text-xs text-[#A9BAC9]">{t.empty}</p>:entries.map(entry=><article key={entry.id} className="mb-2 rounded-lg border border-[#315064] p-3"><strong>{entry.question}</strong><p className="mt-1 whitespace-pre-wrap break-words text-xs">{entry.answer}</p><div className="mt-2 flex items-center justify-between gap-2 text-xs"><span>{t.valid} {new Date(entry.validUntil).toLocaleDateString(lang)}</span><button type="button" disabled={busy} className="min-h-9 rounded border border-[#315064] px-2" onClick={()=>{if(window.confirm(t.confirm))void change({action:'revoke',id:entry.id});}}>{t.revoke}</button></div></article>)}
+ </section>;
+}

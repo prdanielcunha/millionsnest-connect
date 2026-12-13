@@ -1,3 +1,5 @@
+import { InboxKnowledgePanel } from './InboxKnowledgePanel';
+import { relevantInboxKnowledge } from '../../core/knowledge/inboxKnowledge';
 import { InboxMessageAttachment } from './InboxMessageAttachment';
 import { InboxAudioRecorder, InboxAttachmentPreview } from './InboxAudioRecorder';
 import { whatsappUploadFormat, whatsappUploadFormats, mediaMime } from '../../core/channels/whatsappMedia';
@@ -570,6 +572,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const [loadingMore, setLoadingMore] = useState(false);
   const [timelineLoading, setTimelineLoading] = useState(false);
   const [messageMenu,setMessageMenu]=useState('');
+  const [knowledgeOpen,setKnowledgeOpen]=useState<{scope:string;sourceId?:string}|null>(null);
   const [quote,setQuote]=useState<{scope:string;message:LiveInboxMessage}|null>(null);
   const [historySearch,setHistorySearch]=useState(false);
   const [historyQuery,setHistoryQuery]=useState('');
@@ -694,6 +697,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     setNoteError('');
     pendingNoteAttemptRef.current = null;
     setDrafts({});
+    setKnowledgeOpen(null);
     setQuote(null);setMessageMenu('');setHistorySearch(false);setHistoryQuery('');setGalleryOnly(false);reactionAttempt.current=null;
     invalidateSuggestion();
     setSuggestion(null);
@@ -962,7 +966,11 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     setNotice('');
     const requestedScope = draftKey;
     try {
+      let approvedKnowledge:{question:string;answer:string}[]=[];
+      try { const entries=await client.listKnowledge(selected.conversationId); approvedKnowledge=relevantInboxKnowledge(entries,(target??latestInbound)?.body??'').map(({question,answer})=>({question,answer})); } catch { /* Knowledge is optional; do not block ordinary replies. */ }
+      if(selectedScopeRef.current!==requestedScope||sequence!==suggestionSequence.current)return;
       const text = await nestAi.suggestReply({
+        approvedKnowledge,
         conversationId: selected.conversationId,
         messages,
         currentDraft: replyText,
@@ -1637,6 +1645,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                       </span>
                     )}
                     <div className="ml-auto flex items-center gap-1">
+                      {canManage&&selected.supportContext&&['lumevia','musicscale','hub'].includes(selected.supportContext.product)&&<button type="button" onClick={()=>setKnowledgeOpen({scope:draftKey})} className="connect-focus min-h-9 rounded-lg px-2 text-xs font-semibold text-[#B6F1F9]">{currentLang==='pt-BR'?'Conhecimento':currentLang==='es-ES'?'Conocimiento':'Knowledge'}</button>}
                       <button type="button" aria-label={msgText.search} aria-pressed={historySearch} title={msgText.search} onClick={()=>{setHistorySearch(x=>!x);setHistoryQuery('');}} className="connect-focus grid h-9 w-9 place-items-center rounded-lg text-[#A8DCE6] hover:bg-white/[0.06]"><Search size={16}/></button>
                       <button type="button" aria-label={msgText.gallery} title={msgText.gallery} aria-pressed={galleryOnly} onClick={()=>setGalleryOnly(x=>!x)} className={`connect-focus grid h-9 w-9 place-items-center rounded-lg text-[#A8DCE6] ${galleryOnly?'bg-[#24505E]':'hover:bg-white/[0.06]'}`}><Images size={17}/></button>
                     </div>
@@ -1644,6 +1653,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   {historySearch&&<div className="flex gap-2 px-3 pb-3"><input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder={msgText.search} aria-label={msgText.search} className="min-w-0 flex-1 rounded-lg border border-[#315064] bg-[#0C141E] px-3 py-2 text-base"/><span className="self-center text-xs text-[#A9BAC9]">{displayedMessages.length}/{messages.length}</span></div>}
                 </div>
 
+                {knowledgeOpen?.scope===draftKey&&<InboxKnowledgePanel key={draftKey+':'+(knowledgeOpen.sourceId??'list')} client={client} conversationId={selected.conversationId} sourceId={knowledgeOpen.sourceId} lang={currentLang} onClose={()=>setKnowledgeOpen(null)}/>}
                 <div
                   ref={timelineRef}
                   tabIndex={0}
@@ -1742,6 +1752,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                     <button type="button" disabled={replySending||Boolean(selectedAttachment)} onClick={()=>{selectReplyTarget(message);replyInputRef.current?.focus();}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Reply size={16}/>{msgText.reply}</button>
                                     {message.direction==='inbound'&&<button type="button" disabled={replySending||aiSuggesting||Boolean(selectedAttachment)||recordingScope===draftKey} onClick={()=>void suggestReply(message,true)} className="connect-focus flex min-h-11 w-full items-center gap-2 rounded-lg border border-[#66D9EF]/20 bg-[#17313D] px-2 text-sm font-semibold text-[#B6F1F9] hover:bg-[#224555] disabled:opacity-40"><Sparkles size={16}/>{currentLang==='pt-BR'?'Responder com IA':currentLang==='es-ES'?'Responder con IA':'Reply with AI'}</button>}
                                   </>}
+                                  {canManage&&message.direction==='outbound'&&message.body&&['sent','delivered','read'].includes(message.deliveryStatus)&&selected.supportContext&&['lumevia','musicscale','hub'].includes(selected.supportContext.product)&&<button type="button" onClick={()=>{setKnowledgeOpen({scope:draftKey,sourceId:message.messageId});setMessageMenu('');}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#B6F1F9]"><Sparkles size={16}/>{currentLang==='pt-BR'?'Salvar como conhecimento':currentLang==='es-ES'?'Guardar como conocimiento':'Save as knowledge'}</button>}
                                   {message.body&&<button type="button" onClick={()=>{void navigator.clipboard.writeText(message.body!).then(()=>{setMessageMenu('');setNotice(currentLang==='pt-BR'?'Mensagem copiada.':currentLang==='es-ES'?'Mensaje copiado.':'Message copied.');}).catch(()=>setError('CLIPBOARD_UNAVAILABLE'));}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Copy size={16}/>{msgText.copy}</button>}
                                 </div>}
                               </article>

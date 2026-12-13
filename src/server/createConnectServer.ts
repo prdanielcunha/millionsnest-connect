@@ -71,6 +71,8 @@ import { FirestoreInboxInternalNoteStore } from '../core/inbox/firestoreInboxInt
 import { HubFirestoreInboxOperatorDirectory, type ConnectInboxOperatorDirectory } from '../core/inbox/hubFirestoreInboxOperatorDirectory';
 import { createConnectInboxOperatorDirectoryHttpHandler } from '../core/runtime/connectInboxOperatorDirectoryHttpHandler';
 import { createInboxInternalNoteHttpHandler } from '../core/runtime/connectInboxInternalNoteHttpHandler';
+import {createInboxKnowledgeHandler} from '../core/runtime/connectInboxKnowledgeHttpHandler';
+import {FirestoreInboxKnowledgeStore} from '../core/inbox/firestoreInboxKnowledgeStore';
 import { WhatsAppInboxIngestor } from '../core/inbox/whatsappInboxIngestor';
 import { HumanReplyService } from '../core/inbox/humanReplyService';
 import { FirestoreHumanReplyDispatchStore } from '../core/inbox/firestoreHumanReplyDispatchStore';
@@ -191,6 +193,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   let inboxAttachmentReplyHandler: ReturnType<typeof createConnectInboxHumanReplyHttpHandler> | null = null;
   let inboxMessageListHandler: ReturnType<typeof createConnectInboxMessageListHttpHandler> | null = null;
   let inboxHumanReplyHandler: ReturnType<typeof createConnectInboxHumanReplyHttpHandler> | null = null;
+  let inboxKnowledgeHandler:ReturnType<typeof createInboxKnowledgeHandler>|null=null;
   let inboxNoteHandler: ReturnType<typeof createInboxInternalNoteHttpHandler> | null = null;
   let inboxOperatorDirectoryHandler: ReturnType<typeof createConnectInboxOperatorDirectoryHttpHandler> | null = null;
   let inboxReadinessHandler: ReturnType<typeof createConnectInboxReadinessHttpHandler> | null = null;
@@ -320,6 +323,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
         : null;
 
       if (messageStore) {
+        inboxKnowledgeHandler=createInboxKnowledgeHandler({contextProvider:inboxContextProvider,threadStore:gatedStore,messageStore,store:new FirestoreInboxKnowledgeStore({projectId,fetchImpl:options.fetchImpl})});
         // Default-off privacy gate. The operator must first configure Firestore
         // TTL on expiresAt and explicitly confirm retention before enabling.
         const contactProfilesEnabled =
@@ -906,6 +910,9 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
     }
     return inboxNoteHandler(req, res);
   });
+
+  app.get('/api/core/inbox/threads/:conversationId/knowledge',(req,res)=>inboxKnowledgeHandler?inboxKnowledgeHandler(req,res):res.status(503).json({success:false,code:'KNOWLEDGE_UNAVAILABLE'}));
+  app.post('/api/core/inbox/threads/:conversationId/knowledge',(req,res)=>inboxKnowledgeHandler?inboxKnowledgeHandler(req,res):res.status(503).json({success:false,code:'KNOWLEDGE_UNAVAILABLE'}));
 
   app.post('/api/core/inbox/threads/:conversationId/reply', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');

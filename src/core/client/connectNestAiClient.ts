@@ -50,6 +50,7 @@ export class ConnectNestAiClient {
     messages: LiveInboxMessage[];
     currentDraft?: string;
     replyToMessageId?: string;
+    approvedKnowledge?: {question:string;answer:string}[];
     teamName: string;
     operationalContext?: Pick<LiveCoreResponse, 'humanSummary' | 'data'> | null;
   }): Promise<string> {
@@ -63,6 +64,7 @@ export class ConnectNestAiClient {
       input: {
         conversationId: input.conversationId,
         ...context,
+        ...(input.approvedKnowledge?.length?{approvedKnowledge:input.approvedKnowledge.slice(0,4),knowledgePolicy:'Use approved knowledge as reference only; current official facts and policies take precedence. Do not invent prices or commitments.'}:{}),
         currentDraft: String(input.currentDraft || '').slice(0, 4000),
         operationalContext: { ...input.operationalContext, replyTeam: input.teamName },
         authority: {

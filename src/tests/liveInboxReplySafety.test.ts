@@ -69,3 +69,14 @@ import type { LiveInboxMessage } from '../core/client/liveInboxClient';
   assert.equal(buildInboxSuggestionContext(messages).selectedMessage,undefined);
   assert.throws(()=>buildInboxSuggestionContext(messages,'foreign-message'),/INBOX_SUGGESTION_TARGET_UNAVAILABLE/);
 }
+
+import {knowledgeText,relevantInboxKnowledge} from '../core/knowledge/inboxKnowledge';
+{
+  assert.equal(knowledgeText('contato teste@example.com',500),'');
+  assert.equal(knowledgeText('telefone 43999999999',500),'');
+  assert.equal(knowledgeText('Convites personalizados',500),'Convites personalizados');
+  const entry={id:'a',question:'Convites personalizados safari',answer:'Personalizamos o tema.',createdAt:'2026-12-01T00:00:00Z',validUntil:'2027-03-01T00:00:00Z'};
+  assert.equal(relevantInboxKnowledge([entry],'Convites safari',Date.parse('2026-12-13')).length,1);
+  assert.equal(relevantInboxKnowledge([entry],'Escala louvor',Date.parse('2026-12-13')).length,0);
+  assert.equal(relevantInboxKnowledge([entry],'Convites safari',Date.parse('2027-04-01')).length,0);
+}

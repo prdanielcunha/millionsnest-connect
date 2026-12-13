@@ -1,0 +1,48 @@
+import {createHash} from 'node:crypto';
+import {GoogleMetadataAccessTokenProvider,type ConnectRuntimeAccessTokenProvider} from './firestoreThreadStore';
+import {knowledgeText,type InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
+type Scope={organizationId:string;product:string};
+const segment=(x:string)=>{if(!x||x.length>180||x==='.'||x==='..'||/[\/\\]/.test(x))throw Error('KNOWLEDGE_SCOPE_INVALID');return encodeURIComponent(x);};
+const str=(x:string)=>({stringValue:x});
+const read=(d:any,k:string)=>typeof d?.fields?.[k]?.stringValue==='string'?d.fields[k].stringValue:'';
+export class FirestoreInboxKnowledgeStore {
+  private base:string;private fetcher:typeof fetch;private token:ConnectRuntimeAccessTokenProvider;
+  constructor(options:{projectId:string;fetchImpl?:typeof fetch;tokenProvider?:ConnectRuntimeAccessTokenProvider}){
+    if(!/^[a-z0-9][a-z0-9-]{4,62}[a-z0-9]$/.test(options.projectId))throw Error('KNOWLEDGE_PROJECT_INVALID');
+    this.base='https://firestore.googleapis.com/v1/projects/'+options.projectId+'/databases/(default)/documents';
+    this.fetcher=options.fetchImpl??globalThis.fetch.bind(globalThis);
+    this.token=options.tokenProvider??new GoogleMetadataAccessTokenProvider({fetchImpl:this.fetcher});
+  }
+  private parent(scope:Scope){return 'connectSensitiveOrganizations/'+segment(scope.organizationId)+'/inboxKnowledge/'+segment(scope.product);}
+  private async req(path:string,init:RequestInit={}){
+    return this.fetcher(this.base+'/'+path,{...init,cache:'no-store',headers:{Authorization:'Bearer '+await this.token.getAccessToken(),Accept:'application/json','Content-Type':'application/json'}});
+  }
+  private entry(d:any,scope:Scope):InboxKnowledgeEntry|null{
+    if(read(d,'organizationId')!==scope.organizationId||read(d,'product')!==scope.product||read(d,'status')!=='approved')return null;
+    const id=read(d,'id'),question=knowledgeText(read(d,'question'),500),answer=knowledgeText(read(d,'answer'),2000),createdAt=read(d,'createdAt'),validUntil=read(d,'validUntil');
+    return /^[a-f0-9]{64}$/.test(id)&&question&&answer&&Date.parse(validUntil)>Date.now()?{id,question,answer,createdAt,validUntil}:null;
+  }
+  async list(scope:Scope):Promise<InboxKnowledgeEntry[]>{
+    const r=await this.req(this.parent(scope)+':runQuery',{method:'POST',body:JSON.stringify({structuredQuery:{from:[{collectionId:'approvedKnowledge'}],orderBy:[{field:{fieldPath:'createdAt'},direction:'DESCENDING'}],limit:100}})});
+    if(!r.ok)throw Error('KNOWLEDGE_READ_UNAVAILABLE');
+    const rows=await r.json();if(!Array.isArray(rows))throw Error('KNOWLEDGE_READ_UNAVAILABLE');
+    return rows.map(x=>this.entry(x.document,scope)).filter((x):x is InboxKnowledgeEntry=>Boolean(x));
+  }
+  async approve(scope:Scope,input:{question:string;answer:string;actorUid:string}){
+    const question=knowledgeText(input.question,500),answer=knowledgeText(input.answer,2000);
+    if(!question||!answer)throw Error('KNOWLEDGE_TEXT_INVALID');
+    const id=createHash('sha256').update(JSON.stringify([scope.organizationId,scope.product,question,answer])).digest('hex');
+    const createdAt=new Date().toISOString(),validUntil=new Date(Date.now()+90*86400000).toISOString();
+    const entry={id,question,answer,createdAt,validUntil};
+    const path=this.parent(scope)+'/approvedKnowledge/'+id;
+    const r=await this.req(path+'?currentDocument.exists=false',{method:'PATCH',body:JSON.stringify({fields:Object.fromEntries(Object.entries({...entry,...scope,status:'approved',actorUid:input.actorUid}).map(([k,v])=>[k,str(v)]))})});
+    if(r.ok)return entry;
+    if(r.status===409||r.status===412){const existing=await this.req(path);if(existing.ok){const parsed=this.entry(await existing.json(),scope);if(parsed&&parsed.question===question&&parsed.answer===answer)return parsed;}}
+    throw Error('KNOWLEDGE_WRITE_UNAVAILABLE');
+  }
+  async revoke(scope:Scope,id:string){
+    if(!/^[a-f0-9]{64}$/.test(id))throw Error('KNOWLEDGE_SCOPE_INVALID');
+    const r=await this.req(this.parent(scope)+'/approvedKnowledge/'+id+'?updateMask.fieldPaths=status&currentDocument.exists=true',{method:'PATCH',body:JSON.stringify({fields:{status:str('revoked')}})});
+    if(!r.ok)throw Error('KNOWLEDGE_WRITE_UNAVAILABLE');
+  }
+}
