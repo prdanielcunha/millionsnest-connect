@@ -106,4 +106,17 @@ console.log('--- Running Meta WhatsApp Provider Tests ---');
   equal('text' in outgoing,false,'no ad hoc free-form text in proactive template send');
 }
 
+
+{
+  for (const [isOnApp,platform,expected] of [[true,'CLOUD_API','active'],[false,'CLOUD_API','not_active'],[undefined,'CLOUD_API','unknown']] as const) {
+    const provider=new MetaWhatsAppProvider({accessToken:'test-only-token',graphApiVersion:'v27.0',fetchImpl:async(input,init)=>{
+      const url=new URL(String(input));
+      equal(init?.method,'GET','Coexistence status never mutates the Meta registration');
+      equal(url.searchParams.get('fields'),'is_on_biz_app,platform_type','only documented status fields requested');
+      return new Response(JSON.stringify({id:'123456789',is_on_biz_app:isOnApp,platform_type:platform}),{status:200});
+    }});
+    equal(await provider.getCoexistenceStatus('123456789'),expected,'status distinguishes active and unknown, not eligibility');
+  }
+}
+
 console.log(`✅ Passed ${passed} / ${total} tests.`);

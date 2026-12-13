@@ -93,6 +93,8 @@ function sameStoredMessage(existing: ConnectMessageContentRecord, incoming: Conn
   if (!existing.media && incoming.direction === 'inbound') delete comparable.media;
   if (incoming.channel === 'whatsapp' && incoming.direction === 'inbound') {
     if (!existing.contentIssue) delete comparable.contentIssue;
+    // Webhook retries of pre-quote records must keep their existing durable identity.
+    if (!existing.replyToMessageId) delete comparable.replyToMessageId;
     // Older location records stored only the name or address.
     if (incoming.messageType === 'location' && existing.body && incoming.body && ('\n' + incoming.body + '\n').includes('\n' + existing.body + '\n')) {
       comparable.body = existing.body;
