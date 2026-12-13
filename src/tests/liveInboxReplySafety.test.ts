@@ -80,3 +80,24 @@ import {knowledgeText,relevantInboxKnowledge} from '../core/knowledge/inboxKnowl
   assert.equal(relevantInboxKnowledge([entry],'Escala louvor',Date.parse('2026-12-13')).length,0);
   assert.equal(relevantInboxKnowledge([entry],'Convites safari',Date.parse('2027-04-01')).length,0);
 }
+
+import {createInboxKnowledgeHandler} from '../core/runtime/connectInboxKnowledgeHttpHandler';
+{
+  let writes=0,reads=0,canonicalOrg='org-a',product='lumevia',manage=true;
+  const handler=createInboxKnowledgeHandler({
+    contextProvider:{resolve:async()=>({status:'resolved',context:{organizationId:canonicalOrg,actorUid:'operator',globalAccess:false,organizationRole:manage?'admin':'member',capabilities:[],permissions:[]}})} as any,
+    threadStore:{load:async()=>({organizationId:'org-a',conversationId:'thread-a',supportContext:{product}})} as any,
+    messageStore:{get:async(input:any)=>input.messageId==='out-a'?{organizationId:'org-a',conversationId:'thread-a',direction:'outbound',messageType:'text',body:'Resposta',deliveryStatus:'sent'}:null} as any,
+    store:{list:async(scope)=>{reads++;assert.equal(scope.product,'lumevia');assert.equal(scope.organizationId,'org-a');return [];},approve:async(scope,input)=>{writes++;assert.equal(scope.product,'lumevia');return {id:'a',question:input.question,answer:input.answer,createdAt:'',validUntil:''};},revoke:async()=>{}}
+  });
+  const request=async(method:string,body:any={},org='org-a')=>{let status=200;const res={setHeader:()=>{},status:(n:number)=>{status=n;return res;},json:()=>res};await handler({method,body,params:{conversationId:'thread-a'},query:{organizationId:org},headers:{authorization:'Bearer token'}} as any,res as any);return status;};
+  assert.equal(await request('GET'),200);assert.equal(reads,1);
+  const valid={organizationId:'org-a',action:'approve',reviewed:true,question:'Convites safari',answer:'Personalizamos o tema.',messageId:'out-a'};
+  assert.equal(await request('POST',valid),201);assert.equal(writes,1);
+  assert.equal(await request('POST',{...valid,reviewed:false}),400);
+  assert.equal(await request('POST',{...valid,messageId:'foreign'}),400);
+  assert.equal(await request('POST',{...valid,product:'musicscale'}),400);
+  canonicalOrg='org-b';assert.equal(await request('POST',valid),403);canonicalOrg='org-a';
+  manage=false;assert.equal(await request('GET'),403);manage=true;
+  product='nestfinance';assert.equal(await request('POST',valid),409);assert.equal(writes,1);
+}
