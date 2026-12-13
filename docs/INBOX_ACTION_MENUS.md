@@ -1,0 +1,3 @@
+# Inbox action menus
+
+Long press (500 ms) or context click opens a modal sheet for messages and conversations. Movement over 10 px, scroll, pointer cancellation or blur cancels the gesture. Three-dot buttons remain available. Outside click, close button and Escape dismiss the sheet; existing dialog focus handling is reused. Thread actions use the actual scoped command endpoint, not visual-only updates. Native reply and reaction remain official WhatsApp sends. A correction is a new quoted message, not an edit. Remote edit/delete is not exposed by the official Cloud API; no fake delete, local suppression or destructive history removal is implemented. Archive applies to resolved threads through the existing server state machine. No Coexistence registration changes.

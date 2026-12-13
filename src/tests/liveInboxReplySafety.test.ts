@@ -101,3 +101,9 @@ import {createInboxKnowledgeHandler} from '../core/runtime/connectInboxKnowledge
   manage=false;assert.equal(await request('GET'),403);manage=true;
   product='nestfinance';assert.equal(await request('POST',valid),409);assert.equal(writes,1);
 }
+
+import {INBOX_LONG_PRESS_MS,movedBeyondInboxPress} from '../features/inbox/inboxGesturePolicy';
+assert.equal(INBOX_LONG_PRESS_MS,500);
+assert.equal(movedBeyondInboxPress(3,4,0,0),false);
+assert.equal(movedBeyondInboxPress(11,0,0,0),true);
+assert.equal(movedBeyondInboxPress(8,8,0,0),true);
