@@ -3,6 +3,7 @@ import type { LanguageCode } from '../../types';
 import { freshConnectToken, type LiveConnectSession, type LiveCoreResponse } from './liveConnectSession';
 import type { LiveInboxMessage } from './liveInboxClient';
 import { getConnectAppCheckToken } from './connectDirectAuth';
+import { buildInboxSuggestionContext } from './inboxSuggestionContext';
 
 function localeOf(language: LanguageCode): Locale {
   if (language === 'en-US') return 'en';
@@ -48,18 +49,12 @@ export class ConnectNestAiClient {
     conversationId: string;
     messages: LiveInboxMessage[];
     currentDraft?: string;
+    replyToMessageId?: string;
     teamName: string;
     operationalContext?: Pick<LiveCoreResponse, 'humanSummary' | 'data'> | null;
   }): Promise<string> {
     const client = clientFor(this.session, this.language);
-    const safeMessages = input.messages
-      .slice(-20)
-      .map((message) => ({
-        direction: message.direction,
-        occurredAt: message.occurredAt,
-        body: typeof message.body === 'string' ? message.body.slice(0, 3000) : '',
-      }))
-      .filter((message) => message.body);
+    const context = buildInboxSuggestionContext(input.messages,input.replyToMessageId);
 
     // A suggestion is a single reviewed draft. Use the structured HTTP response
     // instead of depending on streaming events or the extra ai:stream grant.
@@ -67,7 +62,7 @@ export class ConnectNestAiClient {
       task: 'connect.reply.suggest',
       input: {
         conversationId: input.conversationId,
-        messages: safeMessages,
+        ...context,
         currentDraft: String(input.currentDraft || '').slice(0, 4000),
         operationalContext: { ...input.operationalContext, replyTeam: input.teamName },
         authority: {

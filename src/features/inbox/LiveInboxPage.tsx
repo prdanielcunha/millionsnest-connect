@@ -589,6 +589,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const [directoryLoading, setDirectoryLoading] = useState(false);
   const [directoryError, setDirectoryError] = useState(false);
   const [aiSuggesting, setAiSuggesting] = useState(false);
+  const suggestionSequence=useRef(0);
+  const invalidateSuggestion=()=>{suggestionSequence.current++;setAiSuggesting(false);setSuggestion(null);setSuggestionError(null);};
   const [suggestionError, setSuggestionError] = useState<{scopeKey:string; code:string} | null>(null);
   const [recordingScope, setRecordingScope] = useState('');
   const [suggestion, setSuggestion] = useState<{ scopeKey: string; text: string } | null>(null);
@@ -693,6 +695,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     pendingNoteAttemptRef.current = null;
     setDrafts({});
     setQuote(null);setMessageMenu('');setHistorySearch(false);setHistoryQuery('');setGalleryOnly(false);reactionAttempt.current=null;
+    invalidateSuggestion();
     setSuggestion(null);
     pendingReplyRef.current = null;
     pendingThreadActionRef.current = null;
@@ -736,6 +739,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       setMessages([]);
       setContextView('summary');
       setMessageMenu('');setHistorySearch(false);setHistoryQuery('');setGalleryOnly(false);
+      invalidateSuggestion();
     }
     setOlderLoading(false);
     setTimelineError('');
@@ -875,6 +879,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       return;
     }
     setError('');
+    invalidateSuggestion();
     setQuote(current=>current?.scope===draftKey?null:current);
     setAttachment({ scope: draftKey, file, mime, requestId: crypto.randomUUID() });
   };
@@ -932,15 +937,26 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     timelinePosition.current = { thread: selectedId, first, last, height: element.scrollHeight };
   }, [messages, selectedId]);
 
-  const suggestReply = async () => {
-    if (!selected || aiSuggesting || messages.length === 0 || !isOpenConversation(selected)) return;
-    if (latestInbound && isIncompleteWhatsAppMessage(latestInbound)) {
+  const selectReplyTarget=(message:LiveInboxMessage)=>{
+    invalidateSuggestion();
+    setQuote({scope:draftKey,message});
+    setMessageMenu('');
+  };
+  const suggestReply = async (target:LiveInboxMessage|null=activeQuote, fromMenu=false) => {
+    if (!selected || (!fromMenu&&aiSuggesting) || messages.length === 0 || !isOpenConversation(selected) || !humanReplyReady || !canManage || replySending || selectedAttachment || recordingScope===draftKey) return;
+    if(target&&!messages.some(message=>message.messageId===target.messageId))return;
+    if(fromMenu&&target)selectReplyTarget(target);
+    const sequence=++suggestionSequence.current;
+    const focus=target??latestInbound;
+    if (focus && isIncompleteWhatsAppMessage(focus)) {
+      setAiSuggesting(false);
       setSuggestionError(null);
       setSuggestion({ scopeKey: draftKey, text: supportResendReply(selected.supportContext?.product, currentLang) });
       setNotice(t.suggested);
       return;
     }
     setAiSuggesting(true);
+    setSuggestion(null);
     setSuggestionError(null);
     setError('');
     setNotice('');
@@ -950,18 +966,19 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
         conversationId: selected.conversationId,
         messages,
         currentDraft: replyText,
+        ...(target?{replyToMessageId:target.messageId}:{}),
         teamName: supportTeamName(selected.supportContext?.product, currentLang),
       });
-      if (selectedScopeRef.current === requestedScope) {
+      if (selectedScopeRef.current === requestedScope && sequence===suggestionSequence.current) {
         setSuggestion({ scopeKey: requestedScope, text });
         setNotice(t.suggested);
       }
     } catch (e) {
-      if (selectedScopeRef.current === requestedScope) {
+      if (selectedScopeRef.current === requestedScope && sequence===suggestionSequence.current) {
         setSuggestionError({scopeKey:requestedScope,code:e instanceof Error && /^[A-Z0-9_]{1,100}$/.test(e.message) ? e.message : 'NESTAI_REPLY_SUGGESTION_FAILED'});
       }
     } finally {
-      setAiSuggesting(false);
+      if(sequence===suggestionSequence.current)setAiSuggesting(false);
     }
   };
 
@@ -977,6 +994,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       activeQuote?.messageId,
     );
     pendingReplyRef.current = attempt;
+    invalidateSuggestion();
     setReplySending(true);
     setError('');
     setNotice('');
@@ -1721,7 +1739,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                 {messageMenu===message.messageId&&<div className="mt-2 space-y-2 rounded-xl border border-[#486070] bg-[#111E2A] p-2">
                                   {canManage&&humanReplyReady&&isOpenConversation(selected)&&message.channel==='whatsapp'&&message.messageType!=='reaction'&&message.deliveryStatus!=='failed'&&message.deliveryStatus!=='queued'&&<>
                                     <div className="flex flex-wrap gap-1" aria-label={msgText.react}>{['👍','❤️','😂','😮','😢','🙏'].map(emoji=><button key={emoji} type="button" disabled={reactionBusy||replySending} aria-label={msgText.react+' '+emoji} onClick={()=>void reactToMessage(message,emoji)} className="connect-focus min-h-10 min-w-10 rounded-lg text-xl hover:bg-white/10 disabled:opacity-40">{emoji}</button>)}</div>
-                                    <button type="button" disabled={replySending||Boolean(selectedAttachment)} onClick={()=>{setQuote({scope:draftKey,message});setMessageMenu('');replyInputRef.current?.focus();}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Reply size={16}/>{msgText.reply}</button>
+                                    <button type="button" disabled={replySending||Boolean(selectedAttachment)} onClick={()=>{selectReplyTarget(message);replyInputRef.current?.focus();}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Reply size={16}/>{msgText.reply}</button>
+                                    {message.direction==='inbound'&&<button type="button" disabled={replySending||aiSuggesting||Boolean(selectedAttachment)||recordingScope===draftKey} onClick={()=>void suggestReply(message,true)} className="connect-focus flex min-h-11 w-full items-center gap-2 rounded-lg border border-[#66D9EF]/20 bg-[#17313D] px-2 text-sm font-semibold text-[#B6F1F9] hover:bg-[#224555] disabled:opacity-40"><Sparkles size={16}/>{currentLang==='pt-BR'?'Responder com IA':currentLang==='es-ES'?'Responder con IA':'Reply with AI'}</button>}
                                   </>}
                                   {message.body&&<button type="button" onClick={()=>{void navigator.clipboard.writeText(message.body!).then(()=>{setMessageMenu('');setNotice(currentLang==='pt-BR'?'Mensagem copiada.':currentLang==='es-ES'?'Mensaje copiado.':'Message copied.');}).catch(()=>setError('CLIPBOARD_UNAVAILABLE'));}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Copy size={16}/>{msgText.copy}</button>}
                                 </div>}
@@ -1744,11 +1763,13 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           <button type="button" onClick={() => void suggestReply()} disabled={aiSuggesting} className="mt-2 min-h-9 rounded border px-3">{currentLang === 'pt-BR' ? 'Tentar novamente' : currentLang === 'es-ES' ? 'Reintentar' : 'Try again'}</button>
                         </div>
                       )}
+                      {aiSuggesting&&activeQuote&&<div role="status" className="mb-2 flex items-center gap-2 rounded-lg border border-[#315064] bg-[#122334] p-3 text-xs text-[#B6F1F9]"><Loader2 size={14} className="animate-spin"/>{currentLang==='pt-BR'?'Preparando resposta para a mensagem selecionada…':currentLang==='es-ES'?'Preparando respuesta al mensaje seleccionado…':'Preparing a reply to the selected message…'}</div>}
                       {activeSuggestion && (
                         <div className="mb-3 rounded-[12px] border border-[#315064] bg-[#122334] p-3" aria-live="polite">
                           <div className="flex items-center gap-2 text-xs font-semibold text-[#B6F1F9]">
                             <Sparkles size={14} aria-hidden="true" /> {t.suggested}
                           </div>
+                          {activeQuote&&<div className="mt-2 rounded-md border-l-2 border-[#66D9EF] bg-[#0C141E] px-2 py-1.5 text-xs text-[#B8DCE5]"><span className="font-semibold">{msgText.reply}: </span><span className="break-words">{inboxMessageLabel(activeQuote,currentLang)}</span></div>}
                           <p className="mt-3 whitespace-pre-wrap break-words text-[13px] leading-6 text-[#E8EFF5]">{activeSuggestion}</p>
                           <div className="mt-3 flex flex-wrap justify-end gap-2">
                             <button
@@ -1775,7 +1796,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         </div>
                       )}
                       <div className="rounded-xl border border-[#2B3A4D] bg-[#0C141E] p-2 focus-within:border-[#66D9EF]/45">
-                        {activeQuote&&!selectedAttachment&&<div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-[#66D9EF] bg-[#193544] px-3 py-2"><div className="min-w-0 flex-1 text-xs"><div className="font-semibold text-[#B6F1F9]">{msgText.reply}</div><div className="truncate text-[#D4E1EA]">{inboxMessageLabel(activeQuote,currentLang)}</div></div><button type="button" disabled={replySending} onClick={()=>setQuote(null)} aria-label={msgText.cancel} className="connect-focus grid h-9 w-9 place-items-center rounded-lg"><X size={16}/></button></div>}
+                        {activeQuote&&!selectedAttachment&&<div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-[#66D9EF] bg-[#193544] px-3 py-2"><div className="min-w-0 flex-1 text-xs"><div className="font-semibold text-[#B6F1F9]">{msgText.reply}</div><div className="truncate text-[#D4E1EA]">{inboxMessageLabel(activeQuote,currentLang)}</div></div><button type="button" disabled={replySending} onClick={()=>{invalidateSuggestion();setQuote(null);}} aria-label={msgText.cancel} className="connect-focus grid h-9 w-9 place-items-center rounded-lg"><X size={16}/></button></div>}
                         {selectedAttachment && <InboxAttachmentPreview file={selectedAttachment.file} mime={selectedAttachment.mime} />}
                         {selectedAttachment && (
                           <div className="flex items-center gap-2 px-2 py-1 text-sm">
@@ -1820,7 +1841,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                             <button
                               type="button"
                               onClick={() => void suggestReply()}
-                              disabled={aiSuggesting || messages.length === 0}
+                              disabled={aiSuggesting || messages.length === 0 || replySending || Boolean(selectedAttachment) || recordingScope===draftKey}
                               className="connect-focus inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-2 text-xs font-semibold text-[#B6F1F9] transition hover:bg-[#163442]/80 sm:px-3 disabled:cursor-not-allowed disabled:opacity-35"
                               aria-label={t.suggest}
                               title={t.suggest}

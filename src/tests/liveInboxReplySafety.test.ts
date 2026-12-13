@@ -55,3 +55,17 @@ import type { LiveConnectSession } from '../core/client/liveConnectSession';
 
 const quoted=prepareInboxReplyAttempt(first,'org-a:conversation-1','Olá!',createId,'message-a');
 assert.notEqual(quoted.requestId,first.requestId);assert.equal(prepareInboxReplyAttempt(quoted,'org-a:conversation-1','Olá!',createId,'message-a').requestId,quoted.requestId);
+
+import { buildInboxSuggestionContext } from '../core/client/inboxSuggestionContext';
+import type { LiveInboxMessage } from '../core/client/liveInboxClient';
+{
+  const messages:LiveInboxMessage[]=Array.from({length:25},(_,i)=>({messageId:'message-'+i,channel:'whatsapp',direction:'inbound',messageType:'text',body:'text '+i,occurredAt:'2026-12-12T00:00:00Z',deliveryStatus:'received',deliveryUpdatedAt:null}));
+  const focused=buildInboxSuggestionContext(messages,'message-0');
+  assert.equal(focused.messages.length,20);
+  assert.equal(focused.selectedMessage?.body,'text 0');
+  assert.equal(focused.messages[0].body,'text 0');
+  assert.equal(focused.messages.at(-1)?.body,'text 24');
+  assert.equal(focused.messages.some(message=>'messageId' in message),false);
+  assert.equal(buildInboxSuggestionContext(messages).selectedMessage,undefined);
+  assert.throws(()=>buildInboxSuggestionContext(messages,'foreign-message'),/INBOX_SUGGESTION_TARGET_UNAVAILABLE/);
+}
