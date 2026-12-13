@@ -1,3 +1,4 @@
+import {validInboxSalesStage,type InboxSalesStage} from './inboxSalesStage';
 import { validSupportContext, type SupportContext } from '../routing/supportIntake';
 export type ConnectThreadStatus =
   | 'new'
@@ -23,7 +24,9 @@ export type ConnectThreadEventType =
   | 'THREAD_REOPENED'
   | 'THREAD_ARCHIVED'
   | 'THREAD_FOLLOWUP_SET'
-  | 'THREAD_FOLLOWUP_CLEARED';
+  | 'THREAD_FOLLOWUP_CLEARED'
+  | 'THREAD_SALES_STAGE_SET'
+  | 'THREAD_SALES_STAGE_CLEARED';
 
 export interface ConnectThreadEvent {
   eventId: string;
@@ -44,12 +47,16 @@ export interface ConnectThreadEvent {
     reasonCode?: string;
     resultingStatus?: ConnectThreadStatus;
     followUpAt?:string;
+    salesStage?:InboxSalesStage;
+    salesProduct?:SupportContext['product'];
   };
 }
 
 export interface ConnectThreadProjection {
   supportContext?: SupportContext;
   supportProductManuallySelected?: boolean;
+  salesStage?:InboxSalesStage;
+  salesStageUpdatedAt?:string;
   followUpAt?:string;
   detectedSupportContext?: SupportContext;
   automatedSessionClosedAt?: string;
@@ -76,6 +83,8 @@ export interface CreateConnectThreadEventInput {
   eventType: ConnectThreadEventType;
   followUpAt?:string;
   preservedStatus?:ConnectThreadStatus;
+  salesStage?:InboxSalesStage;
+  salesProduct?:SupportContext['product'];
   requestId: string;
   organizationId: string;
   conversationId: string;
@@ -102,6 +111,8 @@ function safeEvidenceRef(value: string): string {
 
 function resultingStatus(eventType: ConnectThreadEventType): ConnectThreadStatus {
   switch (eventType) {
+    case 'THREAD_SALES_STAGE_SET':
+    case 'THREAD_SALES_STAGE_CLEARED':
     case 'THREAD_FOLLOWUP_SET':
     case 'THREAD_FOLLOWUP_CLEARED':
     case 'SUPPORT_CONTEXT_RECORDED':
@@ -137,9 +148,11 @@ export function createConnectThreadEvent(
 ): ConnectThreadEvent {
   if (input.eventType === 'SUPPORT_CONTEXT_RECORDED' && !validSupportContext(input.supportContext)) throw new Error('INVALID_SUPPORT_CONTEXT');
   const occurredAt = (input.occurredAt ?? new Date()).toISOString();
-  const followUpEvent=input.eventType==='THREAD_FOLLOWUP_SET'||input.eventType==='THREAD_FOLLOWUP_CLEARED';
+  const metadataEvent=input.eventType==='THREAD_FOLLOWUP_SET'||input.eventType==='THREAD_FOLLOWUP_CLEARED'||input.eventType==='THREAD_SALES_STAGE_SET'||input.eventType==='THREAD_SALES_STAGE_CLEARED';
   if(input.eventType==='THREAD_FOLLOWUP_SET'&&(!input.followUpAt||!Number.isFinite(Date.parse(input.followUpAt))))throw Error('INVALID_FOLLOWUP_DATE');
-  if(followUpEvent&&!input.preservedStatus)throw Error('INVALID_FOLLOWUP_STATUS');
+  if(metadataEvent&&!input.preservedStatus)throw Error('INVALID_METADATA_STATUS');
+  if(input.eventType==='THREAD_SALES_STAGE_SET'&&(!validInboxSalesStage(input.salesStage)||!input.salesProduct))throw Error('INVALID_SALES_STAGE');
+  if(input.eventType==='THREAD_SALES_STAGE_CLEARED'&&!input.salesProduct)throw Error('INVALID_SALES_STAGE');
   const requestId = safeSegment(input.requestId, 'unknown-request');
   const organizationId = safeSegment(input.organizationId, 'unknown-organization');
   const conversationId = safeSegment(input.conversationId, 'unknown-conversation');
@@ -174,8 +187,9 @@ export function createConnectThreadEvent(
       assigneeType: input.assigneeType,
       assigneeRef,
       reasonCode,
-      resultingStatus: followUpEvent?input.preservedStatus:resultingStatus(input.eventType),
+      resultingStatus: metadataEvent?input.preservedStatus:resultingStatus(input.eventType),
       ...(input.eventType==='THREAD_FOLLOWUP_SET'?{followUpAt:input.followUpAt}:{}),
+      ...(input.eventType==='THREAD_SALES_STAGE_SET'||input.eventType==='THREAD_SALES_STAGE_CLEARED'?{salesProduct:input.salesProduct,...(input.salesStage?{salesStage:input.salesStage}:{})}:{}),
     },
   };
 }
@@ -253,8 +267,8 @@ export function projectConnectThread(
     }
 
     assertTransition(state, event);
-    const followUpEvent=event.eventType==='THREAD_FOLLOWUP_SET'||event.eventType==='THREAD_FOLLOWUP_CLEARED';
-    const status = (event.eventType === 'SUPPORT_CONTEXT_RECORDED'||followUpEvent) && state ? state.status : event.payload.resultingStatus ?? resultingStatus(event.eventType);
+    const metadataEvent=event.eventType==='THREAD_FOLLOWUP_SET'||event.eventType==='THREAD_FOLLOWUP_CLEARED'||event.eventType==='THREAD_SALES_STAGE_SET'||event.eventType==='THREAD_SALES_STAGE_CLEARED';
+    const status = (event.eventType === 'SUPPORT_CONTEXT_RECORDED'||metadataEvent) && state ? state.status : event.payload.resultingStatus ?? resultingStatus(event.eventType);
 
     if (!state) {
       state = {
@@ -279,10 +293,16 @@ export function projectConnectThread(
       updatedAt: event.recordedAt > state.updatedAt ? event.recordedAt : state.updatedAt,
       lastEventId: event.eventId,
       sourceEventCount: state.sourceEventCount + 1,
-      lastEvidenceRef: followUpEvent?state.lastEvidenceRef:event.evidenceRef,
+      lastEvidenceRef: metadataEvent?state.lastEvidenceRef:event.evidenceRef,
     };
 
     switch (event.eventType) {
+      case 'THREAD_SALES_STAGE_SET':
+        if(!state.supportContext||event.payload.salesProduct!==state.supportContext.product||!validInboxSalesStage(event.payload.salesStage))throw Error('INVALID_SALES_STAGE');
+        next.salesStage=event.payload.salesStage;next.salesStageUpdatedAt=event.occurredAt;break;
+      case 'THREAD_SALES_STAGE_CLEARED':
+        if(!state.supportContext||event.payload.salesProduct!==state.supportContext.product)throw Error('INVALID_SALES_STAGE');
+        delete next.salesStage;delete next.salesStageUpdatedAt;break;
       case 'THREAD_FOLLOWUP_SET':
         if(!event.payload.followUpAt||!Number.isFinite(Date.parse(event.payload.followUpAt)))throw Error('INVALID_FOLLOWUP_DATE');
         next.followUpAt=event.payload.followUpAt;
@@ -362,6 +382,8 @@ export function projectConnectThread(
         break;
     }
 
+    // A stage belongs only to the product for which it was explicitly recorded.
+    if(state.supportContext?.product!==next.supportContext?.product){delete next.salesStage;delete next.salesStageUpdatedAt;}
     state = next;
   }
 

@@ -1,3 +1,4 @@
+import type {InboxSalesStage} from '../inbox/inboxSalesStage';
 import type {SharedInboxResource} from '../knowledge/sharedInboxResources';
 import type {InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
 import type { WhatsAppContentIssue } from '../channels/whatsappOfficial';
@@ -28,6 +29,8 @@ export type LiveInboxConversation = {
   supportContext?: SupportContext;
   supportProductManuallySelected?:boolean;
   followUpAt?:string;
+  salesStage?:InboxSalesStage;
+  salesStageUpdatedAt?:string;
   detectedSupportContext?:SupportContext;
   schemaVersion: 1;
   organizationId: string;
@@ -276,10 +279,11 @@ export class LiveInboxClient {
 
   async manageThread(input: {
     conversationId: string;
-    action: 'assign' | 'handoff' | 'wait_for_person' | 'resolve' | 'reopen' | 'archive' | 'claim' | 'classify_product' | 'transfer_queue' | 'set_followup' | 'clear_followup';
+    action: 'assign' | 'handoff' | 'wait_for_person' | 'resolve' | 'reopen' | 'archive' | 'claim' | 'classify_product' | 'transfer_queue' | 'set_followup' | 'clear_followup' | 'set_sales_stage' | 'clear_sales_stage';
     product?:SupportContext['product'];
     expectedVersion?:number;
     followUpAt?:string;
+    salesStage?:InboxSalesStage;
     requestId: string;
     evidenceRef: string;
     assigneeRef?: string;
@@ -297,6 +301,7 @@ export class LiveInboxClient {
           action: input.action,
           requestId: input.requestId,
           evidenceRef: input.evidenceRef,
+          ...((input.action==='set_sales_stage'||input.action==='clear_sales_stage')?{expectedVersion:input.expectedVersion,...(input.action==='set_sales_stage'?{salesStage:input.salesStage}:{})}:{}),
           ...((input.action==='set_followup'||input.action==='clear_followup')?{expectedVersion:input.expectedVersion,...(input.action==='set_followup'?{followUpAt:input.followUpAt}:{})}:{}),
           ...((input.action==='claim'||input.action==='classify_product'||input.action==='transfer_queue')?{expectedVersion:input.expectedVersion,...(input.product?{product:input.product}:{})}:{}),
           ...((input.action === 'assign' || input.action === 'handoff')

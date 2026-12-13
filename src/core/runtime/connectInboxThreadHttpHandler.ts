@@ -1,4 +1,5 @@
 import express from 'express';
+import {validInboxSalesStage} from '../inbox/inboxSalesStage';
 import {SUPPORT_PRODUCTS,type SupportContext} from '../routing/supportIntake';
 import type {
   CanonicalContextProvider,
@@ -29,6 +30,8 @@ type InboxCommandAction =
   | 'transfer_queue'
   | 'set_followup'
   | 'clear_followup'
+  | 'set_sales_stage'
+  | 'clear_sales_stage'
   | 'handoff'
   | 'wait_for_person'
   | 'resolve'
@@ -42,7 +45,7 @@ const COMMAND_FIELDS = new Set([
   'evidenceRef',
   'assigneeType',
   'assigneeRef',
-  'reasonCode','product','expectedVersion','followUpAt',
+  'reasonCode','product','expectedVersion','followUpAt','salesStage',
 ]);
 
 function bearerFromRequest(req: express.Request): string {
@@ -329,7 +332,7 @@ export function createConnectInboxThreadCommandHttpHandler(
     const reasonCode = safeReasonCode(body.reasonCode);
 
     const allowedActions = new Set<InboxCommandAction>([
-      'assign','claim','classify_product','transfer_queue','set_followup','clear_followup',
+      'assign','claim','classify_product','transfer_queue','set_followup','clear_followup','set_sales_stage','clear_sales_stage',
       'handoff',
       'wait_for_person',
       'resolve',
@@ -356,7 +359,10 @@ export function createConnectInboxThreadCommandHttpHandler(
     const followUpAction=action==='set_followup'||action==='clear_followup';
     if(action==='set_followup'?(typeof body.followUpAt!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(body.followUpAt)):body.followUpAt!==undefined)return res.status(400).json({success:false,code:'INVALID_FOLLOWUP_DATE'});
     if(followUpAction&&body.product!==undefined)return res.status(400).json({success:false,code:'INVALID_REQUEST'});
-    const scopedAction=action==='claim'||action==='classify_product'||action==='transfer_queue'||followUpAction;
+    const salesAction=action==='set_sales_stage'||action==='clear_sales_stage';
+    if(action==='set_sales_stage'?!validInboxSalesStage(body.salesStage):body.salesStage!==undefined)return res.status(400).json({success:false,code:'INVALID_SALES_STAGE'});
+    if(salesAction&&body.product!==undefined)return res.status(400).json({success:false,code:'INVALID_REQUEST'});
+    const scopedAction=action==='claim'||action==='classify_product'||action==='transfer_queue'||followUpAction||salesAction;
     if(scopedAction?(!Number.isSafeInteger(body.expectedVersion)||Number(body.expectedVersion)<1||body.product!==undefined&&!product||action==='classify_product'&&!product||body.assigneeRef!==undefined||body.assigneeType!==undefined||body.reasonCode!==undefined):(body.product!==undefined||body.expectedVersion!==undefined||body.reasonCode==='operator_claim'||body.reasonCode==='operator_product_selected'||body.reasonCode==='operator_queue_transfer'))return res.status(400).json({success:false,code:'INVALID_REQUEST'});
     const context = await resolveAuthorizedContext(
       req,
@@ -385,7 +391,8 @@ export function createConnectInboxThreadCommandHttpHandler(
       if(!supervisor&&currentThread.assignedTo?.type==='user'&&currentThread.assignedTo.ref!==context.actorUid)return res.status(409).json({success:false,code:'THREAD_ALREADY_ASSIGNED'});
       const guardedBase={...base,expectedVersion:currentThread.sourceEventCount};
       let result;
-      if(followUpAction)result=await service.operatorFollowUp({...base,actorUid:context.actorUid,supervisor,expectedVersion:Number(body.expectedVersion),followUpAt:action==='clear_followup'?null:String(body.followUpAt)});
+      if(salesAction)result=await service.operatorSalesStage({...base,actorUid:context.actorUid,supervisor,expectedVersion:Number(body.expectedVersion),salesStage:validInboxSalesStage(body.salesStage)?body.salesStage:null});
+      else if(followUpAction)result=await service.operatorFollowUp({...base,actorUid:context.actorUid,supervisor,expectedVersion:Number(body.expectedVersion),followUpAt:action==='clear_followup'?null:String(body.followUpAt)});
       else if(action==='claim') result=await service.operatorClaim({...base,actorUid:context.actorUid,product,expectedVersion:Number(body.expectedVersion)});
       else if(action==='transfer_queue')result=await service.operatorTransferQueue({...base,actorUid:context.actorUid,supervisor,product,expectedVersion:Number(body.expectedVersion)});
       else if(action==='classify_product')result=await service.operatorClassify({...base,actorUid:context.actorUid,product:product!,expectedVersion:Number(body.expectedVersion)});

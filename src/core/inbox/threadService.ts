@@ -121,6 +121,15 @@ export class ConnectThreadCommandService {
     return this.store.append(createConnectThreadEvent({...command,eventType:'HANDOFF_CREATED',assigneeType:'team',assigneeRef:'queue:'+(command.product??'general'),reasonCode:'operator_queue_transfer',supportContext,occurredAt:new Date(Math.max(+this.now(),Date.parse(current.updatedAt)+1))}),current.sourceEventCount);
   }
 
+  async operatorSalesStage(command:ConnectThreadCommandBase&{actorUid:string;supervisor:boolean;expectedVersion:number;salesStage:import('./inboxSalesStage').InboxSalesStage|null}):Promise<ConnectThreadCommandResult>{
+    const current=await this.store.load(scopeOf(command));
+    if(!current)throw Error('THREAD_NOT_FOUND');
+    if(current.sourceEventCount!==command.expectedVersion)throw Error('THREAD_VERSION_CONFLICT');
+    if(!command.supervisor&&(current.assignedTo?.type!=='user'||current.assignedTo.ref!==command.actorUid))throw Error('THREAD_ALREADY_ASSIGNED');
+    if(!current.supportContext||current.mode!=='human'||['resolved','archived'].includes(current.status))throw Error('INVALID_SALES_STAGE');
+    return this.store.append(createConnectThreadEvent({...command,eventType:command.salesStage===null?'THREAD_SALES_STAGE_CLEARED':'THREAD_SALES_STAGE_SET',salesStage:command.salesStage??undefined,salesProduct:current.supportContext.product,preservedStatus:current.status,evidenceRef:current.lastEvidenceRef,occurredAt:new Date(Math.max(+this.now(),Date.parse(current.updatedAt)+1))}),current.sourceEventCount);
+  }
+
   async operatorFollowUp(command:ConnectThreadCommandBase&{actorUid:string;supervisor:boolean;expectedVersion:number;followUpAt:string|null}):Promise<ConnectThreadCommandResult>{
     const current=await this.store.load(scopeOf(command));
     if(!current)throw Error('THREAD_NOT_FOUND');

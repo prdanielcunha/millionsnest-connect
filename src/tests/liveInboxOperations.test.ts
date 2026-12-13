@@ -169,3 +169,15 @@ assert.equal(scheduled.projection.followUpAt,followDate);assert.equal(scheduled.
 const movedFollow=await service.operatorTransferQueue({...followScope,requestId:'move-follow',actorUid:'user-1',supervisor:false,expectedVersion:3,product:'lumevia'});assert.equal(movedFollow.projection.followUpAt,followDate);
 await service.operatorClaim({...followScope,requestId:'claim-follow2',actorUid:'user-2',expectedVersion:4,product:'lumevia'});
 const cleared=await service.operatorFollowUp({...followScope,requestId:'clear-follow',actorUid:'user-2',supervisor:false,expectedVersion:5,followUpAt:null});assert.equal(cleared.projection.followUpAt,undefined);
+
+const salesScope={organizationId:'org-1',conversationId:'sales-test',evidenceRef:'source:sales'};
+await service.open({...salesScope,requestId:'open-sales',channel:'whatsapp'});
+await service.operatorClaim({...salesScope,requestId:'claim-sales',actorUid:'user-1',expectedVersion:1,product:'musicscale'});
+await assert.rejects(service.operatorSalesStage({...salesScope,requestId:'denied-sales',actorUid:'user-2',supervisor:false,expectedVersion:2,salesStage:'won'}),/THREAD_ALREADY_ASSIGNED/);
+const proposal=await service.operatorSalesStage({...salesScope,requestId:'proposal-sales',actorUid:'user-1',supervisor:false,expectedVersion:2,salesStage:'proposal'});
+assert.equal(proposal.projection.salesStage,'proposal');assert.equal(proposal.projection.status,'in_progress');assert.equal(proposal.projection.lastEvidenceRef,'source:sales');
+const movedSales=await service.operatorTransferQueue({...salesScope,requestId:'move-sales',actorUid:'user-1',supervisor:false,expectedVersion:3,product:'lumevia'});
+assert.equal(movedSales.projection.salesStage,undefined);
+await service.operatorClaim({...salesScope,requestId:'claim-sales2',actorUid:'user-2',expectedVersion:4,product:'lumevia'});
+await service.operatorSalesStage({...salesScope,requestId:'won-sales',actorUid:'user-2',supervisor:false,expectedVersion:5,salesStage:'won'});
+const clearedSales=await service.operatorSalesStage({...salesScope,requestId:'clear-sales',actorUid:'user-2',supervisor:false,expectedVersion:6,salesStage:null});assert.equal(clearedSales.projection.salesStage,undefined);
