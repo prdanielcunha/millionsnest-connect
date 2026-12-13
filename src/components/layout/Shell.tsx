@@ -246,7 +246,7 @@ export const Shell: React.FC<ShellProps> = ({
   };
 
   return (
-    <div data-live={isLive} className="min-h-[100dvh] flex flex-col bg-[#0B1018] overflow-x-hidden data-[live=true]:h-[100dvh] lg:data-[live=true]:h-auto">
+    <div data-live={isLive} data-inbox={isLive&&activeRoute==='inbox'} className="min-h-[100dvh] flex flex-col bg-[#0B1018] overflow-x-hidden data-[live=true]:h-[100dvh] lg:data-[live=true]:h-auto">
       {!isLive && <DemoBanner currentLang={currentLang} />}
 
       <div className="flex-1 min-h-0 flex flex-col">
@@ -500,7 +500,7 @@ export const Shell: React.FC<ShellProps> = ({
               </div>
             )}
 
-            <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden flex flex-col p-3 sm:p-4 md:p-5 lg:p-6">
+            <main data-inbox-main={isLive&&activeRoute==='inbox'} className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden min-h-0 flex flex-col p-3 sm:p-4 md:p-5 lg:p-6">
               {children}
             </main>
           </section>

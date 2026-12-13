@@ -652,6 +652,19 @@ test('Focus Trap: One element list remains stable', () => {
   checkEqual(nextIdx, 0);
 });
 
+test('Live inbox: mobile shell and list own independent bounded scroll; management is a dialog', () => {
+  const inbox=fs.readFileSync(path.join(process.cwd(),'src/features/inbox/LiveInboxPage.tsx'),'utf8');
+  const shell=fs.readFileSync(path.join(process.cwd(),'src/components/layout/Shell.tsx'),'utf8');
+  const css=fs.readFileSync(path.join(process.cwd(),'src/index.css'),'utf8');
+  checkOk(inbox.includes('data-inbox-scroll="conversations"'));
+  checkOk(inbox.includes('data-inbox-scroll="timeline"'));
+  checkOk(inbox.includes('connect-inbox-scroll min-h-0 flex-1 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain touch-pan-y'));
+  checkOk(inbox.indexOf('{queueToolsOpen&&<div')<inbox.indexOf('<InboxSupervisorOverview'));
+  checkOk(inbox.indexOf('{queueToolsOpen&&<div')<inbox.indexOf('<InboxPushControls'));
+  checkOk(inbox.includes('useInboxDialogA11y(queueToolsOpen'));
+  checkOk(shell.includes("data-inbox-main={isLive&&activeRoute==='inbox'}"));
+  checkOk(css.includes('[data-inbox-main="true"] { min-height: 0; overflow: hidden; }'));
+});
 console.log(`Tests completed: ${passedTests} passed, ${failedTests} failed, ${skippedTests} skipped. Assertions: ${totalAssertions}`);
 if (failedTests > 0) {
   process.exitCode = 1;

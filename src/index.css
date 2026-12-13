@@ -240,3 +240,11 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Inbox owns its vertical scroll. Management tools open in a bounded dialog. */
+.connect-inbox-scroll { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+@media (max-width: 1023px) {
+  [data-inbox="true"] { height: 100dvh; min-height: 0; overflow: hidden; }
+  [data-inbox-main="true"] { min-height: 0; overflow: hidden; }
+  .connect-live-inbox { min-height: 0; overflow: hidden; }
+}
