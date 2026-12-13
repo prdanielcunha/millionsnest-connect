@@ -18,6 +18,8 @@ export interface ConnectThreadCommandBase {
   conversationId: string;
   evidenceRef: string;
   occurredAt?: Date;
+  /** Optional exact version from an authorized operator snapshot. */
+  expectedVersion?:number;
 }
 
 export interface OpenConnectThreadCommand extends ConnectThreadCommandBase {
@@ -215,6 +217,7 @@ export class ConnectThreadCommandService {
   ): Promise<ConnectThreadCommandResult> {
     const scope = scopeOf(command);
     const current = await this.store.load(scope);
+    if(command.expectedVersion!==undefined&&current?.sourceEventCount!==command.expectedVersion)throw Error('THREAD_VERSION_CONFLICT');
     const event = createConnectThreadEvent({
       eventType,
       requestId: command.requestId,

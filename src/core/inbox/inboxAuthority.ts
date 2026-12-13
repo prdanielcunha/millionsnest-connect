@@ -73,6 +73,9 @@ export function evaluateConnectInboxAuthority(
  * No queue grants = legacy general access. Unknown queue grants fail closed.
  * Explicit all-queue/supervisor grants only come from canonical Hub context.
  */
+export function canSuperviseInboxQueues(context:Pick<CanonicalCoreContext,'globalAccess'|'organizationRole'|'permissions'|'capabilities'>):boolean {
+  return context.globalAccess===true||['owner','admin'].includes(context.organizationRole?.trim().toLowerCase()??'')||[...context.permissions,...context.capabilities].some(v=>v.trim().toLowerCase()==='connect.inbox.supervise');
+}
 export function inboxQueueScope(context:Pick<CanonicalCoreContext,'globalAccess'|'organizationRole'|'permissions'|'capabilities'>):ReadonlySet<string>|null {
   const grants=[...context.permissions,...context.capabilities].map(v=>v.trim().toLowerCase());
   if(context.globalAccess===true||['owner','admin'].includes(context.organizationRole?.trim().toLowerCase()??'')||grants.includes('connect.inbox.queue.all')||grants.includes('connect.inbox.supervise'))return null;

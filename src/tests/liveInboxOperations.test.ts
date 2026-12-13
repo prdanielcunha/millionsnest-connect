@@ -149,3 +149,12 @@ assert.equal(inboxQueueAllowed(inboxQueueScope(scopedContext),undefined),false);
 assert.equal(inboxQueueAllowed(inboxQueueScope({...scopedContext,organizationRole:'admin'}),'lumevia'),true);
 assert.equal(inboxQueueAllowed(inboxQueueScope({...scopedContext,permissions:['connect.inbox.manage']}),'lumevia'),true);
 assert.equal(inboxQueueAllowed(inboxQueueScope({...scopedContext,permissions:['connect.inbox.manage','connect.inbox.queue.typo']}),undefined),false);
+
+import {canSuperviseInboxQueues} from '../core/inbox/inboxAuthority';
+assert.equal(canSuperviseInboxQueues(scopedContext),false);
+assert.equal(canSuperviseInboxQueues({...scopedContext,permissions:[...scopedContext.permissions,'connect.inbox.supervise']}),true);
+const staleScope={organizationId:'org-1',conversationId:'version-test',evidenceRef:'source:v'};
+await service.open({...staleScope,requestId:'open-version',channel:'whatsapp'});
+await service.operatorClaim({...staleScope,requestId:'claim-version',actorUid:'user-1',expectedVersion:1,product:'musicscale'});
+await assert.rejects(service.resolve({...staleScope,requestId:'stale-resolve',expectedVersion:1}),/THREAD_VERSION_CONFLICT/);
+assert.equal((await service.resolve({...staleScope,requestId:'current-resolve',expectedVersion:2})).projection.status,'resolved');

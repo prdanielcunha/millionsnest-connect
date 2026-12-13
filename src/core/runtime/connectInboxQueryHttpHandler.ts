@@ -6,7 +6,7 @@ import type {
   CanonicalContextProvider,
   CanonicalContextResolution,
 } from './connectCore';
-import { evaluateConnectInboxAuthority,canAccessInboxQueue } from '../inbox/inboxAuthority';
+import { evaluateConnectInboxAuthority,canAccessInboxQueue,inboxQueueScope } from '../inbox/inboxAuthority';
 import type { ConnectThreadStore } from '../inbox/threadStore';
 import type { ConnectMessageContentStore } from '../inbox/messageContentStore';
 import type { InboxContactProfileStore } from '../inbox/inboxContactProfileStore';
@@ -222,6 +222,7 @@ export function createConnectInboxConversationListHttpHandler(
         success: true,
         organizationId: context.organizationId,
         nextCursor: page.nextCursor,
+        queueScope:inboxQueueScope(context)===null?null:[...inboxQueueScope(context)!],
         conversations: conversations.map(conversation => {
           const profile = profileById.get(conversation.conversationId);
           const phone = phones.get(conversation.conversationId);

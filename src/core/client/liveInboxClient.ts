@@ -140,7 +140,7 @@ export class LiveInboxClient {
   async listConversationsPage(
     limit = 50,
     cursor = '',
-  ): Promise<{ conversations: LiveInboxConversation[]; nextCursor: string | null }> {
+  ): Promise<{ conversations: LiveInboxConversation[]; nextCursor: string | null;queueScope?:string[]|null }> {
     const url = `/api/core/inbox/conversations?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}&includeContact=1&limit=${Math.max(1, Math.min(limit, 100))}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
     const response = await this.request(url, {
       method: 'GET',
@@ -150,6 +150,7 @@ export class LiveInboxClient {
     const body = await parse(response);
     return {
       conversations: Array.isArray(body.conversations) ? body.conversations : [],
+      queueScope:body.queueScope===null?null:Array.isArray(body.queueScope)?body.queueScope.filter((x:unknown):x is string=>typeof x==='string'):undefined,
       nextCursor: typeof body.nextCursor === 'string' && body.nextCursor.length <= 1024
         ? body.nextCursor : null,
     };

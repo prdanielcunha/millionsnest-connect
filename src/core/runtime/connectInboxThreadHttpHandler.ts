@@ -5,7 +5,7 @@ import type {
   CanonicalContextResolution,
 } from './connectCore';
 import {
-  evaluateConnectInboxAuthority,canAccessInboxQueue,inboxQueueScope,inboxQueueAllowed,
+  evaluateConnectInboxAuthority,canAccessInboxQueue,inboxQueueScope,inboxQueueAllowed,canSuperviseInboxQueues,
 } from '../inbox/inboxAuthority';
 import {
   ConnectThreadCommandService,
@@ -375,11 +375,13 @@ export function createConnectInboxThreadCommandHttpHandler(
       const queueScope=inboxQueueScope(context);
       if(!currentThread||currentThread.organizationId!==context.organizationId||!canAccessInboxQueue(context,currentThread))return res.status(404).json({success:false,code:'THREAD_NOT_FOUND'});
       if((action==='claim'||action==='classify_product')&&product&&!inboxQueueAllowed(queueScope,product))return res.status(403).json({success:false,code:'INBOX_QUEUE_DENIED'});
-      // Scoped operators must use the version-checked actions, not the legacy unrestricted mutation path.
-      if(queueScope!==null&&!scopedAction&&action!=='assign')return res.status(403).json({success:false,code:'INBOX_QUEUE_ACTION_REQUIRED'});
+      const supervisor=canSuperviseInboxQueues(context);
+      // Ordinary operators cannot mutate another person's assigned ticket. Explicit transfers remain version-checked.
+      if(!supervisor&&currentThread.assignedTo?.type==='user'&&currentThread.assignedTo.ref!==context.actorUid)return res.status(409).json({success:false,code:'THREAD_ALREADY_ASSIGNED'});
+      const guardedBase={...base,expectedVersion:currentThread.sourceEventCount};
       let result;
       if(action==='claim') result=await service.operatorClaim({...base,actorUid:context.actorUid,product,expectedVersion:Number(body.expectedVersion)});
-      else if(action==='transfer_queue')result=await service.operatorTransferQueue({...base,actorUid:context.actorUid,supervisor:context.globalAccess===true||['owner','admin'].includes(context.organizationRole?.trim().toLowerCase()??''),product,expectedVersion:Number(body.expectedVersion)});
+      else if(action==='transfer_queue')result=await service.operatorTransferQueue({...base,actorUid:context.actorUid,supervisor,product,expectedVersion:Number(body.expectedVersion)});
       else if(action==='classify_product')result=await service.operatorClassify({...base,actorUid:context.actorUid,product:product!,expectedVersion:Number(body.expectedVersion)});
       else if (action === 'assign' || action === 'handoff') {
         const assigneeType =
@@ -414,7 +416,7 @@ export function createConnectInboxThreadCommandHttpHandler(
           try {
             eligible = await options.operatorDirectory.verify({
               organizationId: context.organizationId,
-              uid: assigneeRef,
+              uid: assigneeRef,product:currentThread.supportContext?.product,checkQueue:true,
             });
           } catch {
             return res.status(503).json({ success: false, code: 'INBOX_DIRECTORY_UNAVAILABLE' });
@@ -422,18 +424,19 @@ export function createConnectInboxThreadCommandHttpHandler(
           if (!eligible) {
             return res.status(403).json({ success: false, code: 'ASSIGNEE_NOT_AUTHORIZED' });
           }
-          result = await service.handoff({ ...base, assigneeType, assigneeRef });
+          result = await service.handoff({ ...guardedBase, assigneeType, assigneeRef });
         }
       } else if (action === 'wait_for_person') {
-        result = await service.waitForPerson(base);
+        result = await service.waitForPerson(guardedBase);
       } else if (action === 'resolve') {
-        result = await service.resolve(base);
+        result = await service.resolve(guardedBase);
       } else if (action === 'reopen') {
-        result = await service.reopen(base);
+        result = await service.reopen(guardedBase);
       } else {
-        result = await service.archive(base);
+        result = await service.archive(guardedBase);
       }
 
+      // A transfer out of the operator's scope returns only acknowledgement and the target projection they just authored.
       return res.status(200).json({
         success: true,
         outcome: result.kind,
