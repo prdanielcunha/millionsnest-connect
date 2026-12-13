@@ -1,4 +1,5 @@
 import {SUPPORT_PRODUCTS,supportTeamName,supportResendReply,type SupportContext,type SupportLocale} from '../routing/supportIntake';
+import type {SharedInboxResource} from '../knowledge/sharedInboxResources';
 import type {InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
 type Product=SupportContext['product'];
 export type ComposerItem={id:string;label:string;detail:string;value:string;keywords:string;product?:Product};
@@ -98,3 +99,5 @@ export function splitInboxLinks(text:string):Array<{text:string;url?:string}>{
 export function parseComposerFavorites(raw:string|null):string[]{
  try{const values=JSON.parse(raw??'[]');return Array.isArray(values)?[...new Set(values.filter((x:unknown):x is string=>typeof x==='string'&&x.length>0&&x.length<=180&&/^[a-zA-Z0-9:_-]+$/.test(x)))].slice(0,60):[];}catch{return [];}
 }
+
+export function sharedComposerItems(resources:readonly SharedInboxResource[],trigger:'@'|'/'):ComposerItem[]{return resources.filter(r=>r.kind===(trigger==='@'?'link':'macro')).map(r=>({id:'shared:'+r.id,label:r.label,detail:r.value,value:r.value,keywords:r.label}));}

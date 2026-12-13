@@ -218,3 +218,12 @@ import {parseComposerFavorites} from '../core/client/inboxComposerCommands';
  assert.deepEqual(parseComposerFavorites('["team","team","lumevia:site",7,"bad id"]'),['team','lumevia:site']);
  assert.deepEqual(parseComposerFavorites('broken'),[]);
 }
+
+import {validateSharedInboxResource} from '../core/knowledge/sharedInboxResources';
+import {sharedComposerItems} from '../core/client/inboxComposerCommands';
+assert.equal(validateSharedInboxResource('link','Site','https://lumevia.millionsnest.com/#trabalhos')?.kind,'link');
+assert.equal(validateSharedInboxResource('link','Site','https://evil-millionsnest.com'),null);
+assert.equal(validateSharedInboxResource('link','Site','https://millionsnest.com/?token=secret'),null);
+assert.equal(validateSharedInboxResource('macro','Contato','Ligue 43999999999'),null);
+assert.equal(validateSharedInboxResource('macro','Olá','Obrigado pelo contato!')?.kind,'macro');
+assert.equal(sharedComposerItems([{id:'a',kind:'macro',label:'Olá',value:'Obrigado!',createdAt:''}],'@').length,0);

@@ -1,3 +1,4 @@
+import type {SharedInboxResource} from '../knowledge/sharedInboxResources';
 import type {InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
 import type { WhatsAppContentIssue } from '../channels/whatsappOfficial';
 import type { SupportContext } from '../routing/supportIntake';
@@ -101,6 +102,13 @@ export class LiveInboxClient {
     return response;
   }
 
+  async listSharedResources(conversationId:string):Promise<{resources:SharedInboxResource[];canManage:boolean}>{
+    const body=await parse(await this.request('/api/core/inbox/threads/'+encodeURIComponent(conversationId)+'/knowledge?resources=1&organizationId='+encodeURIComponent(this.session.expectedOrganizationId),{headers:this.headers(),cache:'no-store'}));
+    return {resources:Array.isArray(body.resources)?body.resources:[],canManage:body.canManage===true};
+  }
+  async changeSharedResource(conversationId:string,change:{action:'add_resource';kind:'macro'|'link';label:string;value:string;reviewed:true}|{action:'remove_resource';id:string}){
+    return parse(await this.request('/api/core/inbox/threads/'+encodeURIComponent(conversationId)+'/knowledge',{method:'POST',headers:{...this.headers(),'Content-Type':'application/json'},body:JSON.stringify({organizationId:this.session.expectedOrganizationId,...change})}));
+  }
   async listKnowledge(conversationId:string):Promise<InboxKnowledgeEntry[]>{
     const r=await this.request('/api/core/inbox/threads/'+encodeURIComponent(conversationId)+'/knowledge?organizationId='+encodeURIComponent(this.session.expectedOrganizationId),{headers:this.headers(),cache:'no-store'});
     const body=await parse(r);return Array.isArray(body.entries)?body.entries:[];

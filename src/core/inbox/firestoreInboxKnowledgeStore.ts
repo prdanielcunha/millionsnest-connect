@@ -1,3 +1,4 @@
+import {validateSharedInboxResource,type SharedInboxResource} from '../knowledge/sharedInboxResources';
 import {createHash} from 'node:crypto';
 import {GoogleMetadataAccessTokenProvider,type ConnectRuntimeAccessTokenProvider} from './firestoreThreadStore';
 import {knowledgeText,inboxKnowledgeQuestionKey,safeAutomaticKnowledge,exactAutomaticKnowledge,type InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
@@ -46,6 +47,27 @@ export class FirestoreInboxKnowledgeStore {
     if(r.ok)return entry;
     if(r.status===409||r.status===412){const existing=await this.req(path);if(existing.ok){const parsed=this.entry(await existing.json(),scope);if(parsed&&parsed.question===question&&parsed.answer===answer&&Boolean(parsed.autoReply)===Boolean(input.autoReply))return parsed;}}
     throw Error('KNOWLEDGE_WRITE_UNAVAILABLE');
+  }
+  async listResources(scope:Scope):Promise<SharedInboxResource[]>{
+    const r=await this.req(this.parent(scope)+':runQuery',{method:'POST',body:JSON.stringify({structuredQuery:{from:[{collectionId:'sharedResources'}],orderBy:[{field:{fieldPath:'createdAt'},direction:'DESCENDING'}],limit:100}})});
+    if(!r.ok)throw Error('RESOURCE_READ_UNAVAILABLE');
+    const rows=await r.json();if(!Array.isArray(rows))throw Error('RESOURCE_READ_UNAVAILABLE');
+    return rows.flatMap(row=>{const d=row.document,id=read(d,'id'),createdAt=read(d,'createdAt'),resource=validateSharedInboxResource(read(d,'kind'),read(d,'label'),read(d,'value'));return resource&&read(d,'organizationId')===scope.organizationId&&read(d,'product')===scope.product&&/^[a-f0-9]{64}$/.test(id)?[{id,createdAt,...resource}]:[];});
+  }
+  async addResource(scope:Scope,input:{kind:'macro'|'link';label:string;value:string;actorUid:string}):Promise<SharedInboxResource>{
+    const resource=validateSharedInboxResource(input.kind,input.label,input.value);if(!resource)throw Error('RESOURCE_INVALID');
+    const id=createHash('sha256').update(JSON.stringify([scope.organizationId,scope.product,resource.kind,resource.label,resource.value])).digest('hex');
+    const entry={...resource,id,createdAt:new Date().toISOString()};
+    const path=this.parent(scope)+'/sharedResources/'+id;
+    const r=await this.req(path+'?currentDocument.exists=false',{method:'PATCH',body:JSON.stringify({fields:Object.fromEntries(Object.entries({...entry,...scope,actorUid:input.actorUid}).map(([k,v])=>[k,str(v)]))})});
+    if(r.ok)return entry;
+    if(r.status===409||r.status===412){const old=await this.req(path);if(old.ok){const data=await old.json();if(read(data,'organizationId')===scope.organizationId&&read(data,'product')===scope.product&&read(data,'id')===id&&read(data,'label')===entry.label&&read(data,'value')===entry.value&&read(data,'kind')===entry.kind)return {...entry,createdAt:read(data,'createdAt')};}}
+    throw Error('RESOURCE_WRITE_UNAVAILABLE');
+  }
+  async removeResource(scope:Scope,id:string){
+    if(!/^[a-f0-9]{64}$/.test(id))throw Error('RESOURCE_INVALID');
+    const r=await this.req(this.parent(scope)+'/sharedResources/'+id+'?currentDocument.exists=true',{method:'DELETE'});
+    if(!r.ok&&r.status!==404)throw Error('RESOURCE_WRITE_UNAVAILABLE');
   }
   async revoke(scope:Scope,id:string){
     if(!/^[a-f0-9]{64}$/.test(id))throw Error('KNOWLEDGE_SCOPE_INVALID');
