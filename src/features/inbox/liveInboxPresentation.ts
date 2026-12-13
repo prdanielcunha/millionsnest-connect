@@ -87,3 +87,8 @@ export function availableInboxThreadActions(status: import('../../core/client/li
   if (status === 'resolved') return ['reopen', 'archive'];
   return ['assign', 'wait_for_person', 'resolve'];
 }
+
+/** Conversation history is scoped to the organization, authenticated user and thread. */
+export function inboxTimelineScope(organizationId: string, uid: string, conversationId: string): string {
+  return JSON.stringify([organizationId, uid, conversationId]);
+}

@@ -59,7 +59,7 @@ import {
 } from '../../core/client/liveInboxClient';
 import type { LanguageCode } from '../../types';
 import { ConnectNestAiClient } from '../../core/client/connectNestAiClient';
-import { availableInboxThreadActions, canShowInboxManagement, prepareInboxReplyAttempt, prepareInboxThreadActionAttempt, timelineDayKey, timelineDayLabel, type InboxReplyAttempt, type InboxThreadAction, type InboxThreadActionAttempt } from './liveInboxPresentation';
+import { availableInboxThreadActions, canShowInboxManagement, prepareInboxReplyAttempt, prepareInboxThreadActionAttempt, inboxTimelineScope, timelineDayKey, timelineDayLabel, type InboxReplyAttempt, type InboxThreadAction, type InboxThreadActionAttempt } from './liveInboxPresentation';
 
 interface Props {
   session: LiveConnectSession;
@@ -784,7 +784,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
 
   useEffect(() => {
     const sequence = ++timelineSequenceRef.current;
-    const scope=session.expectedOrganizationId+':'+session.context.user.uid+':'+selectedId;
+    const scope=inboxTimelineScope(session.expectedOrganizationId,session.context.user.uid,selectedId);
     if(timelineScope.current!==scope){
       timelineScope.current=scope;
       setOlderCursor(null);
@@ -921,6 +921,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     return () => { active = false; };
   }, [pushClient, selectedId, selectedUnread?.eventId, messages, timelineLoading]);
   const draftKey = selected ? `${session.expectedOrganizationId}:${selected.conversationId}` : '';
+  const expectedTimelineScope = selected ? inboxTimelineScope(session.expectedOrganizationId,session.context.user.uid,selected.conversationId) : '';
+  const timelineReady = Boolean(expectedTimelineScope) && timelineScope.current === expectedTimelineScope;
   const selectedAttachment = attachment?.scope === draftKey ? attachment : null;
   const activeQuote=quote?.scope===draftKey?quote.message:null;
   const displayedMessages=messages.filter(message=>(!galleryOnly||Boolean(message.attachment))&&(!historyQuery.trim()||inboxMessageLabel(message,currentLang).toLocaleLowerCase(currentLang).includes(historyQuery.trim().toLocaleLowerCase(currentLang))));
@@ -1036,7 +1038,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   };
   const suggestReply = async (target:LiveInboxMessage|null=activeQuote, fromMenu=false, style:InboxReplyStyle='standard', revisionDraft?:string) => {
     if (!selected || (!fromMenu&&aiSuggesting) || messages.length === 0 || !isOpenConversation(selected) || !humanReplyReady || !canManage || replySending || selectedAttachment || recordingScope===draftKey) return;
-    if(timelineScope.current!==draftKey||target&&!messages.some(message=>message.messageId===target.messageId))return;
+    if(!timelineReady||target&&!messages.some(message=>message.messageId===target.messageId)){
+      setSuggestionError({scopeKey:draftKey,style,revisionDraft,code:'INBOX_SUGGESTION_CONTEXT_UNAVAILABLE'});
+      return;
+    }
     if(style==='followup'&&(!ownThread||!selected.followUpAt))return;
     if(fromMenu&&target)selectReplyTarget(target);
     const sequence=++suggestionSequence.current;
@@ -1054,14 +1059,15 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     setError('');
     setNotice('');
     const requestedScope = draftKey;
+    const isCurrentSuggestion=()=>currentClientRef.current===client&&selectedScopeRef.current===requestedScope&&timelineScope.current===expectedTimelineScope&&sequence===suggestionSequence.current;
     try {
       const transcripts:Record<string,string>={};
       for(const [id,value] of Object.entries(audioResults) as [string,{text?:string;error?:string;busy?:boolean}][])if(value.text&&messages.some(m=>m.messageId===id))transcripts[id]=value.text;
       if(focus?.messageType==='audio'&&focus.attachment&&!transcripts[focus.messageId]&&style!=='polish')transcripts[focus.messageId]=await transcribeMessage(focus);
-      if(selectedScopeRef.current!==requestedScope||sequence!==suggestionSequence.current)return;
+      if(!isCurrentSuggestion())return;
       let approvedKnowledge:{question:string;answer:string}[]=[];
       try { const entries=await client.listKnowledge(selected.conversationId); approvedKnowledge=relevantInboxKnowledge(entries,focus?(transcripts[focus.messageId]||focus.body||''):'').map(({question,answer})=>({question,answer})); } catch { /* Knowledge is optional; do not block ordinary replies. */ }
-      if(selectedScopeRef.current!==requestedScope||sequence!==suggestionSequence.current)return;
+      if(!isCurrentSuggestion())return;
       const text = await nestAi.suggestReply({
         approvedKnowledge,
         transcripts,
@@ -1073,12 +1079,12 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
         teamName: supportTeamName(selected.supportContext?.product, currentLang),
         product:selected.supportContext?.product,
       });
-      if (selectedScopeRef.current === requestedScope && sequence===suggestionSequence.current) {
+      if (isCurrentSuggestion()) {
         setSuggestion({ scopeKey: requestedScope, text,knowledgeQuestions:approvedKnowledge.map(item=>item.question) });
         setNotice(t.suggested);
       }
     } catch (e) {
-      if (selectedScopeRef.current === requestedScope && sequence===suggestionSequence.current) {
+      if (isCurrentSuggestion()) {
         setSuggestionError({scopeKey:requestedScope,style,revisionDraft,code:e instanceof Error && /^[A-Z0-9_]{1,100}$/.test(e.message) ? e.message : 'NESTAI_REPLY_SUGGESTION_FAILED'});
       }
     } finally {
@@ -1769,8 +1775,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   <summary className="connect-focus cursor-pointer px-3 py-2 text-xs font-semibold text-[#B6F1F9]">{currentLang==='pt-BR'?'Ferramentas do atendimento':currentLang==='es-ES'?'Herramientas de atención':'Conversation tools'}{selected.followUpAt&&followUpDue(selected,followUpClock)?' · '+(currentLang==='pt-BR'?'Retorno vencido':currentLang==='es-ES'?'Seguimiento vencido':'Overdue'):''}</summary>
                   <div className="max-h-[25dvh] overflow-y-auto overscroll-contain">
                 {canManage&&isOpenConversation(selected)&&<div className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-[#315064] px-3 py-2 text-xs ${selected.supportContext?'bg-[#132532] text-[#B8CFDC]':'bg-[#302B1F] text-[#F3D799]'}`}><span className="min-w-0 flex-1 font-medium">{selected.supportContext?SUPPORT_PRODUCTS[selected.supportContext.product]:(currentLang==='pt-BR'?'Aplicativo a identificar':currentLang==='es-ES'?'Aplicación por identificar':'Product to identify')}{selected.detectedSupportContext&&selected.detectedSupportContext.product!==selected.supportContext?.product?' · '+(currentLang==='pt-BR'?'Origem detectada: ':currentLang==='es-ES'?'Origen detectado: ':'Detected origin: ')+conversationSource(selected.detectedSupportContext,currentLang):''}{selected.supportProductManuallySelected?' · '+(currentLang==='pt-BR'?'Definido pela equipe':currentLang==='es-ES'?'Definido por el equipo':'Set by team'):''}</span>{ownThread?<button type="button" onClick={()=>openAssignment(selected,'classify_product')} className="connect-focus min-h-9 rounded-lg border border-current/25 px-2 font-semibold">{selected.supportContext?(currentLang==='pt-BR'?'Alterar aplicativo':currentLang==='es-ES'?'Cambiar aplicación':'Change product'):(currentLang==='pt-BR'?'Definir aplicativo':currentLang==='es-ES'?'Definir aplicación':'Set product')}</button>:<button type="button" onClick={()=>openAssignment(selected)} className="connect-focus min-h-9 rounded-lg border border-current/25 px-2 font-semibold">{currentLang==='pt-BR'?'Assumir atendimento':currentLang==='es-ES'?'Asumir atención':'Claim conversation'}</button>}</div>}
-                {isOpenConversation(selected)&&<InboxFollowUp key={draftKey} thread={selected} lang={currentLang} canEdit={canManage&&ownThread&&!replySending&&selected.mode==='human'} suggestBusy={aiSuggesting||replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onSuggest={humanReplyReady&&messages.length>0&&timelineScope.current===draftKey?()=>{invalidateSuggestion();setQuote(null);void suggestReply(null,true,'followup');}:undefined} onSave={async date=>{const target=selected;const result=await client.manageThread({conversationId:target.conversationId,action:date?'set_followup':'clear_followup',followUpAt:date??undefined,expectedVersion:target.sourceEventCount,requestId:crypto.randomUUID(),evidenceRef:target.lastEvidenceRef});if(currentClientRef.current!==client)return;const update=(item:LiveInboxConversation)=>item.conversationId===result.thread.conversationId?{...item,...result.thread,followUpAt:result.thread.followUpAt,contact:item.contact??result.thread.contact}:item;setConversations(items=>items.map(update));setRemoteConversations(items=>items.map(update));setOpenedRemote(item=>item?update(item):item);}}/>}
-                {canManage&&isOpenConversation(selected)&&timelineScope.current===draftKey&&latestInbound?.messageType==='text'&&Boolean(latestInbound.body?.trim())&&<InboxIntentInsight key={draftKey+':'+latestInbound.messageId+':'+(selected.supportContext?.product??'general')} lang={currentLang} canAnalyze={!replySending} onAnalyze={()=>nestAi.classifyMessage(latestInbound.body??'')}/>}
+                {isOpenConversation(selected)&&<InboxFollowUp key={draftKey} thread={selected} lang={currentLang} canEdit={canManage&&ownThread&&!replySending&&selected.mode==='human'} suggestBusy={aiSuggesting||replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onSuggest={humanReplyReady&&messages.length>0&&timelineReady?()=>{invalidateSuggestion();setQuote(null);void suggestReply(null,true,'followup');}:undefined} onSave={async date=>{const target=selected;const result=await client.manageThread({conversationId:target.conversationId,action:date?'set_followup':'clear_followup',followUpAt:date??undefined,expectedVersion:target.sourceEventCount,requestId:crypto.randomUUID(),evidenceRef:target.lastEvidenceRef});if(currentClientRef.current!==client)return;const update=(item:LiveInboxConversation)=>item.conversationId===result.thread.conversationId?{...item,...result.thread,followUpAt:result.thread.followUpAt,contact:item.contact??result.thread.contact}:item;setConversations(items=>items.map(update));setRemoteConversations(items=>items.map(update));setOpenedRemote(item=>item?update(item):item);}}/>}
+                {canManage&&isOpenConversation(selected)&&timelineReady&&latestInbound?.messageType==='text'&&Boolean(latestInbound.body?.trim())&&<InboxIntentInsight key={draftKey+':'+latestInbound.messageId+':'+(selected.supportContext?.product??'general')} lang={currentLang} canAnalyze={!replySending} onAnalyze={()=>nestAi.classifyMessage(latestInbound.body??'')}/>}
                 {selected.supportContext&&<InboxSalesStageControl key={draftKey+':'+selected.supportContext.product} thread={selected} lang={currentLang} canEdit={canManage&&ownThread&&isOpenConversation(selected)&&selected.mode==='human'&&!replySending} onSave={async stage=>{const target=selected;const result=await client.manageThread({conversationId:target.conversationId,action:stage?'set_sales_stage':'clear_sales_stage',salesStage:stage??undefined,expectedVersion:target.sourceEventCount,requestId:crypto.randomUUID(),evidenceRef:target.lastEvidenceRef});if(currentClientRef.current!==client)return;const update=(item:LiveInboxConversation)=>item.conversationId===result.thread.conversationId?{...item,...result.thread,salesStage:result.thread.salesStage,salesStageUpdatedAt:result.thread.salesStageUpdatedAt,contact:item.contact??result.thread.contact}:item;setConversations(items=>items.map(update));setRemoteConversations(items=>items.map(update));setOpenedRemote(item=>item?update(item):item);}}/>}
                   </div>
                 </details>
@@ -1936,7 +1942,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               onClick={() => setAttachment(null)}><X size={16} /></button>
                           </div>
                         )}
-                        <InboxSmartComposer key={session.context.user.uid+':'+draftKey+':'+(selected.supportContext?.product??'unknown')} client={client} conversation={selected} uid={session.context.user.uid} lang={currentLang} contextText={timelineScope.current===draftKey&&latestInbound?.messageType==='text'?latestInbound.body??'':''} value={replyText} inputRef={replyInputRef} disabled={Boolean(selectedAttachment)||recordingScope===draftKey||replySending} placeholder={t.replyPlaceholder} title={selectedAttachment?mediaCopy.pending:undefined} onChange={next=>{
+                        <InboxSmartComposer key={session.context.user.uid+':'+draftKey+':'+(selected.supportContext?.product??'unknown')} client={client} conversation={selected} uid={session.context.user.uid} lang={currentLang} contextText={timelineReady&&latestInbound?.messageType==='text'?latestInbound.body??'':''} value={replyText} inputRef={replyInputRef} disabled={Boolean(selectedAttachment)||recordingScope===draftKey||replySending} placeholder={t.replyPlaceholder} title={selectedAttachment?mediaCopy.pending:undefined} onChange={next=>{
                           if(pendingReplyRef.current?.scopeKey===draftKey&&pendingReplyRef.current.text!==next.trim())pendingReplyRef.current=null;
                           invalidateSuggestion();
                           setDrafts(current=>({...current,[draftKey]:next}));

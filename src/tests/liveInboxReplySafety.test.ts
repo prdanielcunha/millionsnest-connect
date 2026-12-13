@@ -243,3 +243,18 @@ assert.match(inboxReplyStyleInstruction('followup'),/Respect opt-outs/);
 assert.equal(validateConnectMessageClassification({intent:'Dúvida comercial',urgency:'normal',requiresHuman:false,confidence:0.8}).intent,'Dúvida comercial');
 assert.throws(()=>validateConnectMessageClassification({intent:'Dúvida',urgency:'urgent',requiresHuman:false,confidence:0.9}),/NESTAI_CLASSIFICATION_INVALID/);
 assert.throws(()=>validateConnectMessageClassification({intent:'Dúvida',urgency:'normal',requiresHuman:false,confidence:2}),/NESTAI_CLASSIFICATION_INVALID/);
+
+// Regression: the timeline includes the authenticated UID, unlike the draft key.
+import { inboxTimelineScope } from '../features/inbox/liveInboxPresentation';
+import { readFileSync } from 'node:fs';
+const timelineKey=inboxTimelineScope('org-a','uid-a','conversation-1');
+assert.equal(timelineKey,inboxTimelineScope('org-a','uid-a','conversation-1'));
+assert.notEqual(timelineKey,'org-a:conversation-1');
+assert.notEqual(timelineKey,inboxTimelineScope('org-a','uid-b','conversation-1'));
+assert.notEqual(timelineKey,inboxTimelineScope('org-b','uid-a','conversation-1'));
+assert.notEqual(timelineKey,inboxTimelineScope('org-a','uid-a','conversation-2'));
+const liveInboxSource=readFileSync('src/features/inbox/LiveInboxPage.tsx','utf8');
+assert.ok(liveInboxSource.includes('const scope=inboxTimelineScope(session.expectedOrganizationId,session.context.user.uid,selectedId)'));
+assert.ok(liveInboxSource.includes('timelineScope.current === expectedTimelineScope'));
+assert.ok(liveInboxSource.includes('if(!timelineReady||target'));
+assert.ok(!/timelineScope\.current\s*[!=]==\s*draftKey/.test(liveInboxSource),'AI and contextual actions must never compare timeline scope to draft key');
