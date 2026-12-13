@@ -205,3 +205,5 @@ import {formatWhatsAppDraft,whatsappInline,whatsappLinePrefix} from '../core/cli
  assert.equal(whatsappLinePrefix('2. exemplo').kind,'number');
  assert.equal(whatsappLinePrefix('> exemplo').kind,'quote');
 }
+
+assert.equal(formatWhatsAppDraft('\nA',{start:0,end:0},'bullet')?.text,'- \nA');

@@ -6,7 +6,7 @@ export function formatWhatsAppDraft(text:string,range:TextRange,format:WhatsAppF
  let start=Math.max(0,Math.min(text.length,range.start)),end=Math.max(start,Math.min(text.length,range.end));
  let replacement='',selectionStart=start,selectionEnd=end;
  if(format==='bullet'||format==='number'||format==='quote'){
-   start=text.lastIndexOf('\n',start-1)+1;
+   start=start===0?0:text.lastIndexOf('\n',start-1)+1;
    const nextLine=text.indexOf('\n',end>start&&text[end-1]==='\n'?end-1:end);
    end=nextLine<0?text.length:nextLine;
    const lines=text.slice(start,end).split('\n');
