@@ -395,7 +395,9 @@ export function createConnectInboxThreadCommandHttpHandler(
           if (assigneeType !== 'user' || assigneeRef !== context.actorUid) {
             return res.status(403).json({ success: false, code: 'ASSIGNEE_NOT_AUTHORIZED' });
           }
-          result = await service.assign({ ...base, assigneeType, assigneeRef });
+          const current=await options.store.load({organizationId:context.organizationId,conversationId});
+          if(!current)return res.status(404).json({success:false,code:'THREAD_NOT_FOUND'});
+          result = await service.operatorClaim({...base,actorUid:context.actorUid,expectedVersion:current.sourceEventCount});
         } else {
           // Transfer is available only if Hub membership and the target's
           // active account are checked again immediately before mutation.
