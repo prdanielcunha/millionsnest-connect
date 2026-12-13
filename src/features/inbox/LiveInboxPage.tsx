@@ -1066,7 +1066,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       if(focus?.messageType==='audio'&&focus.attachment&&!transcripts[focus.messageId]&&style!=='polish')transcripts[focus.messageId]=await transcribeMessage(focus);
       if(!isCurrentSuggestion())return;
       let approvedKnowledge:{question:string;answer:string}[]=[];
-      try { const entries=await withInboxAiDeadline(client.listKnowledge(selected.conversationId),2500,'INBOX_KNOWLEDGE_TIMEOUT'); approvedKnowledge=relevantInboxKnowledge(entries,focus?(transcripts[focus.messageId]||focus.body||''):'').map(({question,answer})=>({question,answer})); } catch { /* Knowledge is optional; do not block ordinary replies. */ }
+      try { const entries=await withInboxAiDeadline<Awaited<ReturnType<LiveInboxClient['listKnowledge']>>>(client.listKnowledge(selected.conversationId),2500,'INBOX_KNOWLEDGE_TIMEOUT'); approvedKnowledge=relevantInboxKnowledge(entries,focus?(transcripts[focus.messageId]||focus.body||''):'').map(({question,answer})=>({question,answer})); } catch { /* Knowledge is optional; do not block ordinary replies. */ }
       if(!isCurrentSuggestion())return;
       const text = await withInboxAiDeadline(nestAi.suggestReply({
         approvedKnowledge,
