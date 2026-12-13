@@ -237,3 +237,9 @@ const contextual=composerMacros('musicscale','pt-BR',[],[]);
 assert.equal(filterComposerItems(contextual,'',[],'Preciso consultar cifras e tons')[0].id,'product:cifra');
 assert.equal(filterComposerItems(contextual,'',['builtin:ola'],'Preciso consultar cifras e tons')[0].id,'builtin:ola');
 assert.equal(composerRelevance(contextual[0],''),0);
+
+import {validateConnectMessageClassification} from '../core/client/connectNestAiClient';
+assert.match(inboxReplyStyleInstruction('followup'),/Respect opt-outs/);
+assert.equal(validateConnectMessageClassification({intent:'Dúvida comercial',urgency:'normal',requiresHuman:false,confidence:0.8}).intent,'Dúvida comercial');
+assert.throws(()=>validateConnectMessageClassification({intent:'Dúvida',urgency:'urgent',requiresHuman:false,confidence:0.9}),/NESTAI_CLASSIFICATION_INVALID/);
+assert.throws(()=>validateConnectMessageClassification({intent:'Dúvida',urgency:'normal',requiresHuman:false,confidence:2}),/NESTAI_CLASSIFICATION_INVALID/);

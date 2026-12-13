@@ -34,6 +34,11 @@ export type ConnectMessageClassification = {
   confidence: number;
 };
 
+export function validateConnectMessageClassification(value:unknown):ConnectMessageClassification{
+ const v=value as Partial<ConnectMessageClassification>|null;
+ if(!v||typeof v.intent!=='string'||!v.intent.trim()||v.intent.length>160||!['low','normal','high','critical'].includes(v.urgency??'')||typeof v.requiresHuman!=='boolean'||typeof v.confidence!=='number'||!Number.isFinite(v.confidence)||v.confidence<0||v.confidence>1)throw Error('NESTAI_CLASSIFICATION_INVALID');
+ return {intent:v.intent.trim(),urgency:v.urgency!,requiresHuman:v.requiresHuman,confidence:v.confidence};
+}
 export class ConnectNestAiClient {
   constructor(
     private readonly session: LiveConnectSession,
@@ -41,11 +46,12 @@ export class ConnectNestAiClient {
   ) {}
 
   async classifyMessage(message: string): Promise<ConnectMessageClassification> {
+    if(!message.trim())throw Error('NESTAI_CLASSIFICATION_EMPTY');
     const response = await clientFor(this.session, this.language).run<ConnectMessageClassification>({
       task: 'connect.message.classify',
-      input: { message },
+      input: { message:message.slice(0,3000) },
     });
-    return response.result;
+    return validateConnectMessageClassification(response.result);
   }
 
   async suggestReply(input: {
