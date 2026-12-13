@@ -27,6 +27,8 @@ type InboxCommandAction =
   | 'claim'
   | 'classify_product'
   | 'transfer_queue'
+  | 'set_followup'
+  | 'clear_followup'
   | 'handoff'
   | 'wait_for_person'
   | 'resolve'
@@ -40,7 +42,7 @@ const COMMAND_FIELDS = new Set([
   'evidenceRef',
   'assigneeType',
   'assigneeRef',
-  'reasonCode','product','expectedVersion',
+  'reasonCode','product','expectedVersion','followUpAt',
 ]);
 
 function bearerFromRequest(req: express.Request): string {
@@ -327,7 +329,7 @@ export function createConnectInboxThreadCommandHttpHandler(
     const reasonCode = safeReasonCode(body.reasonCode);
 
     const allowedActions = new Set<InboxCommandAction>([
-      'assign','claim','classify_product','transfer_queue',
+      'assign','claim','classify_product','transfer_queue','set_followup','clear_followup',
       'handoff',
       'wait_for_person',
       'resolve',
@@ -351,7 +353,10 @@ export function createConnectInboxThreadCommandHttpHandler(
     }
 
     const product=typeof body.product==='string'&&Object.hasOwn(SUPPORT_PRODUCTS,body.product)?body.product as SupportContext['product']:undefined;
-    const scopedAction=action==='claim'||action==='classify_product'||action==='transfer_queue';
+    const followUpAction=action==='set_followup'||action==='clear_followup';
+    if(action==='set_followup'?(typeof body.followUpAt!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(body.followUpAt)):body.followUpAt!==undefined)return res.status(400).json({success:false,code:'INVALID_FOLLOWUP_DATE'});
+    if(followUpAction&&body.product!==undefined)return res.status(400).json({success:false,code:'INVALID_REQUEST'});
+    const scopedAction=action==='claim'||action==='classify_product'||action==='transfer_queue'||followUpAction;
     if(scopedAction?(!Number.isSafeInteger(body.expectedVersion)||Number(body.expectedVersion)<1||body.product!==undefined&&!product||action==='classify_product'&&!product||body.assigneeRef!==undefined||body.assigneeType!==undefined||body.reasonCode!==undefined):(body.product!==undefined||body.expectedVersion!==undefined||body.reasonCode==='operator_claim'||body.reasonCode==='operator_product_selected'||body.reasonCode==='operator_queue_transfer'))return res.status(400).json({success:false,code:'INVALID_REQUEST'});
     const context = await resolveAuthorizedContext(
       req,
@@ -380,7 +385,8 @@ export function createConnectInboxThreadCommandHttpHandler(
       if(!supervisor&&currentThread.assignedTo?.type==='user'&&currentThread.assignedTo.ref!==context.actorUid)return res.status(409).json({success:false,code:'THREAD_ALREADY_ASSIGNED'});
       const guardedBase={...base,expectedVersion:currentThread.sourceEventCount};
       let result;
-      if(action==='claim') result=await service.operatorClaim({...base,actorUid:context.actorUid,product,expectedVersion:Number(body.expectedVersion)});
+      if(followUpAction)result=await service.operatorFollowUp({...base,actorUid:context.actorUid,supervisor,expectedVersion:Number(body.expectedVersion),followUpAt:action==='clear_followup'?null:String(body.followUpAt)});
+      else if(action==='claim') result=await service.operatorClaim({...base,actorUid:context.actorUid,product,expectedVersion:Number(body.expectedVersion)});
       else if(action==='transfer_queue')result=await service.operatorTransferQueue({...base,actorUid:context.actorUid,supervisor,product,expectedVersion:Number(body.expectedVersion)});
       else if(action==='classify_product')result=await service.operatorClassify({...base,actorUid:context.actorUid,product:product!,expectedVersion:Number(body.expectedVersion)});
       else if (action === 'assign' || action === 'handoff') {

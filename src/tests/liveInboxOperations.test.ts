@@ -158,3 +158,14 @@ await service.open({...staleScope,requestId:'open-version',channel:'whatsapp'});
 await service.operatorClaim({...staleScope,requestId:'claim-version',actorUid:'user-1',expectedVersion:1,product:'musicscale'});
 await assert.rejects(service.resolve({...staleScope,requestId:'stale-resolve',expectedVersion:1}),/THREAD_VERSION_CONFLICT/);
 assert.equal((await service.resolve({...staleScope,requestId:'current-resolve',expectedVersion:2})).projection.status,'resolved');
+
+const followScope={organizationId:'org-1',conversationId:'follow-test',evidenceRef:'source:follow'};
+await service.open({...followScope,requestId:'open-follow',channel:'whatsapp'});
+await service.operatorClaim({...followScope,requestId:'claim-follow',actorUid:'user-1',expectedVersion:1,product:'musicscale'});
+const followDate=new Date(1760000000000+86400000).toISOString();
+await assert.rejects(service.operatorFollowUp({...followScope,requestId:'forbidden-follow',actorUid:'user-2',supervisor:false,expectedVersion:2,followUpAt:followDate}),/THREAD_ALREADY_ASSIGNED/);
+const scheduled=await service.operatorFollowUp({...followScope,requestId:'set-follow',actorUid:'user-1',supervisor:false,expectedVersion:2,followUpAt:followDate});
+assert.equal(scheduled.projection.followUpAt,followDate);assert.equal(scheduled.projection.status,'in_progress');assert.equal(scheduled.projection.lastEvidenceRef,'source:follow');
+const movedFollow=await service.operatorTransferQueue({...followScope,requestId:'move-follow',actorUid:'user-1',supervisor:false,expectedVersion:3,product:'lumevia'});assert.equal(movedFollow.projection.followUpAt,followDate);
+await service.operatorClaim({...followScope,requestId:'claim-follow2',actorUid:'user-2',expectedVersion:4,product:'lumevia'});
+const cleared=await service.operatorFollowUp({...followScope,requestId:'clear-follow',actorUid:'user-2',supervisor:false,expectedVersion:5,followUpAt:null});assert.equal(cleared.projection.followUpAt,undefined);

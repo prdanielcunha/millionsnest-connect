@@ -21,7 +21,9 @@ export type ConnectThreadEventType =
   | 'THREAD_WAITING_PERSON'
   | 'THREAD_RESOLVED'
   | 'THREAD_REOPENED'
-  | 'THREAD_ARCHIVED';
+  | 'THREAD_ARCHIVED'
+  | 'THREAD_FOLLOWUP_SET'
+  | 'THREAD_FOLLOWUP_CLEARED';
 
 export interface ConnectThreadEvent {
   eventId: string;
@@ -41,12 +43,14 @@ export interface ConnectThreadEvent {
     assigneeRef?: string;
     reasonCode?: string;
     resultingStatus?: ConnectThreadStatus;
+    followUpAt?:string;
   };
 }
 
 export interface ConnectThreadProjection {
   supportContext?: SupportContext;
   supportProductManuallySelected?: boolean;
+  followUpAt?:string;
   detectedSupportContext?: SupportContext;
   automatedSessionClosedAt?: string;
   automatedSessionReopenedEvidenceRef?: string;
@@ -70,6 +74,8 @@ export interface ConnectThreadProjection {
 export interface CreateConnectThreadEventInput {
   supportContext?: SupportContext;
   eventType: ConnectThreadEventType;
+  followUpAt?:string;
+  preservedStatus?:ConnectThreadStatus;
   requestId: string;
   organizationId: string;
   conversationId: string;
@@ -96,6 +102,8 @@ function safeEvidenceRef(value: string): string {
 
 function resultingStatus(eventType: ConnectThreadEventType): ConnectThreadStatus {
   switch (eventType) {
+    case 'THREAD_FOLLOWUP_SET':
+    case 'THREAD_FOLLOWUP_CLEARED':
     case 'SUPPORT_CONTEXT_RECORDED':
     case 'CONVERSATION_OPENED':
       return 'new';
@@ -129,6 +137,9 @@ export function createConnectThreadEvent(
 ): ConnectThreadEvent {
   if (input.eventType === 'SUPPORT_CONTEXT_RECORDED' && !validSupportContext(input.supportContext)) throw new Error('INVALID_SUPPORT_CONTEXT');
   const occurredAt = (input.occurredAt ?? new Date()).toISOString();
+  const followUpEvent=input.eventType==='THREAD_FOLLOWUP_SET'||input.eventType==='THREAD_FOLLOWUP_CLEARED';
+  if(input.eventType==='THREAD_FOLLOWUP_SET'&&(!input.followUpAt||!Number.isFinite(Date.parse(input.followUpAt))))throw Error('INVALID_FOLLOWUP_DATE');
+  if(followUpEvent&&!input.preservedStatus)throw Error('INVALID_FOLLOWUP_STATUS');
   const requestId = safeSegment(input.requestId, 'unknown-request');
   const organizationId = safeSegment(input.organizationId, 'unknown-organization');
   const conversationId = safeSegment(input.conversationId, 'unknown-conversation');
@@ -163,7 +174,8 @@ export function createConnectThreadEvent(
       assigneeType: input.assigneeType,
       assigneeRef,
       reasonCode,
-      resultingStatus: resultingStatus(input.eventType),
+      resultingStatus: followUpEvent?input.preservedStatus:resultingStatus(input.eventType),
+      ...(input.eventType==='THREAD_FOLLOWUP_SET'?{followUpAt:input.followUpAt}:{}),
     },
   };
 }
@@ -241,7 +253,8 @@ export function projectConnectThread(
     }
 
     assertTransition(state, event);
-    const status = event.eventType === 'SUPPORT_CONTEXT_RECORDED' && state ? state.status : event.payload.resultingStatus ?? resultingStatus(event.eventType);
+    const followUpEvent=event.eventType==='THREAD_FOLLOWUP_SET'||event.eventType==='THREAD_FOLLOWUP_CLEARED';
+    const status = (event.eventType === 'SUPPORT_CONTEXT_RECORDED'||followUpEvent) && state ? state.status : event.payload.resultingStatus ?? resultingStatus(event.eventType);
 
     if (!state) {
       state = {
@@ -266,10 +279,16 @@ export function projectConnectThread(
       updatedAt: event.recordedAt > state.updatedAt ? event.recordedAt : state.updatedAt,
       lastEventId: event.eventId,
       sourceEventCount: state.sourceEventCount + 1,
-      lastEvidenceRef: event.evidenceRef,
+      lastEvidenceRef: followUpEvent?state.lastEvidenceRef:event.evidenceRef,
     };
 
     switch (event.eventType) {
+      case 'THREAD_FOLLOWUP_SET':
+        if(!event.payload.followUpAt||!Number.isFinite(Date.parse(event.payload.followUpAt)))throw Error('INVALID_FOLLOWUP_DATE');
+        next.followUpAt=event.payload.followUpAt;
+        break;
+      case 'THREAD_FOLLOWUP_CLEARED':
+        delete next.followUpAt;break;
       case 'SUPPORT_CONTEXT_RECORDED':
         if (!validSupportContext(event.payload.supportContext)) throw new Error('INVALID_SUPPORT_CONTEXT');
         if(event.payload.reasonCode==='operator_product_selected'){
@@ -328,6 +347,7 @@ export function projectConnectThread(
         } else { next.mode = 'human'; delete next.automatedSessionClosedAt; delete next.automatedSessionReopenedEvidenceRef; }
         break;
       case 'THREAD_RESOLVED':
+        delete next.followUpAt;
         if(['automated_session_idle','automated_session_manual'].includes(event.payload.reasonCode??'')) {
           next.automatedSessionClosedAt=event.occurredAt; delete next.supportContext; delete next.supportProductManuallySelected;delete next.detectedSupportContext; delete next.automatedSessionReopenedEvidenceRef;
           if(event.payload.reasonCode==='automated_session_manual') delete next.assignedTo;
@@ -335,6 +355,7 @@ export function projectConnectThread(
         next.automationPaused=true;
         break;
       case 'THREAD_ARCHIVED':
+        delete next.followUpAt;
         next.automationPaused = true;
         break;
       default:

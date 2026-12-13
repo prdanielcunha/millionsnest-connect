@@ -121,6 +121,18 @@ export class ConnectThreadCommandService {
     return this.store.append(createConnectThreadEvent({...command,eventType:'HANDOFF_CREATED',assigneeType:'team',assigneeRef:'queue:'+(command.product??'general'),reasonCode:'operator_queue_transfer',supportContext,occurredAt:new Date(Math.max(+this.now(),Date.parse(current.updatedAt)+1))}),current.sourceEventCount);
   }
 
+  async operatorFollowUp(command:ConnectThreadCommandBase&{actorUid:string;supervisor:boolean;expectedVersion:number;followUpAt:string|null}):Promise<ConnectThreadCommandResult>{
+    const current=await this.store.load(scopeOf(command));
+    if(!current)throw Error('THREAD_NOT_FOUND');
+    if(current.sourceEventCount!==command.expectedVersion)throw Error('THREAD_VERSION_CONFLICT');
+    if(!command.supervisor&&(current.assignedTo?.type!=='user'||current.assignedTo.ref!==command.actorUid))throw Error('THREAD_ALREADY_ASSIGNED');
+    if(current.mode!=='human'||['resolved','archived'].includes(current.status))throw Error('INVALID_FOLLOWUP_STATUS');
+    const now=this.now();
+    const due=command.followUpAt===null?null:Date.parse(command.followUpAt);
+    if(due!==null&&(!Number.isFinite(due)||due<=+now||due>+now+365*86400000))throw Error('INVALID_FOLLOWUP_DATE');
+    return this.store.append(createConnectThreadEvent({...command,eventType:due===null?'THREAD_FOLLOWUP_CLEARED':'THREAD_FOLLOWUP_SET',followUpAt:due===null?undefined:new Date(due).toISOString(),preservedStatus:current.status,evidenceRef:current.lastEvidenceRef,occurredAt:new Date(Math.max(+now,Date.parse(current.updatedAt)+1))}),current.sourceEventCount);
+  }
+
   async handoff(
     command: HandoffConnectThreadCommand,
   ): Promise<ConnectThreadCommandResult> {
