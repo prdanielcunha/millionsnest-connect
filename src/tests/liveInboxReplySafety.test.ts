@@ -209,3 +209,12 @@ import {formatWhatsAppDraft,whatsappInline,whatsappLinePrefix} from '../core/cli
 }
 
 assert.equal(formatWhatsAppDraft('\nA',{start:0,end:0},'bullet')?.text,'- \nA');
+
+import {parseComposerFavorites} from '../core/client/inboxComposerCommands';
+{
+ const items=composerReferences('lumevia','pt-BR');
+ assert.equal(filterComposerItems(items,'',['lumevia:instagram'])[0].id,'lumevia:instagram');
+ assert.equal(filterComposerItems(items,'site',['lumevia:instagram'])[0].id,'lumevia:site');
+ assert.deepEqual(parseComposerFavorites('["team","team","lumevia:site",7,"bad id"]'),['team','lumevia:site']);
+ assert.deepEqual(parseComposerFavorites('broken'),[]);
+}

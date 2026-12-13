@@ -61,10 +61,10 @@ export function composerMacros(product:Product|undefined,lang:SupportLocale,pers
  const approved=knowledge.filter(e=>Date.parse(e.validUntil)>Date.now()).map(e=>({id:'knowledge:'+e.id,label:e.question,detail:e.answer,value:e.answer,keywords:e.question}));
  return [...saved,...generic,...approved];
 }
-export function filterComposerItems(items:ComposerItem[],query:string){
+export function filterComposerItems(items:ComposerItem[],query:string,favorites:readonly string[]=[]){
  const q=normalize(query).replace(/[-_]/g,' ').trim();
  const terms=q.split(/\s+/).filter(Boolean);
- return items.filter(item=>terms.every(term=>normalize(item.label+' '+item.keywords).includes(term))).slice(0,20);
+ return items.filter(item=>terms.every(term=>normalize(item.label+' '+item.keywords).includes(term))).sort((a,b)=>Number(favorites.includes(b.id))-Number(favorites.includes(a.id))).slice(0,20);
 }
 export function macroStorageKey(uid:string,org:string,product:Product|undefined){return 'connect:personal-macros:v1:'+JSON.stringify([uid,org,product??'unidentified']);}
 export function validPersonalMacro(name:unknown,body:unknown):boolean{
@@ -92,4 +92,9 @@ export function splitInboxLinks(text:string):Array<{text:string;url?:string}>{
  }
  if(offset<text.length)result.push({text:text.slice(offset)});
  return result;
+}
+
+/** Only shortcut identifiers are persisted, never the customer's messages. */
+export function parseComposerFavorites(raw:string|null):string[]{
+ try{const values=JSON.parse(raw??'[]');return Array.isArray(values)?[...new Set(values.filter((x:unknown):x is string=>typeof x==='string'&&x.length>0&&x.length<=180&&/^[a-zA-Z0-9:_-]+$/.test(x)))].slice(0,60):[];}catch{return [];}
 }
