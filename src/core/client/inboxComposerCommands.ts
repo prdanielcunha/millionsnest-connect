@@ -63,3 +63,23 @@ export function validPersonalMacro(name:unknown,body:unknown):boolean{
 export function parsePersonalMacros(raw:string|null):PersonalMacro[]{
  try{const data=JSON.parse(raw??'[]');return Array.isArray(data)?data.filter(m=>m&&typeof m.id==='string'&&validPersonalMacro(m.name,m.body)).slice(0,30):[];}catch{return [];}
 }
+
+/** Only the current product's public directory is supplied to AI. */
+export function composerAiReferences(product:Product|undefined,lang:SupportLocale){
+ return composerReferences(product,lang).filter(item=>product&&item.product===product).map(({label,value})=>({label,url:value}));
+}
+/** Linkify literal HTTP(S) text without HTML injection or automatic fetching. */
+export function splitInboxLinks(text:string):Array<{text:string;url?:string}>{
+ const result:Array<{text:string;url?:string}>=[];let offset=0;
+ for(const match of text.matchAll(/https?:\/\/[^\s<>"']+/gi)){
+  const index=match.index??0,raw=match[0],candidate=raw.replace(/[.,!?;:)\]}]+$/,'');
+  if(index>offset)result.push({text:text.slice(offset,index)});
+  let url:string|undefined;
+  try{const parsed=new URL(candidate);if(['http:','https:'].includes(parsed.protocol)&&parsed.hostname&&!parsed.username&&!parsed.password)url=parsed.href;}catch{}
+  result.push(url?{text:candidate,url}:{text:candidate});
+  if(candidate.length<raw.length)result.push({text:raw.slice(candidate.length)});
+  offset=index+raw.length;
+ }
+ if(offset<text.length)result.push({text:text.slice(offset)});
+ return result;
+}

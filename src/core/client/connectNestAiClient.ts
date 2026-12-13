@@ -4,6 +4,8 @@ import { freshConnectToken, type LiveConnectSession, type LiveCoreResponse } fro
 import type { LiveInboxMessage } from './liveInboxClient';
 import { getConnectAppCheckToken } from './connectDirectAuth';
 import { buildInboxSuggestionContext } from './inboxSuggestionContext';
+import {composerAiReferences} from './inboxComposerCommands';
+import type {SupportContext} from '../routing/supportIntake';
 import {inboxReplyStyleInstruction,type InboxReplyStyle} from './inboxReplyStyle';
 
 function localeOf(language: LanguageCode): Locale {
@@ -55,6 +57,7 @@ export class ConnectNestAiClient {
     transcripts?:Readonly<Record<string,string>>;
     approvedKnowledge?: {question:string;answer:string}[];
     teamName: string;
+    product?:SupportContext['product'];
     operationalContext?: Pick<LiveCoreResponse, 'humanSummary' | 'data'> | null;
   }): Promise<string> {
     const client = clientFor(this.session, this.language);
@@ -70,7 +73,7 @@ export class ConnectNestAiClient {
         ...(input.approvedKnowledge?.length?{approvedKnowledge:input.approvedKnowledge.slice(0,4),knowledgePolicy:'Use approved knowledge as reference only; current official facts and policies take precedence. Do not invent prices or commitments.'}:{}),
         currentDraft: String(input.currentDraft || '').slice(0, 4000),
         replyStyle:inboxReplyStyleInstruction(input.style),
-        operationalContext: { ...input.operationalContext, replyTeam: input.teamName },
+        operationalContext: { ...input.operationalContext, replyTeam: input.teamName,publicLinks:composerAiReferences(input.product,this.language),linkPolicy:'Use only known public URLs from this directory or verified current context. Never invent social handles, payment links or site paths.' },
         authority: {
           mode: 'suggestion_only',
           sendMessage: false,

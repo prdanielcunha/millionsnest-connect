@@ -176,3 +176,14 @@ import {composerTokenAt,insertComposerValue,composerReferences,composerMacros,fi
  assert.equal(composerMacros('lumevia','pt-BR',[],[])[0].id,'builtin:event');
  assert.equal(insertComposerValue('x'.repeat(4095)+'@',{trigger:'@',query:'',start:4095,end:4096},'abc'),null);
 }
+
+import {composerAiReferences,splitInboxLinks} from '../core/client/inboxComposerCommands';
+{
+ assert.equal(composerAiReferences('musicscale','pt-BR').every(x=>x.url.includes('musicscale.millionsnest.com')),true);
+ assert.equal(composerAiReferences(undefined,'pt-BR').length,0);
+ const parts=splitInboxLinks('Veja https://www.millionsnest.com/, obrigado.');
+ assert.equal(parts.map(x=>x.text).join(''),'Veja https://www.millionsnest.com/, obrigado.');
+ assert.equal(parts.find(x=>x.url)?.url,'https://www.millionsnest.com/');
+ assert.equal(splitInboxLinks('https://name:secret@example.com').some(x=>x.url),false);
+ assert.equal(splitInboxLinks('javascript:alert(1)').some(x=>x.url),false);
+}

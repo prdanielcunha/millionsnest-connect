@@ -1,4 +1,5 @@
 import { useInboxLongPress } from './useInboxLongPress';
+import {splitInboxLinks} from '../../core/client/inboxComposerCommands';
 import { InboxSmartComposer } from './InboxSmartComposer';
 import { InboxKnowledgePanel } from './InboxKnowledgePanel';
 import { relevantInboxKnowledge,findInboxKnowledgeCandidates } from '../../core/knowledge/inboxKnowledge';
@@ -1025,6 +1026,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
         style,
         ...(target?{replyToMessageId:target.messageId}:{}),
         teamName: supportTeamName(selected.supportContext?.product, currentLang),
+        product:selected.supportContext?.product,
       });
       if (selectedScopeRef.current === requestedScope && sequence===suggestionSequence.current) {
         setSuggestion({ scopeKey: requestedScope, text,knowledgeQuestions:approvedKnowledge.map(item=>item.question) });
@@ -1773,7 +1775,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                 </div>}
                                 <p className={`flex items-start gap-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-[14px] leading-relaxed ${incomplete ? 'font-semibold text-[#F5DBA5]' : 'text-[#EAF0F6]'}`}>
                                   {incomplete && <CircleAlert size={16} className="mt-1 shrink-0" aria-hidden="true" />}
-                                  <span className="min-w-0">{inboxMessageLabel(message, currentLang)}</span>
+                                  <span className="min-w-0">{splitInboxLinks(inboxMessageLabel(message,currentLang)).map((part,i)=>part.url?<a key={i} href={part.url} target="_blank" rel="noopener noreferrer" className="break-all text-[#9FE7F3] underline underline-offset-2">{part.text}</a>:<React.Fragment key={i}>{part.text}</React.Fragment>)}</span>
                                 </p>
                                 {incomplete && (
                                   <div className="mt-1 space-y-1.5 text-xs leading-5 text-[#D3C9B4]">
