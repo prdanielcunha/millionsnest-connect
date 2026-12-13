@@ -140,3 +140,12 @@ const general=await service.operatorTransferQueue({...queueScope,requestId:'gene
 assert.equal(general.projection.supportContext,undefined);
 assert.equal(general.projection.assignedTo,undefined);
 assert.equal(general.projection.automationPaused,true);
+
+import {inboxQueueScope,inboxQueueAllowed} from '../core/inbox/inboxAuthority';
+const scopedContext={globalAccess:false,organizationRole:'member',permissions:['connect.inbox.manage','connect.inbox.queue.musicscale'],capabilities:[]};
+assert.equal(inboxQueueAllowed(inboxQueueScope(scopedContext),'musicscale'),true);
+assert.equal(inboxQueueAllowed(inboxQueueScope(scopedContext),'lumevia'),false);
+assert.equal(inboxQueueAllowed(inboxQueueScope(scopedContext),undefined),false);
+assert.equal(inboxQueueAllowed(inboxQueueScope({...scopedContext,organizationRole:'admin'}),'lumevia'),true);
+assert.equal(inboxQueueAllowed(inboxQueueScope({...scopedContext,permissions:['connect.inbox.manage']}),'lumevia'),true);
+assert.equal(inboxQueueAllowed(inboxQueueScope({...scopedContext,permissions:['connect.inbox.manage','connect.inbox.queue.typo']}),undefined),false);

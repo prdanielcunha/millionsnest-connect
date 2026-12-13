@@ -6,7 +6,7 @@ import type {
   CanonicalContextProvider,
   CanonicalContextResolution,
 } from './connectCore';
-import { evaluateConnectInboxAuthority } from '../inbox/inboxAuthority';
+import { evaluateConnectInboxAuthority,canAccessInboxQueue } from '../inbox/inboxAuthority';
 import type { ConnectThreadStore } from '../inbox/threadStore';
 import type { ConnectMessageContentStore } from '../inbox/messageContentStore';
 import type { InboxContactProfileStore } from '../inbox/inboxContactProfileStore';
@@ -185,7 +185,7 @@ export function createConnectInboxConversationListHttpHandler(
             }),
             nextCursor: null,
           };
-      const conversations = page.threads;
+      const conversations = page.threads.filter(thread=>thread.organizationId===context.organizationId&&canAccessInboxQueue(context,thread));
       // Identity enrichment is derived only from these authorized threads.
       // No caller-supplied phone number or arbitrary profile ID is accepted.
       let profiles: Awaited<ReturnType<InboxContactProfileStore['list']>> = [];
@@ -287,7 +287,7 @@ export function createConnectInboxMessageListHttpHandler(
       });
     }
 
-    if (!thread) {
+    if (!thread||thread.organizationId!==context.organizationId||!canAccessInboxQueue(context,thread)) {
       return res.status(404).json({
         success: false,
         code: 'THREAD_NOT_FOUND',
@@ -406,7 +406,7 @@ export function createConnectInboxContactSearchHttpHandler(
           organizationId: context.organizationId,
           conversationId: profile.conversationId,
         });
-        if (!projection) return null;
+        if (!projection||projection.organizationId!==context.organizationId||!canAccessInboxQueue(context,projection)) return null;
         return {
           ...projection,
           contact: { displayName: profile.displayName, source: 'whatsapp_profile' as const },
@@ -437,11 +437,11 @@ export function createConnectInboxMediaHttpHandler(options: ConnectInboxQueryHtt
     if (!organizationId || !conversationId || !messageId) {
       return res.status(400).json({ code: 'INBOX_SCOPE_REQUIRED' });
     }
-    if (!await resolveReadContext(req, res, options, organizationId)) return;
+    const context=await resolveReadContext(req,res,options,organizationId);if(!context)return;
     const scope = { organizationId, conversationId };
     try {
       const thread = await options.threadStore.load(scope);
-      const record = thread && await options.messageStore.get({ ...scope, messageId });
+      const record = thread && thread.organizationId===organizationId&&canAccessInboxQueue(context,thread) && await options.messageStore.get({ ...scope, messageId });
       if (!record?.media || record.channel !== 'whatsapp' || record.organizationId !== organizationId ||
           record.conversationId !== conversationId || record.messageId !== messageId) {
         return res.status(404).json({ code: 'INBOX_MEDIA_NOT_FOUND' });

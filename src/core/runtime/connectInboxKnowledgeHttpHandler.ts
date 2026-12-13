@@ -1,6 +1,6 @@
 import type express from 'express';
 import type {CanonicalContextProvider} from './connectCore';
-import {evaluateConnectInboxAuthority} from '../inbox/inboxAuthority';
+import {evaluateConnectInboxAuthority,canAccessInboxQueue} from '../inbox/inboxAuthority';
 import type {ConnectThreadStore} from '../inbox/threadStore';
 import type {ConnectMessageContentStore} from '../inbox/messageContentStore';
 import type {FirestoreInboxKnowledgeStore} from '../inbox/firestoreInboxKnowledgeStore';
@@ -19,7 +19,8 @@ export function createInboxKnowledgeHandler(options:{contextProvider:CanonicalCo
       if(resolution.status!=='resolved')return res.status(resolution.status==='identity_required'?401:403).json({success:false,code:'KNOWLEDGE_ACCESS_DENIED'});
       if(resolution.context.organizationId!==organizationId||!evaluateConnectInboxAuthority(resolution.context,'manage').allowed)return res.status(403).json({success:false,code:'KNOWLEDGE_ACCESS_DENIED'});
       const thread=await options.threadStore.load({organizationId,conversationId});
-      const product=thread?.supportContext?.product;
+      if(!thread||thread.organizationId!==organizationId||!canAccessInboxQueue(resolution.context,thread))return res.status(404).json({success:false,code:'THREAD_NOT_FOUND'});
+      const product=thread.supportContext?.product;
       if(!thread||thread.organizationId!==organizationId||thread.conversationId!==conversationId||!product||!Object.hasOwn(SUPPORT_PRODUCTS,product))return res.status(409).json({success:false,code:'KNOWLEDGE_PRODUCT_REQUIRED'});
       const scope={organizationId,product};
       if(!write)return res.json({success:true,entries:await options.store.list(scope)});

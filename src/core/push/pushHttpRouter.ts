@@ -2,7 +2,7 @@ import { createPushDiagnostic } from './pushDiagnostic';
 import type { PushSender } from './inboxPushService';
 import express from 'express';
 import type { CanonicalContextProvider } from '../runtime/connectCore';
-import { evaluateConnectInboxAuthority } from '../inbox/inboxAuthority';
+import { evaluateConnectInboxAuthority,canAccessInboxQueue } from '../inbox/inboxAuthority';
 import type { ConnectThreadStore } from '../inbox/threadStore';
 import type { PushStore } from './firestorePushStore';
 import { pushId, validateSubscription } from './pushPolicy';
@@ -29,10 +29,11 @@ export function createPushRouter(contextProvider: CanonicalContextProvider, stor
       next();
     } catch { res.status(503).json({ code: 'PUSH_AUTHORITY_UNAVAILABLE' }); }
   });
-  async function lastInbound(organizationId: string, conversationId: string) {
+  async function lastInbound(organizationId: string, conversationId: string,context:import('../runtime/connectCore').CanonicalCoreContext) {
     if (!threads) throw new Error('PUSH_THREADS_UNAVAILABLE');
     const scope = { organizationId, conversationId };
-    if (!await threads.load(scope)) return null;
+    const thread=await threads.load(scope);
+    if(!thread||thread.organizationId!==organizationId||!canAccessInboxQueue(context,thread))return null;
     const events = await threads.readEvents(scope);
     return events.filter(e => e.eventType === 'MESSAGE_REPLIED')
       .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.eventId.localeCompare(a.eventId))[0]?? null;
@@ -49,7 +50,7 @@ export function createPushRouter(contextProvider: CanonicalContextProvider, stor
       // Batched reads cap concurrent Firestore work; browser IDs never select another tenant.
       for (let offset = 0; offset < ids.length; offset += 5) {
         const results = await Promise.all(ids.slice(offset, offset + 5).map(async conversationId => {
-          const latest = await lastInbound(organizationId, conversationId);
+          const latest = await lastInbound(organizationId, conversationId,res.locals.pushContext);
           return latest && markers[conversationId]?.eventId !== latest.eventId ? { conversationId, eventId: latest.eventId, evidenceRef: latest.evidenceRef } : null;
         }));
         for (const item of results) if (item) unread[item.conversationId] = { eventId: item.eventId, evidenceRef: item.evidenceRef };
@@ -62,7 +63,7 @@ export function createPushRouter(contextProvider: CanonicalContextProvider, stor
     if (typeof id !== 'string' || !id || id.length > 180 || /[\\/]/.test(id)) { res.status(400).json({ code: 'INVALID_CONVERSATION' }); return; }
     try {
       const { organizationId, actorUid } = res.locals.pushContext;
-      const latest = await lastInbound(organizationId, id);
+      const latest = await lastInbound(organizationId, id,res.locals.pushContext);
       if (!latest) { res.status(404).json({ code: 'THREAD_MESSAGE_NOT_FOUND' }); return; }
       if (typeof req.body.expectedEventId !== 'string' || req.body.expectedEventId !== latest.eventId) { res.status(409).json({ code: 'PUSH_READ_MESSAGE_CHANGED' }); return; }
       await store.markRead(organizationId, actorUid, id, latest.eventId);

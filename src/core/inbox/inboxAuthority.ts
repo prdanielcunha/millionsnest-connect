@@ -68,3 +68,23 @@ export function evaluateConnectInboxAuthority(
     reason: action === 'read' ? 'INBOX_READ_REQUIRED' : 'INBOX_MANAGE_REQUIRED',
   };
 }
+
+/** Queue permissions restrict existing Inbox authority, never grant it.
+ * No queue grants = legacy general access. Unknown queue grants fail closed.
+ * Explicit all-queue/supervisor grants only come from canonical Hub context.
+ */
+export function inboxQueueScope(context:Pick<CanonicalCoreContext,'globalAccess'|'organizationRole'|'permissions'|'capabilities'>):ReadonlySet<string>|null {
+  const grants=[...context.permissions,...context.capabilities].map(v=>v.trim().toLowerCase());
+  if(context.globalAccess===true||['owner','admin'].includes(context.organizationRole?.trim().toLowerCase()??'')||grants.includes('connect.inbox.queue.all')||grants.includes('connect.inbox.supervise'))return null;
+  const prefix='connect.inbox.queue.';
+  const entries=grants.filter(v=>v.startsWith(prefix));
+  if(!entries.length)return null;
+  const allowed=new Set(['general','hub','musicscale','lumevia','nestfinance','nestlocal','nestjourney','nestaffiliate']);
+  return new Set(entries.map(v=>v.slice(prefix.length)).filter(v=>allowed.has(v)));
+}
+export function inboxQueueAllowed(scope:ReadonlySet<string>|null,product:string|undefined):boolean{
+  return scope===null||scope.has(product??'general');
+}
+export function canAccessInboxQueue(context:Pick<CanonicalCoreContext,'globalAccess'|'organizationRole'|'permissions'|'capabilities'>,thread:{organizationId:string;supportContext?:{product:string}}):boolean{
+  return inboxQueueAllowed(inboxQueueScope(context),thread.supportContext?.product);
+}

@@ -5,7 +5,7 @@ import type {
   CanonicalContextResolution,
 } from './connectCore';
 import {
-  evaluateConnectInboxAuthority,
+  evaluateConnectInboxAuthority,canAccessInboxQueue,inboxQueueScope,inboxQueueAllowed,
 } from '../inbox/inboxAuthority';
 import {
   ConnectThreadCommandService,
@@ -273,7 +273,7 @@ export function createConnectInboxThreadReadHttpHandler(
       });
     }
 
-    if (!projection) {
+    if (!projection||projection.organizationId!==context.organizationId||!canAccessInboxQueue(context,projection)) {
       return res.status(404).json({
         success: false,
         code: 'THREAD_NOT_FOUND',
@@ -371,6 +371,12 @@ export function createConnectInboxThreadCommandHttpHandler(
     };
 
     try {
+      const currentThread=await options.store.load({organizationId:context.organizationId,conversationId});
+      const queueScope=inboxQueueScope(context);
+      if(!currentThread||currentThread.organizationId!==context.organizationId||!canAccessInboxQueue(context,currentThread))return res.status(404).json({success:false,code:'THREAD_NOT_FOUND'});
+      if((action==='claim'||action==='classify_product')&&product&&!inboxQueueAllowed(queueScope,product))return res.status(403).json({success:false,code:'INBOX_QUEUE_DENIED'});
+      // Scoped operators must use the version-checked actions, not the legacy unrestricted mutation path.
+      if(queueScope!==null&&!scopedAction&&action!=='assign')return res.status(403).json({success:false,code:'INBOX_QUEUE_ACTION_REQUIRED'});
       let result;
       if(action==='claim') result=await service.operatorClaim({...base,actorUid:context.actorUid,product,expectedVersion:Number(body.expectedVersion)});
       else if(action==='transfer_queue')result=await service.operatorTransferQueue({...base,actorUid:context.actorUid,supervisor:context.globalAccess===true||['owner','admin'].includes(context.organizationRole?.trim().toLowerCase()??''),product,expectedVersion:Number(body.expectedVersion)});
@@ -397,7 +403,7 @@ export function createConnectInboxThreadCommandHttpHandler(
           }
           const current=await options.store.load({organizationId:context.organizationId,conversationId});
           if(!current)return res.status(404).json({success:false,code:'THREAD_NOT_FOUND'});
-          result = await service.operatorClaim({...base,actorUid:context.actorUid,expectedVersion:current.sourceEventCount});
+          result = await service.operatorClaim({...base,actorUid:context.actorUid,expectedVersion:currentThread.sourceEventCount});
         } else {
           // Transfer is available only if Hub membership and the target's
           // active account are checked again immediately before mutation.

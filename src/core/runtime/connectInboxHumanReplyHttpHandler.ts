@@ -4,7 +4,7 @@ import type {
   CanonicalContextProvider,
   CanonicalContextResolution,
 } from './connectCore';
-import { evaluateConnectInboxAuthority } from '../inbox/inboxAuthority';
+import { evaluateConnectInboxAuthority,inboxQueueScope } from '../inbox/inboxAuthority';
 import type { HumanReplyService } from '../inbox/humanReplyService';
 import { isWhatsAppHumanReplyConfigured } from '../channels/metaWhatsAppProvider';
 
@@ -200,6 +200,7 @@ export function createConnectInboxHumanReplyHttpHandler(
         conversationId,
         requestId,
         actorUid:resolution.context.actorUid,
+        queueScope:inboxQueueScope(resolution.context),
         ...(file ? { file } : { text,...(replyToMessageId?{replyToMessageId}:{}),...(reacting?{reaction}: {}) }),
       });
 

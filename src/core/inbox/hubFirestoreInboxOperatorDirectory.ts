@@ -1,3 +1,4 @@
+import {inboxQueueAllowed,inboxQueueScope} from './inboxAuthority';
 import {
   GoogleMetadataAccessTokenProvider,
   type ConnectRuntimeAccessTokenProvider,
@@ -12,7 +13,7 @@ export type ConnectInboxOperator = Readonly<{
 
 export interface ConnectInboxOperatorDirectory {
   list(input: { organizationId: string }): Promise<readonly ConnectInboxOperator[]>;
-  verify(input: { organizationId: string; uid: string }): Promise<boolean>;
+  verify(input: { organizationId: string; uid: string; product?:string; checkQueue?:boolean }): Promise<boolean>;
 }
 
 type FirestoreDocument = {
@@ -99,7 +100,7 @@ export class HubFirestoreInboxOperatorDirectory implements ConnectInboxOperatorD
     });
   }
 
-  async verify(input: { organizationId: string; uid: string }): Promise<boolean> {
+  async verify(input: { organizationId: string; uid: string; product?:string; checkQueue?:boolean }): Promise<boolean> {
     const organizationId = safeSegment(input.organizationId);
     const uid = safeSegment(input.uid);
     const token = await this.tokenProvider.getAccessToken();
@@ -114,6 +115,7 @@ export class HubFirestoreInboxOperatorDirectory implements ConnectInboxOperatorD
     if (!response.ok) throw new Error('INBOX_DIRECTORY_UNAVAILABLE');
     const doc = await response.json() as FirestoreDocument;
     if (!isEligibleInboxOperatorMembership(doc.fields)) return false;
+    if(input.checkQueue){const grants=(value:any):string[]=>[...Object.entries(value?.mapValue?.fields??{}).filter(([,v]:[string,any])=>v?.booleanValue===true).map(([key])=>key),...(value?.arrayValue?.values??[]).map((v:any)=>v?.stringValue).filter((v:unknown)=>typeof v==='string')];const scope=inboxQueueScope({globalAccess:false,organizationRole:readStr(doc.fields,'organizationRole')||readStr(doc.fields,'role'),permissions:grants(doc.fields?.permissions),capabilities:grants(doc.fields?.capabilities)});if(!inboxQueueAllowed(scope,input.product))return false;}
     // Also reject disabled/suspended Hub accounts, not merely memberships.
     const userResponse = await this.fetchImpl(`${this.base}/users/${uid}`, {
       method: 'GET',

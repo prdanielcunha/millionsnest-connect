@@ -61,7 +61,7 @@ export class InboxPushService {
         if (thread.assignedTo && (thread.assignedTo.type !== 'user' || thread.assignedTo.ref !== device.actorUid)) continue;
         // Cap upstream checks as well as sends so one webhook has bounded work.
         if (++attempted > 10) break;
-        if (!await this.directory.verify({ organizationId: scope.organizationId, uid: device.actorUid })) continue;
+        if (!await this.directory.verify({ organizationId: scope.organizationId, uid: device.actorUid,product:thread.supportContext?.product,checkQueue:true })) continue;
         const readMarkers = await this.store.readMarkers(scope.organizationId, device.actorUid);
         if (!recipientUid && readMarkers[scope.conversationId]?.eventId === thread.lastEventId) continue;
         const currentDevice = await this.store.get(device.id);

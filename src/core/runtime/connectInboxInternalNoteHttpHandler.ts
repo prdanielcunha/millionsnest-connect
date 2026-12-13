@@ -1,6 +1,6 @@
 import express from 'express';
 import type { CanonicalContextProvider } from './connectCore';
-import { evaluateConnectInboxAuthority } from '../inbox/inboxAuthority';
+import { evaluateConnectInboxAuthority,canAccessInboxQueue } from '../inbox/inboxAuthority';
 import type { ConnectThreadStore } from '../inbox/threadStore';
 import type { InboxInternalNoteStore } from '../inbox/inboxInternalNoteStore';
 import { validateInboxInternalNoteText } from '../inbox/inboxInternalNoteStore';
@@ -73,7 +73,7 @@ export function createInboxInternalNoteHttpHandler(options: InboxInternalNoteHtt
     } catch {
       return res.status(503).json({ success: false, code: 'INBOX_NOTE_STORAGE_UNAVAILABLE' });
     }
-    if (!thread) return res.status(404).json({ success: false, code: 'THREAD_NOT_FOUND' });
+    if (!thread||thread.organizationId!==organizationId||!canAccessInboxQueue(resolution.context,thread)) return res.status(404).json({ success: false, code: 'THREAD_NOT_FOUND' });
 
     try {
       if (!write) {
