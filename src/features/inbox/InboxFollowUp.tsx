@@ -5,7 +5,7 @@ export function followUpDue(thread:Pick<LiveInboxConversation,'status'|'followUp
  return !['resolved','archived'].includes(thread.status)&&!!thread.followUpAt&&Date.parse(thread.followUpAt)<=now;
 }
 const localInput=(date:Date)=>new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
-export function InboxFollowUp({thread,lang,canEdit,onSave}:{thread:LiveInboxConversation;lang:LanguageCode;canEdit:boolean;onSave:(date:string|null)=>Promise<void>}){
+export function InboxFollowUp({thread,lang,canEdit,onSave}:{key?:string;thread:LiveInboxConversation;lang:LanguageCode;canEdit:boolean;onSave:(date:string|null)=>Promise<void>}){
  const pt=lang==='pt-BR',es=lang==='es-ES';
  const [open,setOpen]=useState(false),[value,setValue]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const due=followUpDue(thread),label=pt?'Retorno':es?'Seguimiento':'Follow-up';
