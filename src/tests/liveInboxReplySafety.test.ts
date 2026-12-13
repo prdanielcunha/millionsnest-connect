@@ -187,3 +187,21 @@ import {composerAiReferences,splitInboxLinks} from '../core/client/inboxComposer
  assert.equal(splitInboxLinks('https://name:secret@example.com').some(x=>x.url),false);
  assert.equal(splitInboxLinks('javascript:alert(1)').some(x=>x.url),false);
 }
+
+import {formatWhatsAppDraft,whatsappInline,whatsappLinePrefix} from '../core/client/whatsappTextFormat';
+{
+ const bold=formatWhatsAppDraft('Olá mundo',{start:4,end:9},'bold')!;
+ assert.equal(bold.text,'Olá *mundo*');assert.equal(bold.text.slice(bold.start,bold.end),'mundo');
+ assert.equal(formatWhatsAppDraft(bold.text,{start:bold.start,end:bold.end},'bold')?.text,'Olá mundo');
+ assert.equal(formatWhatsAppDraft('A\nB',{start:0,end:3},'number')?.text,'1. A\n2. B');
+ assert.equal(formatWhatsAppDraft('- A\n- B',{start:0,end:7},'bullet')?.text,'A\nB');
+ assert.equal(formatWhatsAppDraft('A\nB',{start:0,end:3},'quote')?.text,'> A\n> B');
+ assert.equal(formatWhatsAppDraft('A',{start:0,end:1},'mono')?.text,'\x60\x60\x60A\x60\x60\x60');
+ assert.equal(formatWhatsAppDraft('A',{start:0,end:1},'code')?.text,'\x60A\x60');
+ assert.equal(formatWhatsAppDraft('x'.repeat(4096),{start:0,end:4096},'bold'),null);
+ assert.deepEqual(whatsappInline('Olá *mundo* e _você_').map(x=>x.kind),['text','bold','text','italic']);
+ assert.deepEqual(whatsappInline('https://example.com/a_b_c').map(x=>x.kind),['text']);
+ assert.equal(whatsappLinePrefix('- exemplo').kind,'bullet');
+ assert.equal(whatsappLinePrefix('2. exemplo').kind,'number');
+ assert.equal(whatsappLinePrefix('> exemplo').kind,'quote');
+}
