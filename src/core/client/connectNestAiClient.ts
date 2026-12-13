@@ -86,6 +86,7 @@ export class ConnectNestAiClient {
     // A suggestion is a single reviewed draft. Use the structured HTTP response
     // instead of depending on streaming events or the extra ai:stream grant.
     const response = await client.run<string>({
+      requestId:crypto.randomUUID(),
       task: 'connect.reply.suggest',
       input: {
         conversationId: input.conversationId,

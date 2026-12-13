@@ -262,3 +262,28 @@ assert.ok(!/timelineScope\.current\s*[!=]==\s*draftKey/.test(liveInboxSource),'A
 import {withInboxAiDeadline} from '../core/client/connectNestAiClient';
 assert.equal(await withInboxAiDeadline(Promise.resolve('ready'),100,'TIMEOUT'),'ready');
 await assert.rejects(withInboxAiDeadline(new Promise(()=>{}),5,'NESTAI_TEST_TIMEOUT'),/NESTAI_TEST_TIMEOUT/);
+
+// Exercise the actual SDK token exchange and suggestion contract without customer data or live credentials.
+{
+  const {ConnectNestAiClient}=await import('../core/client/connectNestAiClient');
+  const previousWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
+  const oldFetch=globalThis.fetch;
+  let appChecks=0,hubCalls=0,runCalls=0;
+  const session={expectedOrganizationId:'org-synthetic',idToken:'synthetic-id-token'} as LiveConnectSession;
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{ConnectFirebaseAuth:{getAppCheckToken:async()=>{appChecks++;return 'synthetic-app-check';}}}});
+  const message:LiveInboxMessage={messageId:'synthetic-message',channel:'whatsapp',direction:'inbound',messageType:'text',body:'Olá, gostaria de um orçamento',occurredAt:'2026-12-01T00:00:00Z',deliveryStatus:'received',deliveryUpdatedAt:null};
+  try{
+    globalThis.fetch=(async(url,init)=>{
+      const headers=new Headers(init?.headers),body=JSON.parse(String(init?.body));
+      assert.equal(headers.get('x-firebase-appcheck'),'synthetic-app-check');
+      if(String(url)==='https://www.millionsnest.com/api/v1/ai/token'){
+        hubCalls++;assert.equal(headers.get('authorization'),'Bearer synthetic-id-token');assert.equal(body.organizationId,'org-synthetic');assert.equal(body.appId,'connect');
+        return new Response(JSON.stringify({token:'synthetic-nestai-token',expiresIn:300}),{status:200});
+      }
+      assert.equal(String(url),'https://ai.millionsnest.com/v1/run');runCalls++;assert.equal(headers.get('authorization'),'Bearer synthetic-nestai-token');assert.equal(body.task,'connect.reply.suggest');assert.equal(body.context.organizationId,'org-synthetic');assert.equal(body.input.selectedMessage.body,message.body);assert.equal(body.input.authority.sendMessage,false);
+      return new Response(JSON.stringify({result:'Olá! Podemos ajudar com seu orçamento.',meta:{providerClass:'free'}}),{status:200});
+    }) as typeof fetch;
+    const draft=await new ConnectNestAiClient(session,'pt-BR').suggestReply({conversationId:'synthetic-conversation',messages:[message],replyToMessageId:message.messageId,teamName:'Equipe MillionsNest'});
+    assert.match(draft,/orçamento/);assert.ok(draft.endsWith('Equipe MillionsNest'));assert.equal(hubCalls,1);assert.equal(runCalls,1);assert.equal(appChecks,1);
+  }finally{globalThis.fetch=oldFetch;if(previousWindow)Object.defineProperty(globalThis,'window',previousWindow);else Reflect.deleteProperty(globalThis,'window');}
+}

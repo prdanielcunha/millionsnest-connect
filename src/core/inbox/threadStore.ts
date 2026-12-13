@@ -4,6 +4,7 @@ import {
   projectConnectThread,
   sameConnectThreadEventIntent,
 } from './threadDomain';
+import {decodeInboxPageCursor} from './inboxThreadPagination';
 
 export interface ConnectThreadScope {
   organizationId: string;
@@ -26,7 +27,7 @@ export type ConnectThreadPageQuery = {
   cursor?: string;
 };
 
-export type ConnectDueThreadQuery = {organizationId:string;after:string;before:string;limit?:number};
+export type ConnectDueThreadQuery = {organizationId:string;after:string;before:string;limit?:number;cursor?:string};
 
 export interface ConnectThreadStore {
   listDueByOrganization?(input: ConnectDueThreadQuery): Promise<readonly ConnectThreadProjection[]>;
@@ -101,7 +102,8 @@ export class InMemoryConnectThreadStore implements ConnectThreadStore {
     assertScope({organizationId:input.organizationId,conversationId:'due-scope'});
     const limit=Math.max(1,Math.min(input.limit??100,100));
     if(!Number.isFinite(Date.parse(input.after))||!Number.isFinite(Date.parse(input.before))||input.after>=input.before)throw new Error('INBOX_DUE_RANGE_INVALID');
-    return [...this.streams.values()].map(projectConnectThread).filter((p):p is ConnectThreadProjection=>!!p&&p.organizationId===input.organizationId&&p.updatedAt>input.after&&p.updatedAt<=input.before).sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)||a.conversationId.localeCompare(b.conversationId)).slice(0,limit);
+    const cursor=input.cursor?decodeInboxPageCursor(input.cursor,input.organizationId):null;
+    return [...this.streams.values()].map(projectConnectThread).filter((p):p is ConnectThreadProjection=>!!p&&p.organizationId===input.organizationId&&p.updatedAt>input.after&&p.updatedAt<=input.before&&(!cursor||p.updatedAt>cursor.updatedAt||p.updatedAt===cursor.updatedAt&&p.conversationId>cursor.conversationId)).sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)||a.conversationId.localeCompare(b.conversationId)).slice(0,limit);
   }
 
   async readEvents(scope: ConnectThreadScope): Promise<readonly ConnectThreadEvent[]> {

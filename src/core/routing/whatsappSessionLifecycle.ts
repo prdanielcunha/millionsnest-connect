@@ -7,6 +7,7 @@ import type { WhatsAppConnectionRegistry } from '../channels/whatsappConnectionR
 import type { WhatsAppAssistReplyService } from '../inbox/whatsappAssistReplyService';
 import type { SupportLocale } from './supportIntake';
 import { createHash } from 'node:crypto';
+import {encodeInboxPageCursor,decodeInboxPageCursor} from '../inbox/inboxThreadPagination';
 
 export const SESSION_IDLE_MS=24*60*60_000;
 export const closeLabels={'pt-BR':'Encerrar conversa','en-US':'End conversation','es-ES':'Cerrar conversación'} as const;
@@ -40,22 +41,32 @@ export function matchesCloseSelection(parent:ConnectMessageContentRecord,value:s
   if(type.startsWith('ms-menu:'))return value==='ms:'+type.slice('ms-menu:ms-'.length)+':close';
   return type==='lum-menu:home'&&value==='lum:home:close';
 }
+export type IdleSweepCheckpoint = {cursor:string|null;version:string|null};
+export interface IdleSweepCheckpointStore {
+  readIdleSweepCheckpoint(organizationId:string):Promise<IdleSweepCheckpoint>;
+  writeIdleSweepCheckpoint(organizationId:string,previous:IdleSweepCheckpoint,cursor:string|null,now:Date):Promise<void>;
+}
+
 /** Only a confirmed human reply starts the inactivity clock. Never send an
  * automatic WhatsApp message outside the customer service window. */
 export class WhatsAppIdleSessionSweep {
-  constructor(private readonly options:{registry:WhatsAppConnectionRegistry;threads:ConnectThreadStore;messages:ConnectMessageContentStore;replies:Pick<WhatsAppAssistReplyService,'send'>;now?:()=>Date}){}
+  constructor(private readonly options:{registry:WhatsAppConnectionRegistry;threads:ConnectThreadStore;messages:ConnectMessageContentStore;replies:Pick<WhatsAppAssistReplyService,'send'>;checkpoint?:IdleSweepCheckpointStore;now?:()=>Date}){}
   async run(limit:number){
     const binding=this.options.registry.singleActiveBinding();
     let scanned=0,closed=0,failed=0;
     if(!binding)return {scanned,closed,failed};
     const now=(this.options.now??(()=>new Date()))();
     const commands=new ConnectThreadCommandService(this.options.threads,()=>now);
-    // Bounded lookback for the hourly worker; recent due threads are checked first.
-    const query={organizationId:binding.organizationId,after:new Date(+now-48*3600_000).toISOString(),before:new Date(+now-SESSION_IDLE_MS).toISOString(),limit:100};
     if(!this.options.threads.listDueByOrganization)throw new Error('INBOX_DUE_QUERY_UNAVAILABLE');
-    const threads=await this.options.threads.listDueByOrganization(query);
+    const organizationId=binding.organizationId, before=new Date(+now-SESSION_IDLE_MS).toISOString();
+    const previous=await this.options.checkpoint?.readIdleSweepCheckpoint(organizationId)??{cursor:null,version:null};
+    if(previous.cursor)decodeInboxPageCursor(previous.cursor,organizationId);
+    // Durable round-robin over every due snapshot, including old ones. Bounded reads and closures.
+    const threads=await this.options.threads.listDueByOrganization({organizationId,after:'1970-01-01T00:00:00.000Z',before,limit:100,...(previous.cursor?{cursor:previous.cursor}:{})});
+    let visited=0,lastCursor:string|null=null;
     for(const thread of threads){
       if(closed+failed>=Math.min(limit,10))break;
+      visited++;lastCursor=encodeInboxPageCursor({organizationId,updatedAt:thread.updatedAt,conversationId:thread.conversationId});
       if(thread.organizationId!==binding.organizationId||thread.status!=='waiting_person'||thread.mode!=='human')continue;
       scanned++;
       try{
@@ -76,6 +87,8 @@ export class WhatsAppIdleSessionSweep {
         if(result)closed++;
       }catch{failed++;}
     }
+    const nextCursor=visited<threads.length||threads.length===100?lastCursor??previous.cursor:null;
+    await this.options.checkpoint?.writeIdleSweepCheckpoint(organizationId,previous,nextCursor,now);
     return {scanned,closed,failed};
   }
 }

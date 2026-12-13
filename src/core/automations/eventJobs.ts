@@ -1,4 +1,6 @@
 import { createHash, createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
+import type {IdleSweepCheckpoint,IdleSweepCheckpointStore} from '../routing/whatsappSessionLifecycle';
+import {decodeInboxPageCursor} from '../inbox/inboxThreadPagination';
 import { GoogleMetadataAccessTokenProvider, type ConnectRuntimeAccessTokenProvider } from '../inbox/firestoreThreadStore';
 export type InternalAutomationEvent = {
   schemaVersion: 1; sourceApp: 'whatsapp' | 'musicscale' | 'nestfinance' | 'nestjourney';
@@ -33,7 +35,7 @@ export interface AutomationJobStore {
   finish(job: AutomationJob, state: AutomationJob['state'], code: string, now: Date): Promise<void>;
 }
 function fingerprint(event: InternalAutomationEvent) { return createHash('sha256').update(JSON.stringify(event)).digest('hex'); }
-export class FirestoreAutomationJobStore implements AutomationJobStore {
+export class FirestoreAutomationJobStore implements AutomationJobStore, IdleSweepCheckpointStore {
   private readonly base: string; private readonly token: ConnectRuntimeAccessTokenProvider;
   constructor(project: string, private readonly fetchImpl: typeof fetch = fetch, token?: ConnectRuntimeAccessTokenProvider) {
     if (!/^[a-z0-9][a-z0-9-]{4,62}[a-z0-9]$/.test(project)) throw new Error('INVALID_FIRESTORE_PROJECT_ID');
@@ -42,6 +44,22 @@ export class FirestoreAutomationJobStore implements AutomationJobStore {
   }
   private async request(path: string, init: RequestInit = {}) {
     return this.fetchImpl(this.base + path, { ...init, signal: AbortSignal.timeout(8000), headers: { Authorization: `Bearer ${await this.token.getAccessToken()}`, 'Content-Type': 'application/json' } });
+  }
+  private idleCheckpointPath(organizationId:string){return '/connectAutomationBudgets/idle-sweep-'+createHash('sha256').update(organizationId).digest('hex');}
+  async readIdleSweepCheckpoint(organizationId:string):Promise<IdleSweepCheckpoint>{
+    const response=await this.request(this.idleCheckpointPath(organizationId));
+    if(response.status===404)return {cursor:null,version:null};
+    if(!response.ok)throw new Error('INBOX_IDLE_CHECKPOINT_UNAVAILABLE');
+    const data=await response.json() as {updateTime:string;fields:Record<string,{stringValue?:string}>};
+    if(data.fields.organizationId?.stringValue!==organizationId||data.fields.kind?.stringValue!=='inbox-idle-sweep'||!data.updateTime)throw new Error('INBOX_IDLE_CHECKPOINT_INVALID');
+    const cursor=data.fields.cursor?.stringValue||null;if(cursor)decodeInboxPageCursor(cursor,organizationId);
+    return {cursor,version:data.updateTime};
+  }
+  async writeIdleSweepCheckpoint(organizationId:string,previous:IdleSweepCheckpoint,cursor:string|null,now:Date):Promise<void>{
+    if(cursor)decodeInboxPageCursor(cursor,organizationId);
+    const condition=previous.version?'currentDocument.updateTime='+encodeURIComponent(previous.version):'currentDocument.exists=false';
+    const response=await this.request(this.idleCheckpointPath(organizationId)+'?'+condition,{method:'PATCH',body:JSON.stringify({fields:{organizationId:{stringValue:organizationId},kind:{stringValue:'inbox-idle-sweep'},cursor:{stringValue:cursor??''},expiresAt:{timestampValue:new Date(+now+3*86400000).toISOString()}}})});
+    if(!response.ok&&![409,412].includes(response.status))throw new Error('INBOX_IDLE_CHECKPOINT_UNAVAILABLE');
   }
   private fields(job: AutomationJob, now: Date) { return { organizationId: { stringValue: job.event.organizationId }, state: { stringValue: job.state }, recordJson: { stringValue: JSON.stringify(job) }, eventFingerprint: { stringValue: fingerprint(job.event) }, expiresAt: { timestampValue: new Date(+now + 30 * 86400000).toISOString() } }; }
   private async read(id: string): Promise<{ job: AutomationJob; updateTime: string } | null> {

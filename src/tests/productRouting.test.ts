@@ -327,7 +327,15 @@ deliveryUnavailable = false;
   const reopened=await service.reopen({...answered,requestId:'restart-idle',evidenceRef:'new-message',occurredAt:new Date(+tick+10)});
   assert.equal(reopened.projection.mode,'human');
   assert.equal(reopened.projection.automatedSessionClosedAt,undefined);
+  assert.equal(reopened.projection.humanIdleClosedAt,undefined);
   assert.equal(reopened.projection.supportContext?.product,'lumevia');
+  const old=await create('synthetic-old',true,false,true);
+  tick=new Date(+at+10*86400000);
+  assert.equal((await sweep.run(10)).closed,1,'old answered threads are not excluded by the 48-hour boundary');
+  assert.equal((await store.load(old))?.status,'resolved');
+  assert.ok((await store.load(old))?.humanIdleClosedAt);
+  assert.notEqual((await store.load(responded))?.status,'resolved');
+  assert.equal(messagesSent.length,0);
 }
 
 

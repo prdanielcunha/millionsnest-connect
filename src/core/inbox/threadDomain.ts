@@ -60,6 +60,7 @@ export interface ConnectThreadProjection {
   followUpAt?:string;
   detectedSupportContext?: SupportContext;
   automatedSessionClosedAt?: string;
+  humanIdleClosedAt?: string;
   automatedSessionReopenedEvidenceRef?: string;
   schemaVersion: 1;
   organizationId: string;
@@ -360,6 +361,7 @@ export function projectConnectThread(
         next.mode = 'human';
         break;
       case 'THREAD_REOPENED':
+        delete next.humanIdleClosedAt;
         next.automationPaused = true;
         if(state.automatedSessionClosedAt && event.payload.reasonCode==='automated_session_reopened') {
           next.mode='approval'; delete next.supportContext; delete next.supportProductManuallySelected;delete next.detectedSupportContext; delete next.automatedSessionClosedAt;
@@ -373,6 +375,7 @@ export function projectConnectThread(
           if(event.payload.reasonCode==='automated_session_manual') delete next.assignedTo;
         }
         if(event.payload.reasonCode==='human_session_idle')next.automatedSessionClosedAt=event.occurredAt;
+        if(event.payload.reasonCode==='human_session_idle_v2')next.humanIdleClosedAt=event.occurredAt;
         next.automationPaused=true;
         break;
       case 'THREAD_ARCHIVED':

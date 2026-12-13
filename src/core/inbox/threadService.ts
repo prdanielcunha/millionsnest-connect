@@ -207,7 +207,7 @@ export class ConnectThreadCommandService {
     const lastReply=ordered.filter(e=>e.eventType==='HUMAN_REPLY_SENT').at(-1);
     if(!lastReply||lastReply.evidenceRef!==command.evidenceRef||+(command.occurredAt??this.now())-Date.parse(lastReply.occurredAt)<24*3600_000)return null;
     if(ordered.slice(ordered.indexOf(lastReply)+1).some(e=>['MESSAGE_REPLIED','CONVERSATION_OPENED','THREAD_REOPENED','HUMAN_REVIEW_REQUESTED','THREAD_ASSIGNED','HANDOFF_CREATED'].includes(e.eventType)))return null;
-    const event=createConnectThreadEvent({...command,eventType:'THREAD_RESOLVED',reasonCode:'human_session_idle',occurredAt:new Date(Math.max(+(command.occurredAt??this.now()),Date.parse(current.updatedAt)+1))});
+    const event=createConnectThreadEvent({...command,eventType:'THREAD_RESOLVED',reasonCode:'human_session_idle_v2',occurredAt:new Date(Math.max(+(command.occurredAt??this.now()),Date.parse(current.updatedAt)+1))});
     const result=await this.store.append(event,current.sourceEventCount);
     return result.kind==='appended'?result.projection:null;
   }
@@ -215,7 +215,7 @@ export class ConnectThreadCommandService {
   async resolve(
     command: ReasonedConnectThreadCommand,
   ): Promise<ConnectThreadCommandResult> {
-    if(command.reasonCode?.startsWith('automated_session_'))throw new Error('RESERVED_SESSION_REASON');
+    if(command.reasonCode?.startsWith('automated_session_')||command.reasonCode?.startsWith('human_session_idle'))throw new Error('RESERVED_SESSION_REASON');
     return this.execute('THREAD_RESOLVED', command, {
       reasonCode: command.reasonCode,
     });
@@ -231,7 +231,7 @@ export class ConnectThreadCommandService {
   async reopen(
     command: ReasonedConnectThreadCommand,
   ): Promise<ConnectThreadCommandResult> {
-    if(command.reasonCode?.startsWith('automated_session_'))throw new Error('RESERVED_SESSION_REASON');
+    if(command.reasonCode?.startsWith('automated_session_')||command.reasonCode?.startsWith('human_session_idle'))throw new Error('RESERVED_SESSION_REASON');
     return this.execute('THREAD_REOPENED', command, {
       reasonCode: command.reasonCode,
     });

@@ -631,7 +631,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
               : undefined;
             automationJobsReadHandler = createAutomationJobsReadHandler(automationJobs, inboxContextProvider, catchup);
             automationWorkerHandler = createAutomationWorkerHandler(automationWorker, workerSecret, undefined, catchup,
-              registry&&assistReplyService&&productRouting&&env.CONNECT_SUPPORT_DRAFT_ENABLED==='true'&&env.CONNECT_HOMOLOGATION_READ_ONLY!=='true' ? new WhatsAppIdleSessionSweep({registry,threads:gatedStore,messages:messageStore,replies:assistReplyService}) : undefined,
+              registry&&assistReplyService&&productRouting&&env.CONNECT_SUPPORT_DRAFT_ENABLED==='true'&&env.CONNECT_HOMOLOGATION_READ_ONLY!=='true' ? new WhatsAppIdleSessionSweep({registry,threads:gatedStore,messages:messageStore,replies:assistReplyService,checkpoint:automationJobs}) : undefined,
               env.CONNECT_FOLLOWUP_PUSH_ENABLED==='true'&&env.CONNECT_HOMOLOGATION_READ_ONLY!=='true'&&inboundPush&&registry?.singleActiveBinding()
                 ?new InboxFollowUpSweep({organizationId:registry.singleActiveBinding()!.organizationId,threads:gatedStore,push:inboundPush}):undefined);
           } catch {

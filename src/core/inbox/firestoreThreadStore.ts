@@ -381,7 +381,9 @@ export class FirestoreConnectThreadStore implements ConnectThreadStore {
     if(!Number.isFinite(Date.parse(input.after))||!Number.isFinite(Date.parse(input.before))||input.after>=input.before)throw new Error('INBOX_DUE_RANGE_INVALID');
     // Existing single-field updatedAt index. No shared Rules/index migration.
     const filter=(op:string,value:string)=>({fieldFilter:{field:{fieldPath:'updatedAt'},op,value:{stringValue:value}}});
-    const structuredQuery={from:[{collectionId:'inboxThreads'}],where:{compositeFilter:{op:'AND',filters:[filter('GREATER_THAN',input.after),filter('LESS_THAN_OR_EQUAL',input.before)]}},orderBy:[{field:{fieldPath:'updatedAt'},direction:'ASCENDING'}],limit};
+    const cursor=input.cursor?decodeInboxPageCursor(input.cursor,organizationId):null;
+    const structuredQuery:Record<string,unknown>={from:[{collectionId:'inboxThreads'}],where:{compositeFilter:{op:'AND',filters:[filter('GREATER_THAN',input.after),filter('LESS_THAN_OR_EQUAL',input.before)]}},orderBy:[{field:{fieldPath:'updatedAt'},direction:'ASCENDING'},{field:{fieldPath:'__name__'},direction:'ASCENDING'}],limit};
+    if(cursor)structuredQuery.startAt={before:false,values:[{stringValue:cursor.updatedAt},{referenceValue:`projects/${this.projectId}/databases/(default)/documents/connectOrganizations/${organizationId}/inboxThreads/${cursor.conversationId}`}]};
     const token=await this.tokenProvider.getAccessToken();
     const response=await this.fetchImpl(`${this.documentsBase}/${encodedPath(['connectOrganizations',organizationId])}:runQuery`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({structuredQuery}),cache:'no-store'});
     if(!response.ok)throw new Error(`FIRESTORE_DUE_THREADS_${response.status}`);
@@ -392,7 +394,7 @@ export class FirestoreConnectThreadStore implements ConnectThreadStore {
       const conversationId=readStringField(row.document,'conversationId');
       if(!conversationId)throw new Error('THREAD_SNAPSHOT_INVALID');
       const p=parseProjection(row.document,{organizationId,conversationId});
-      if(p.updatedAt<=input.after||p.updatedAt>input.before)throw new Error('INBOX_DUE_RANGE_MISMATCH');
+      if(p.updatedAt<=input.after||p.updatedAt>input.before||cursor&&(p.updatedAt<cursor.updatedAt||p.updatedAt===cursor.updatedAt&&p.conversationId<=cursor.conversationId))throw new Error('INBOX_DUE_RANGE_MISMATCH');
       return [p];
     }).slice(0,limit);
   }

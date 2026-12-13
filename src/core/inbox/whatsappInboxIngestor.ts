@@ -181,8 +181,18 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       });
     }
 
-    if(current?.status==='resolved'&&current.automatedSessionClosedAt&&current.mode==='human'&&Boolean(current.assignedTo||current.supportContext)){
-      if(closing||event.messageType==='reaction'||Date.parse(occurredAt)<Math.floor(Date.parse(current.automatedSessionClosedAt)/1000)*1000||current.lastEvidenceRef===evidenceRef)return;
+    // Re-read after persisting inbound content to catch a concurrent inactivity sweep.
+    if(current)current=await this.threadService.getThread(scope);
+    const legacyHumanIdle=current?.status==='resolved'&&current.automatedSessionClosedAt&&current.mode==='human'
+      ? (await this.threadStore.readEvents(scope)).some(e=>e.eventId===current?.lastEventId&&e.payload.reasonCode==='human_session_idle') : false;
+    const humanIdleAt=current?.humanIdleClosedAt||(legacyHumanIdle?current?.automatedSessionClosedAt:undefined);
+    if(current?.status==='resolved'&&humanIdleAt){
+      if(closing||event.messageType==='reaction'||current.lastEvidenceRef===evidenceRef)return;
+      if(Date.parse(occurredAt)<Math.floor(Date.parse(humanIdleAt)/1000)*1000){
+        const events=await this.threadStore.readEvents(scope);
+        const latestHumanReply=events.filter(e=>e.eventType==='HUMAN_REPLY_SENT').map(e=>e.occurredAt).sort().at(-1);
+        if(!latestHumanReply||Date.parse(occurredAt)<Math.floor(Date.parse(latestHumanReply)/1000)*1000)return;
+      }
       const reopened=await this.threadService.reopen({...scope,requestId:requestKey('wa-01-human-idle-reopen',event.providerMessageId),evidenceRef,occurredAt:new Date(Math.max(Date.parse(occurredAt),Date.parse(current.updatedAt)+1)),expectedVersion:current.sourceEventCount});
       await this.threadService.recordPersonReply({...scope,requestId:requestKey('wa-10-in',event.providerMessageId),evidenceRef,occurredAt:new Date(Math.max(Date.parse(occurredAt),Date.parse(reopened.projection.updatedAt)+1))});
       return;
