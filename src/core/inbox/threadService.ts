@@ -198,6 +198,20 @@ export class ConnectThreadCommandService {
     return result.kind==='appended'?result.projection:null;
   }
 
+  async closeHumanIdleSession(command: ConnectThreadCommandBase & {expectedVersion:number}):Promise<ConnectThreadProjection|null> {
+    const scope=scopeOf(command),current=await this.store.load(scope);
+    if(!current||current.status!=='waiting_person'||current.mode!=='human'||current.sourceEventCount!==command.expectedVersion)return null;
+    const events=await this.store.readEvents(scope);
+    if(events.length!==current.sourceEventCount)return null;
+    const ordered=[...events].sort((a,b)=>a.occurredAt.localeCompare(b.occurredAt)||a.recordedAt.localeCompare(b.recordedAt)||a.eventId.localeCompare(b.eventId));
+    const lastReply=ordered.filter(e=>e.eventType==='HUMAN_REPLY_SENT').at(-1);
+    if(!lastReply||lastReply.evidenceRef!==command.evidenceRef||+(command.occurredAt??this.now())-Date.parse(lastReply.occurredAt)<24*3600_000)return null;
+    if(ordered.slice(ordered.indexOf(lastReply)+1).some(e=>['MESSAGE_REPLIED','CONVERSATION_OPENED','THREAD_REOPENED','HUMAN_REVIEW_REQUESTED','THREAD_ASSIGNED','HANDOFF_CREATED'].includes(e.eventType)))return null;
+    const event=createConnectThreadEvent({...command,eventType:'THREAD_RESOLVED',reasonCode:'human_session_idle',occurredAt:new Date(Math.max(+(command.occurredAt??this.now()),Date.parse(current.updatedAt)+1))});
+    const result=await this.store.append(event,current.sourceEventCount);
+    return result.kind==='appended'?result.projection:null;
+  }
+
   async resolve(
     command: ReasonedConnectThreadCommand,
   ): Promise<ConnectThreadCommandResult> {

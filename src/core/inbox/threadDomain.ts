@@ -372,6 +372,7 @@ export function projectConnectThread(
           next.automatedSessionClosedAt=event.occurredAt; delete next.supportContext; delete next.supportProductManuallySelected;delete next.detectedSupportContext; delete next.automatedSessionReopenedEvidenceRef;
           if(event.payload.reasonCode==='automated_session_manual') delete next.assignedTo;
         }
+        if(event.payload.reasonCode==='human_session_idle')next.automatedSessionClosedAt=event.occurredAt;
         next.automationPaused=true;
         break;
       case 'THREAD_ARCHIVED':

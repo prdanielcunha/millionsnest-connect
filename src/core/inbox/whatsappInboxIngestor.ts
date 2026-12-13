@@ -181,6 +181,12 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       });
     }
 
+    if(current?.status==='resolved'&&current.automatedSessionClosedAt&&current.mode==='human'&&Boolean(current.assignedTo||current.supportContext)){
+      if(closing||event.messageType==='reaction'||Date.parse(occurredAt)<Math.floor(Date.parse(current.automatedSessionClosedAt)/1000)*1000||current.lastEvidenceRef===evidenceRef)return;
+      const reopened=await this.threadService.reopen({...scope,requestId:requestKey('wa-01-human-idle-reopen',event.providerMessageId),evidenceRef,occurredAt:new Date(Math.max(Date.parse(occurredAt),Date.parse(current.updatedAt)+1)),expectedVersion:current.sourceEventCount});
+      await this.threadService.recordPersonReply({...scope,requestId:requestKey('wa-10-in',event.providerMessageId),evidenceRef,occurredAt:new Date(Math.max(Date.parse(occurredAt),Date.parse(reopened.projection.updatedAt)+1))});
+      return;
+    }
     if(current?.status==='resolved'&&current.automatedSessionClosedAt){
       const age=+this.now()-Number(event.timestamp)*1000;
       // A fresh tracked entry can reopen the conversation even without text.

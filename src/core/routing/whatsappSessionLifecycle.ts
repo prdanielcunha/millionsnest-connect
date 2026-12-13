@@ -8,12 +8,12 @@ import type { WhatsAppAssistReplyService } from '../inbox/whatsappAssistReplySer
 import type { SupportLocale } from './supportIntake';
 import { createHash } from 'node:crypto';
 
-export const SESSION_IDLE_MS=12*60*60_000;
+export const SESSION_IDLE_MS=24*60*60_000;
 export const closeLabels={'pt-BR':'Encerrar conversa','en-US':'End conversation','es-ES':'Cerrar conversación'} as const;
 export const closeCopy={
-  'pt-BR':{manual:'Conversa encerrada. Obrigado pelo contato! Quando precisar, é só enviar uma nova mensagem. Estaremos por aqui.',idle:'Encerramos esta conversa automática após 12 horas sem interação. Quando precisar, basta enviar uma nova mensagem. Estaremos por aqui.',pending:'Seu atendimento está registrado para nossa equipe. Você pode aguardar ou escrever “Encerrar” para fechar esta conversa e iniciar outra depois. Isso não cancela pedidos ou pagamentos.'},
-  'en-US':{manual:'Conversation closed. Thank you for reaching out! Send a new message whenever you need us.',idle:'We closed this automated conversation after 12 hours of inactivity. Send a new message whenever you need us.',pending:'Your request is recorded for our team. You can wait or type “End conversation” to close this chat and start another later. This does not cancel orders or payments.'},
-  'es-ES':{manual:'Conversación cerrada. ¡Gracias por contactarnos! Envíanos un nuevo mensaje cuando lo necesites.',idle:'Cerramos esta conversación automática tras 12 horas sin interacción. Envíanos un nuevo mensaje cuando lo necesites.',pending:'Tu solicitud está registrada para nuestro equipo. Puedes esperar o escribir “Cerrar conversación” para cerrar este chat y comenzar otro después. Esto no cancela pedidos ni pagos.'},
+  'pt-BR':{manual:'Conversa encerrada. Obrigado pelo contato! Quando precisar, é só enviar uma nova mensagem. Estaremos por aqui.',idle:'Encerramos esta conversa automática após 24 horas sem interação. Quando precisar, basta enviar uma nova mensagem. Estaremos por aqui.',pending:'Seu atendimento está registrado para nossa equipe. Você pode aguardar ou escrever “Encerrar” para fechar esta conversa e iniciar outra depois. Isso não cancela pedidos ou pagamentos.'},
+  'en-US':{manual:'Conversation closed. Thank you for reaching out! Send a new message whenever you need us.',idle:'We closed this automated conversation after 24 hours of inactivity. Send a new message whenever you need us.',pending:'Your request is recorded for our team. You can wait or type “End conversation” to close this chat and start another later. This does not cancel orders or payments.'},
+  'es-ES':{manual:'Conversación cerrada. ¡Gracias por contactarnos! Envíanos un nuevo mensaje cuando lo necesites.',idle:'Cerramos esta conversación automática tras 24 horas sin interacción. Envíanos un nuevo mensaje cuando lo necesites.',pending:'Tu solicitud está registrada para nuestro equipo. Puedes esperar o escribir “Cerrar conversación” para cerrar este chat y comenzar otro después. Esto no cancela pedidos ni pagos.'},
 } as const;
 export function isCloseCommand(text:string){
   const clean=text.normalize('NFD').replace(/\p{Mark}/gu,'').toLowerCase().trim().replace(/[.!?;,]+$/g,'').trim().replace(/\s+/g,' ');
@@ -40,7 +40,8 @@ export function matchesCloseSelection(parent:ConnectMessageContentRecord,value:s
   if(type.startsWith('ms-menu:'))return value==='ms:'+type.slice('ms-menu:ms-'.length)+':close';
   return type==='lum-menu:home'&&value==='lum:home:close';
 }
-/** Same private canonical conversation and dispatch reservation; no new storage or timer. */
+/** Only a confirmed human reply starts the inactivity clock. Never send an
+ * automatic WhatsApp message outside the customer service window. */
 export class WhatsAppIdleSessionSweep {
   constructor(private readonly options:{registry:WhatsAppConnectionRegistry;threads:ConnectThreadStore;messages:ConnectMessageContentStore;replies:Pick<WhatsAppAssistReplyService,'send'>;now?:()=>Date}){}
   async run(limit:number){
@@ -49,37 +50,30 @@ export class WhatsAppIdleSessionSweep {
     if(!binding)return {scanned,closed,failed};
     const now=(this.options.now??(()=>new Date()))();
     const commands=new ConnectThreadCommandService(this.options.threads,()=>now);
-    // Bound the actual storage query to the due interval, oldest first.
-    const query={organizationId:binding.organizationId,after:new Date(+now-24*3600_000).toISOString(),before:new Date(+now-SESSION_IDLE_MS).toISOString(),limit:100};
+    // Bounded lookback for the hourly worker; recent due threads are checked first.
+    const query={organizationId:binding.organizationId,after:new Date(+now-48*3600_000).toISOString(),before:new Date(+now-SESSION_IDLE_MS).toISOString(),limit:100};
     if(!this.options.threads.listDueByOrganization)throw new Error('INBOX_DUE_QUERY_UNAVAILABLE');
     const threads=await this.options.threads.listDueByOrganization(query);
     for(const thread of threads){
       if(closed+failed>=Math.min(limit,10))break;
-      const age=+now-Date.parse(thread.updatedAt);
-      if(thread.organizationId!==binding.organizationId||thread.assignedTo||['resolved','archived'].includes(thread.status)||thread.supportContext?.source==='website'||thread.supportContext?.topic==='sales'||thread.mode==='human'&&thread.supportContext?.product!=='lumevia'||
-        !Number.isFinite(age)||age<SESSION_IDLE_MS||age>=24*3600_000)continue;
+      if(thread.organizationId!==binding.organizationId||thread.status!=='waiting_person'||thread.mode!=='human')continue;
       scanned++;
       try{
         const scope={organizationId:thread.organizationId,conversationId:thread.conversationId};
-        const history=[...await this.options.messages.listConversation({...scope,limit:20})].reverse();
+        const history=[...await this.options.messages.listConversation({...scope,limit:100})].reverse().filter(x=>x.messageType!=='reaction');
         const inbound=history.find(x=>x.direction==='inbound');
         const outbound=history.find(x=>x.direction==='outbound');
-        if(!inbound||!outbound||!isSessionMenu(outbound)||inbound.channel!=='whatsapp'||outbound.channel!=='whatsapp'||
+        if(!inbound||!outbound||!['sent','delivered','read'].includes(outbound.deliveryStatus)||
+          inbound.channel!=='whatsapp'||outbound.channel!=='whatsapp'||
           inbound.organizationId!==scope.organizationId||outbound.organizationId!==scope.organizationId||
           inbound.conversationId!==scope.conversationId||outbound.conversationId!==scope.conversationId||
           inbound.recipientRef!==binding.phoneNumberId||outbound.senderRef!==binding.phoneNumberId||outbound.recipientRef!==inbound.senderRef||
-          createConversationIdFromChannelIdentity({...scope,channel:'whatsapp',connectionRef:binding.connectionRef,channelUserId:inbound.senderRef})!==scope.conversationId||
-          inbound.evidenceRef!==thread.lastEvidenceRef)continue;
-        const idle=+now-Math.max(Date.parse(inbound.occurredAt),Date.parse(outbound.occurredAt));
-        const serviceAge=+now-Date.parse(inbound.occurredAt);
-        if(!Number.isFinite(idle)||idle<SESSION_IDLE_MS||serviceAge>=24*3600_000||serviceAge<0)continue;
-        const requestId='idle-session-'+createHash('sha256').update(scope.organizationId+'\n'+scope.conversationId+'\n'+inbound.providerMessageId).digest('hex').slice(0,40);
-        const result=await commands.closeAutomatedSession({...scope,requestId,evidenceRef:inbound.evidenceRef,occurredAt:now,reasonCode:'automated_session_idle',expectedVersion:thread.sourceEventCount});
-        if(!result)continue;
-        const fresh=await this.options.threads.load(scope);
-        if(!fresh?.automatedSessionClosedAt||fresh.lastEventId!==result.lastEventId)continue;
-        await this.options.replies.send({...scope,requestId,phoneNumberId:binding.phoneNumberId,recipientPhone:inbound.senderRef,text:closeCopy[sessionLocale(outbound.body??'')].idle});
-        closed++;
+          createConversationIdFromChannelIdentity({...scope,channel:'whatsapp',connectionRef:binding.connectionRef,channelUserId:inbound.senderRef})!==scope.conversationId)continue;
+        const replyAt=Date.parse(outbound.occurredAt),inboundAt=Date.parse(inbound.occurredAt);
+        if(!Number.isFinite(replyAt)||!Number.isFinite(inboundAt)||replyAt<=inboundAt||+now-replyAt<SESSION_IDLE_MS)continue;
+        const requestId='human-idle-'+createHash('sha256').update(scope.organizationId+'\n'+scope.conversationId+'\n'+outbound.providerMessageId).digest('hex').slice(0,40);
+        const result=await commands.closeHumanIdleSession({...scope,requestId,evidenceRef:outbound.evidenceRef,occurredAt:now,expectedVersion:thread.sourceEventCount});
+        if(result)closed++;
       }catch{failed++;}
     }
     return {scanned,closed,failed};

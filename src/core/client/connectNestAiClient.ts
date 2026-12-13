@@ -14,16 +14,30 @@ function localeOf(language: LanguageCode): Locale {
   return 'pt-BR';
 }
 
-function clientFor(session: LiveConnectSession, language: LanguageCode, timeoutMs=25000) {
+export async function withInboxAiDeadline<T>(promise:Promise<T>,timeoutMs:number,code:string):Promise<T>{
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{return await Promise.race([promise,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error(code)),timeoutMs);})]);}finally{if(timer!==undefined)clearTimeout(timer);}
+}
+
+function clientFor(session: LiveConnectSession, language: LanguageCode, timeoutMs=70000) {
+  let appCheckRequest:Promise<string>|undefined;
+  const appCheck=()=>appCheckRequest??=(withInboxAiDeadline(getConnectAppCheckToken(),15000,'NESTAI_APPCHECK_TIMEOUT').catch((error:unknown)=>{if(error instanceof Error&&error.message==='NESTAI_APPCHECK_TIMEOUT')throw error;throw new Error('NESTAI_APPCHECK_UNAVAILABLE');}));
   return createNestAiClient({
     appId: 'connect',
     organizationId: session.expectedOrganizationId,
     locale: localeOf(language),
-    getFirebaseIdToken: () => freshConnectToken(session),
-    getAppCheckToken: getConnectAppCheckToken,
+    getFirebaseIdToken: () => withInboxAiDeadline(freshConnectToken(session),15000,'NESTAI_IDENTITY_TIMEOUT'),
+    getAppCheckToken: appCheck,
     baseUrl: 'https://ai.millionsnest.com/v1/',
     hubBaseUrl: 'https://www.millionsnest.com/',
-    fetcher: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(timeoutMs) }),
+    fetcher: async (input, init) => {
+      const controller=new AbortController();
+      const upstream=init?.signal;
+      const abort=()=>controller.abort();
+      if(upstream?.aborted)abort();else upstream?.addEventListener('abort',abort,{once:true});
+      const timer=setTimeout(abort,timeoutMs);
+      try{return await fetch(input,{...init,signal:controller.signal});}catch(error){if(controller.signal.aborted)throw new Error('NESTAI_REQUEST_TIMEOUT');throw new Error('NESTAI_NETWORK_OR_CORS_UNAVAILABLE');}finally{clearTimeout(timer);upstream?.removeEventListener('abort',abort);}
+    },
   });
 }
 

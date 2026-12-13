@@ -63,8 +63,11 @@ async function getAppCheckToken() {
       });
     })();
   }
-  const appCheck = await appCheckPromise;
-  return (await readAppCheckToken(appCheck, false)).token;
+  let appCheck;
+  try { appCheck = await appCheckPromise; } catch (error) { appCheckPromise = null; throw error; }
+  const result = await readAppCheckToken(appCheck, false);
+  if (!result?.token) throw new Error('NESTAI_APPCHECK_TOKEN_UNAVAILABLE');
+  return result.token;
 }
 
 function waitForUser(auth) {

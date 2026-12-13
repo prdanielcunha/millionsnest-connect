@@ -258,3 +258,7 @@ assert.ok(liveInboxSource.includes('const scope=inboxTimelineScope(session.expec
 assert.ok(liveInboxSource.includes('timelineScope.current === expectedTimelineScope'));
 assert.ok(liveInboxSource.includes('if(!timelineReady||target'));
 assert.ok(!/timelineScope\.current\s*[!=]==\s*draftKey/.test(liveInboxSource),'AI and contextual actions must never compare timeline scope to draft key');
+
+import {withInboxAiDeadline} from '../core/client/connectNestAiClient';
+assert.equal(await withInboxAiDeadline(Promise.resolve('ready'),100,'TIMEOUT'),'ready');
+await assert.rejects(withInboxAiDeadline(new Promise(()=>{}),5,'NESTAI_TEST_TIMEOUT'),/NESTAI_TEST_TIMEOUT/);

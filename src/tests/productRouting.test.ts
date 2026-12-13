@@ -283,8 +283,7 @@ deliveryUnavailable = false;
   assert.match([...sent.values()].at(-1)!,/Conversa encerrada/);
 }
 
-// The same worker path closes only an idle menu and never an assigned or real
-// human ticket. No real Meta transport or customer data is used in this test.
+// The worker closes only a confirmed human reply after 24h without a customer response.
 {
   const {WhatsAppIdleSessionSweep,SESSION_IDLE_MS}=await import('../core/routing/whatsappSessionLifecycle');
   const {createConversationIdFromChannelIdentity}=await import('../core/inbox/messageContentStore');
@@ -293,10 +292,10 @@ deliveryUnavailable = false;
   const store=new InMemoryConnectThreadStore(),records=new Map<string,any[]>(),messagesSent:any[]=[];
   const binding=registry.singleActiveBinding()!;
   const at=new Date('2026-12-01T12:00:00Z');
-  assert.equal(SESSION_IDLE_MS,12*60*60_000);
+  assert.equal(SESSION_IDLE_MS,24*60*60_000);
   let tick=new Date(+at+SESSION_IDLE_MS-1);
   const service=new ConnectThreadCommandService(store,()=>tick);
-  const create=async (sender:string,human:boolean,webQuote=false)=>{
+  const create=async (sender:string,human:boolean,webQuote=false,answered=false,responded=false)=>{
     const scope={organizationId:binding.organizationId,conversationId:createConversationIdFromChannelIdentity({organizationId:binding.organizationId,connectionRef:binding.connectionRef,channel:'whatsapp',channelUserId:sender})};
     const evidenceRef='evidence-'+sender;
     await service.open({...scope,requestId:'open-'+sender,evidenceRef,channel:'whatsapp',occurredAt:at});
@@ -304,26 +303,31 @@ deliveryUnavailable = false;
     await service.recordPersonReply({...scope,requestId:'reply-'+sender,evidenceRef,occurredAt:at});
     if(human)await service.requestHumanReview({...scope,requestId:'review-'+sender,evidenceRef,occurredAt:at,reasonCode:'support_nestfinance_error'});
     else await service.waitForPerson({...scope,requestId:'wait-'+sender,evidenceRef,occurredAt:at});
+    if(answered)await service.recordHumanReplySent({...scope,requestId:'human-'+sender,evidenceRef:'human-evidence-'+sender,occurredAt:new Date(+at+1000)});
+    if(responded)await service.recordPersonReply({...scope,requestId:'new-in-'+sender,evidenceRef:'new-in-'+sender,occurredAt:new Date(+at+2000)});
     records.set(scope.conversationId,[
       {...scope,channel:'whatsapp',direction:'inbound',providerMessageId:'in-'+sender,senderRef:sender,recipientRef:binding.phoneNumberId,occurredAt:at.toISOString(),evidenceRef},
-      {...scope,channel:'whatsapp',direction:'outbound',providerMessageId:'out-'+sender,senderRef:binding.phoneNumberId,recipientRef:sender,occurredAt:at.toISOString(),messageType:'cn-menu:cn-'+'a'.repeat(32)+'-pt-v2',deliveryStatus:'sent',body:'4. Falar com atendente'}
+      {...scope,channel:'whatsapp',direction:'outbound',providerMessageId:'out-'+sender,senderRef:binding.phoneNumberId,recipientRef:sender,occurredAt:new Date(+at+1000).toISOString(),evidenceRef:'human-evidence-'+sender,messageType:answered?'text':'cn-menu:cn-'+'a'.repeat(32)+'-pt-v2',deliveryStatus:'sent',body:answered?'Como posso ajudar?':'4. Falar com atendente'}
     ]);
     return scope;
   };
-  const idle=await create('synthetic-idle',false),human=await create('synthetic-human',true),quote=await create('synthetic-quote',false,true);
+  const idle=await create('synthetic-idle',false),human=await create('synthetic-human',true),quote=await create('synthetic-quote',false,true),answered=await create('synthetic-answered',true,true,true),responded=await create('synthetic-responded',true,false,true,true);
   const sweep=new WhatsAppIdleSessionSweep({registry,threads:store,messages:{async listConversation(q:any){return records.get(q.conversationId)??[];}} as any,replies:{async send(input:any){messagesSent.push(input);return {kind:'sent',providerMessageId:'test',messageId:'test'};}},now:()=>tick});
   assert.equal((await sweep.run(10)).closed,0);
-  tick=new Date(+at+SESSION_IDLE_MS+1000);
+  tick=new Date(+at+SESSION_IDLE_MS+2000);
   assert.equal((await sweep.run(10)).closed,1);
-  assert.equal(messagesSent.length,1);assert.match(messagesSent[0].text,/12 horas/);
-  assert.equal((await store.load(idle))?.status,'resolved');
+  assert.equal(messagesSent.length,0);
+  assert.notEqual((await store.load(idle))?.status,'resolved');
+  assert.equal((await store.load(answered))?.status,'resolved');
+  assert.equal((await store.load(answered))?.supportContext?.product,'lumevia');
+  assert.notEqual((await store.load(responded))?.status,'resolved');
   assert.equal((await store.load(human))?.status,'waiting_team');
   assert.notEqual((await store.load(quote))?.status,'resolved');
-  assert.equal((await sweep.run(10)).closed,0);assert.equal(messagesSent.length,1);
-  const reopened=await service.reopenAutomatedSession({...idle,requestId:'restart-idle',evidenceRef:'new-message',occurredAt:new Date(+tick+10)});
-  assert.equal(reopened.projection.mode,'approval');
+  assert.equal((await sweep.run(10)).closed,0);assert.equal(messagesSent.length,0);
+  const reopened=await service.reopen({...answered,requestId:'restart-idle',evidenceRef:'new-message',occurredAt:new Date(+tick+10)});
+  assert.equal(reopened.projection.mode,'human');
   assert.equal(reopened.projection.automatedSessionClosedAt,undefined);
-  assert.equal(reopened.projection.automatedSessionReopenedEvidenceRef,'new-message');
+  assert.equal(reopened.projection.supportContext?.product,'lumevia');
 }
 
 

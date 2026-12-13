@@ -58,7 +58,7 @@ import {
   type LiveInboxOperator,
 } from '../../core/client/liveInboxClient';
 import type { LanguageCode } from '../../types';
-import { ConnectNestAiClient } from '../../core/client/connectNestAiClient';
+import { ConnectNestAiClient, withInboxAiDeadline } from '../../core/client/connectNestAiClient';
 import { availableInboxThreadActions, canShowInboxManagement, prepareInboxReplyAttempt, prepareInboxThreadActionAttempt, inboxTimelineScope, timelineDayKey, timelineDayLabel, type InboxReplyAttempt, type InboxThreadAction, type InboxThreadActionAttempt } from './liveInboxPresentation';
 
 interface Props {
@@ -1066,9 +1066,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       if(focus?.messageType==='audio'&&focus.attachment&&!transcripts[focus.messageId]&&style!=='polish')transcripts[focus.messageId]=await transcribeMessage(focus);
       if(!isCurrentSuggestion())return;
       let approvedKnowledge:{question:string;answer:string}[]=[];
-      try { const entries=await client.listKnowledge(selected.conversationId); approvedKnowledge=relevantInboxKnowledge(entries,focus?(transcripts[focus.messageId]||focus.body||''):'').map(({question,answer})=>({question,answer})); } catch { /* Knowledge is optional; do not block ordinary replies. */ }
+      try { const entries=await withInboxAiDeadline(client.listKnowledge(selected.conversationId),2500,'INBOX_KNOWLEDGE_TIMEOUT'); approvedKnowledge=relevantInboxKnowledge(entries,focus?(transcripts[focus.messageId]||focus.body||''):'').map(({question,answer})=>({question,answer})); } catch { /* Knowledge is optional; do not block ordinary replies. */ }
       if(!isCurrentSuggestion())return;
-      const text = await nestAi.suggestReply({
+      const text = await withInboxAiDeadline(nestAi.suggestReply({
         approvedKnowledge,
         transcripts,
         conversationId: selected.conversationId,
@@ -1078,7 +1078,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
         ...(target?{replyToMessageId:target.messageId}:{}),
         teamName: supportTeamName(selected.supportContext?.product, currentLang),
         product:selected.supportContext?.product,
-      });
+      }),95000,'NESTAI_REPLY_TIMEOUT');
       if (isCurrentSuggestion()) {
         setSuggestion({ scopeKey: requestedScope, text,knowledgeQuestions:approvedKnowledge.map(item=>item.question) });
         setNotice(t.suggested);
