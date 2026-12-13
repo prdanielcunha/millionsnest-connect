@@ -1,5 +1,6 @@
 import { useInboxLongPress } from './useInboxLongPress';
 import {InboxFormattedText} from './InboxFormattedText';
+import {InboxRoutingRecommendationPanel} from './InboxRoutingRecommendationPanel';
 import {InboxSupervisorOverview} from './InboxSupervisorOverview';
 import {InboxSalesStageControl} from './InboxSalesStageControl';
 import {INBOX_SALES_STAGES,inboxSalesLabel,type InboxSalesStage} from '../../core/inbox/inboxSalesStage';
@@ -1376,6 +1377,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
               <p className="mt-3 text-xs text-[#8CA0B5]">{t.noOperators}</p>
             ) : (
               <div className="mt-3 space-y-2">
+                {supervisorAllowed&&<InboxRoutingRecommendationPanel key={selected.organizationId+':'+selected.conversationId+':'+selected.sourceEventCount} client={client} conversationId={selected.conversationId} lang={currentLang} operators={operators} disabled={threadActing||replySending} onChoose={uid=>{setOperatorChoice(uid);pendingHandoffRef.current=null;}}/>}
                 <select
                   aria-label={t.chooseOperator}
                   value={operatorChoice}

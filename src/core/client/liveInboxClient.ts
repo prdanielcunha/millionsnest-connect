@@ -1,3 +1,4 @@
+import type {InboxRoutingRecommendation} from '../inbox/inboxRoutingRecommendation';
 import type {InboxSupervisorSnapshot} from '../inbox/inboxSupervisorMetrics';
 import type {InboxSalesStage} from '../inbox/inboxSalesStage';
 import type {SharedInboxResource} from '../knowledge/sharedInboxResources';
@@ -271,6 +272,12 @@ export class LiveInboxClient {
       }, body: file },
     );
     return await parse(response);
+  }
+
+  async recommendOperators(conversationId:string):Promise<InboxRoutingRecommendation>{
+    const query=new URLSearchParams({organizationId:this.session.expectedOrganizationId,recommendFor:conversationId});
+    const body=await parse(await this.request('/api/core/inbox/operators?'+query,{headers:this.headers(),cache:'no-store'}));
+    return body.recommendation;
   }
 
   async listOperators(): Promise<LiveInboxOperator[]> {

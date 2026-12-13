@@ -1,3 +1,4 @@
+import { createConnectInboxOperatorDirectoryHttpHandler } from '../core/runtime/connectInboxOperatorDirectoryHttpHandler';
 import { WhatsAppConnectionRegistry } from '../core/channels/whatsappConnectionRegistry';
 import {
   createConnectInboxConversationListHttpHandler,
@@ -206,4 +207,21 @@ console.log(`✅ Passed ${passed} / ${total} tests.`);
  const res=mockRes();await admin({headers:{authorization:'Bearer token'},query:{organizationId:'org-1',overview:'1'}} as any,res);
  equal(res.statusCode,200,'supervisor overview authorized');equal(res.body.overview.scanned,1,'counts one scoped thread');equal(res.body.overview.queues.find(q=>q.queue==='general').open,1,'general open count');equal(JSON.stringify(res.body).includes('conversation-1'),false,'overview exposes no conversation IDs');equal(JSON.stringify(res.body).includes('Mensagem real'),false,'overview exposes no private bodies');
  const specialist=createConnectInboxConversationListHttpHandler({contextProvider:contextProvider('member',['connect.inbox.manage','connect.inbox.queue.musicscale']),threadStore,messageStore});const deny=mockRes();await specialist({headers:{authorization:'Bearer token'},query:{organizationId:'org-1',overview:'1'}} as any,deny);equal(deny.statusCode,403,'specialist cannot inspect all queues');
+}
+
+{
+ const people=[{uid:'user-1',displayName:'Supervisor',role:'admin'},{uid:'user-2',displayName:'B',role:'member'},{uid:'user-3',displayName:'A',role:'member'},{uid:'user-4',displayName:'Revoked',role:'member'}];
+ const checked:string[]=[];
+ const directory={async list(){return people},async verify(input:{organizationId:string;uid:string;product?:string;checkQueue?:boolean}){equal(input.organizationId,'org-1','routing verification tenant');equal(input.checkQueue,true,'routing checks queue grant');checked.push(input.uid);return input.uid!=='user-4';}};
+ const query={organizationId:'org-1',recommendFor:'conversation-1'};
+ const admin=createConnectInboxOperatorDirectoryHttpHandler({contextProvider:contextProvider('admin'),directory,threads:threadStore});
+ const res=mockRes();await admin({headers:{authorization:'Bearer token'},query} as any,res);
+ equal(res.statusCode,200,'supervisor routing recommendation succeeds');
+ equal(res.body.recommendation.candidates.map(x=>x.uid).join(','),'user-3,user-2','only verified operators; deterministic ranking');
+ equal(res.body.recommendation.scanned,1,'bounded workload count');
+ equal(checked.includes('user-1'),false,'actor excluded');
+ equal(JSON.stringify(res.body).includes('Mensagem real'),false,'recommendation does not expose content');
+ const denied=createConnectInboxOperatorDirectoryHttpHandler({contextProvider:contextProvider('member',['connect.inbox.manage']),directory,threads:threadStore});
+ const forbidden=mockRes();await denied({headers:{authorization:'Bearer token'},query} as any,forbidden);equal(forbidden.statusCode,403,'non-supervisor cannot recommend');
+ const missing=mockRes();await admin({headers:{authorization:'Bearer token'},query:{...query,organizationId:'org-2'}} as any,missing);equal(missing.statusCode,404,'no cross tenant recommendations');
 }

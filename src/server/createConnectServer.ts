@@ -302,7 +302,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
       const operatorDirectory = options.inboxOperatorDirectory
         ?? new HubFirestoreInboxOperatorDirectory({ projectId, fetchImpl: options.fetchImpl });
       inboxOperatorDirectoryHandler = createConnectInboxOperatorDirectoryHttpHandler({
-        contextProvider: inboxContextProvider, directory: operatorDirectory,
+        contextProvider: inboxContextProvider, directory: operatorDirectory, threads: gatedStore,
       });
       inboxReadHandler = createConnectInboxThreadReadHttpHandler({
         contextProvider: inboxContextProvider,
