@@ -132,7 +132,7 @@ import {inboxAudioMime,inboxAudioPayload,INBOX_AUDIO_MAX_BYTES} from '../core/cl
  const payload=await inboxAudioPayload(new Blob([new Uint8Array([1,2,3])],{type:'audio/ogg'}));
  assert.equal(payload.audioBase64,'AQID');
  await assert.rejects(inboxAudioPayload(new Blob([],{type:'audio/ogg'})),/INBOX_AUDIO_SIZE_UNSUPPORTED/);
- const audio:LiveInboxMessage={messageId:'audio-1',channel:'whatsapp',direction:'inbound',messageType:'audio',occurredAt:'2026-12-12T00:00:00Z',deliveryStatus:'received',deliveryUpdatedAt:null};
+ const audio:LiveInboxMessage={messageId:'audio-1',channel:'whatsapp',direction:'inbound',messageType:'audio',body:null,occurredAt:'2026-12-12T00:00:00Z',deliveryStatus:'received',deliveryUpdatedAt:null};
  const result=buildInboxSuggestionContext([audio],'audio-1',{'audio-1':'Quero um orçamento.'});
  assert.equal(result.selectedMessage?.audioTranscript,'Quero um orçamento.');
  assert.equal(result.messages.length,1);

@@ -1009,7 +1009,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     const requestedScope = draftKey;
     try {
       const transcripts:Record<string,string>={};
-      for(const [id,value] of Object.entries(audioResults))if(value.text&&messages.some(m=>m.messageId===id))transcripts[id]=value.text;
+      for(const [id,value] of Object.entries(audioResults) as [string,{text?:string;error?:string;busy?:boolean}][])if(value.text&&messages.some(m=>m.messageId===id))transcripts[id]=value.text;
       if(focus?.messageType==='audio'&&focus.attachment&&!transcripts[focus.messageId]&&style!=='polish')transcripts[focus.messageId]=await transcribeMessage(focus);
       if(selectedScopeRef.current!==requestedScope||sequence!==suggestionSequence.current)return;
       let approvedKnowledge:{question:string;answer:string}[]=[];
