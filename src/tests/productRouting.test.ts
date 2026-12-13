@@ -295,7 +295,8 @@ deliveryUnavailable = false;
   assert.equal(SESSION_IDLE_MS,24*60*60_000);
   let tick=new Date(+at+SESSION_IDLE_MS-1);
   const service=new ConnectThreadCommandService(store,()=>tick);
-  const create=async (sender:string,human:boolean,webQuote=false,answered=false,responded=false)=>{
+  const create=async (sender:string,human:boolean,webQuote=false,answered=false,responded=false,startedAt=at)=>{
+    const at=startedAt;
     const scope={organizationId:binding.organizationId,conversationId:createConversationIdFromChannelIdentity({organizationId:binding.organizationId,connectionRef:binding.connectionRef,channel:'whatsapp',channelUserId:sender})};
     const evidenceRef='evidence-'+sender;
     await service.open({...scope,requestId:'open-'+sender,evidenceRef,channel:'whatsapp',occurredAt:at});
@@ -335,6 +336,28 @@ deliveryUnavailable = false;
   assert.equal((await store.load(old))?.status,'resolved');
   assert.ok((await store.load(old))?.humanIdleClosedAt);
   assert.notEqual((await store.load(responded))?.status,'resolved');
+  assert.equal(messagesSent.length,0);
+  // Friday 18:00 BRT -> Monday 18:00 BRT. Weekend replies start counting Monday 00:00.
+  const friday=await create('synthetic-friday',true,false,true,false,new Date('2026-12-11T20:59:59Z'));
+  const sunday=await create('synthetic-sunday',true,false,true,false,new Date('2026-12-13T15:59:59Z'));
+  const unanswered=await create('synthetic-unanswered-weekend',true,false,true,true,new Date('2026-12-11T20:59:59Z'));
+  for(const time of ['2026-12-13T02:59:59Z','2026-12-14T02:59:59Z','2026-12-14T20:59:59Z']){
+    tick=new Date(time);
+    assert.equal((await sweep.run(10)).closed,0,time);
+    const state=(await store.load(friday))!;
+    assert.equal(await service.closeHumanIdleSession({...friday,requestId:'no-early-close',evidenceRef:'human-evidence-synthetic-friday',occurredAt:tick,expectedVersion:state.sourceEventCount}),null,time);
+    assert.equal(state.status,'waiting_person');
+  }
+  tick=new Date('2026-12-14T21:00:00Z');
+  assert.equal((await sweep.run(10)).closed,1);
+  assert.equal((await store.load(friday))?.status,'resolved');
+  assert.equal((await store.load(sunday))?.status,'waiting_person');
+  tick=new Date('2026-12-15T02:59:59Z');
+  assert.equal((await sweep.run(10)).closed,0);
+  tick=new Date('2026-12-15T03:00:00Z');
+  assert.equal((await sweep.run(10)).closed,1);
+  assert.equal((await store.load(sunday))?.status,'resolved');
+  assert.notEqual((await store.load(unanswered))?.status,'resolved');
   assert.equal(messagesSent.length,0);
 }
 
@@ -389,4 +412,19 @@ for (const [index, messageType, body, media, reason] of [
   assert.equal(thread?.status === 'waiting_team', Boolean(reason), messageType);
   assert.equal(sent.size - before, reason === 'whatsapp_content_missing' ? 1 : 0, messageType);
   if (reason === 'whatsapp_content_missing') assert.match([...sent.values()].at(-1) ?? '', /Pode reenviar/);
+}
+
+// Calendar boundary regression: UTC rollover is not the Sao Paulo weekday rollover.
+{
+  const {humanIdleWeekdayCutoff}=await import('../core/inbox/humanIdleWeekdayPolicy');
+  const cases:[string,string|null][]=[
+    ['2026-12-12T02:59:59.999Z','2026-12-11T02:59:59.999Z'],
+    ['2026-12-12T03:00:00.000Z',null],
+    ['2026-12-14T02:59:59.999Z',null],
+    ['2026-12-14T03:00:00.000Z','2026-12-11T03:00:00.000Z'],
+    ['2026-12-14T21:00:00.000Z','2026-12-11T21:00:00.000Z'],
+    ['2026-12-15T03:00:00.000Z','2026-12-14T03:00:00.000Z'],
+    ['2027-01-04T15:00:00.000Z','2027-01-01T15:00:00.000Z'],
+  ];
+  for(const [now,expected] of cases)assert.equal(humanIdleWeekdayCutoff(Date.parse(now)),expected===null?null:Date.parse(expected),now);
 }

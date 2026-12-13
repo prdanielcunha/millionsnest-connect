@@ -9,7 +9,9 @@ import type { SupportLocale } from './supportIntake';
 import { createHash } from 'node:crypto';
 import {encodeInboxPageCursor,decodeInboxPageCursor} from '../inbox/inboxThreadPagination';
 
-export const SESSION_IDLE_MS=24*60*60_000;
+import {HUMAN_IDLE_MS,humanIdleWeekdayCutoff} from '../inbox/humanIdleWeekdayPolicy';
+
+export const SESSION_IDLE_MS=HUMAN_IDLE_MS;
 export const closeLabels={'pt-BR':'Encerrar conversa','en-US':'End conversation','es-ES':'Cerrar conversación'} as const;
 export const closeCopy={
   'pt-BR':{manual:'Conversa encerrada. Obrigado pelo contato! Quando precisar, é só enviar uma nova mensagem. Estaremos por aqui.',idle:'Encerramos esta conversa automática após 24 horas sem interação. Quando precisar, basta enviar uma nova mensagem. Estaremos por aqui.',pending:'Seu atendimento está registrado para nossa equipe. Você pode aguardar ou escrever “Encerrar” para fechar esta conversa e iniciar outra depois. Isso não cancela pedidos ou pagamentos.'},
@@ -56,6 +58,8 @@ export class WhatsAppIdleSessionSweep {
     let scanned=0,closed=0,failed=0;
     if(!binding)return {scanned,closed,failed};
     const now=(this.options.now??(()=>new Date()))();
+    const cutoff=humanIdleWeekdayCutoff(+now);
+    if(cutoff===null)return {scanned,closed,failed}; // Saturday/Sunday: no auto-close or cursor advance
     const commands=new ConnectThreadCommandService(this.options.threads,()=>now);
     if(!this.options.threads.listDueByOrganization)throw new Error('INBOX_DUE_QUERY_UNAVAILABLE');
     const organizationId=binding.organizationId, before=new Date(+now-SESSION_IDLE_MS).toISOString();
@@ -81,7 +85,7 @@ export class WhatsAppIdleSessionSweep {
           inbound.recipientRef!==binding.phoneNumberId||outbound.senderRef!==binding.phoneNumberId||outbound.recipientRef!==inbound.senderRef||
           createConversationIdFromChannelIdentity({...scope,channel:'whatsapp',connectionRef:binding.connectionRef,channelUserId:inbound.senderRef})!==scope.conversationId)continue;
         const replyAt=Date.parse(outbound.occurredAt),inboundAt=Date.parse(inbound.occurredAt);
-        if(!Number.isFinite(replyAt)||!Number.isFinite(inboundAt)||replyAt<=inboundAt||+now-replyAt<SESSION_IDLE_MS)continue;
+        if(!Number.isFinite(replyAt)||!Number.isFinite(inboundAt)||replyAt<=inboundAt||replyAt>cutoff)continue;
         const requestId='human-idle-'+createHash('sha256').update(scope.organizationId+'\n'+scope.conversationId+'\n'+outbound.providerMessageId).digest('hex').slice(0,40);
         const result=await commands.closeHumanIdleSession({...scope,requestId,evidenceRef:outbound.evidenceRef,occurredAt:now,expectedVersion:thread.sourceEventCount});
         if(result)closed++;

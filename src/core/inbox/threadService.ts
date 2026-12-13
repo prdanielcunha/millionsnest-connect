@@ -1,4 +1,5 @@
 import type { SupportContext } from '../routing/supportIntake';
+import {humanIdleWeekdayCutoff} from './humanIdleWeekdayPolicy';
 import {
   ConnectThreadEventType,
   ConnectThreadProjection,
@@ -205,7 +206,9 @@ export class ConnectThreadCommandService {
     if(events.length!==current.sourceEventCount)return null;
     const ordered=[...events].sort((a,b)=>a.occurredAt.localeCompare(b.occurredAt)||a.recordedAt.localeCompare(b.recordedAt)||a.eventId.localeCompare(b.eventId));
     const lastReply=ordered.filter(e=>e.eventType==='HUMAN_REPLY_SENT').at(-1);
-    if(!lastReply||lastReply.evidenceRef!==command.evidenceRef||+(command.occurredAt??this.now())-Date.parse(lastReply.occurredAt)<24*3600_000)return null;
+    const cutoff=humanIdleWeekdayCutoff(+(command.occurredAt??this.now()));
+    const replyAt=lastReply?Date.parse(lastReply.occurredAt):NaN;
+    if(cutoff===null||!lastReply||lastReply.evidenceRef!==command.evidenceRef||!Number.isFinite(replyAt)||replyAt>cutoff)return null;
     if(ordered.slice(ordered.indexOf(lastReply)+1).some(e=>['MESSAGE_REPLIED','CONVERSATION_OPENED','THREAD_REOPENED','HUMAN_REVIEW_REQUESTED','THREAD_ASSIGNED','HANDOFF_CREATED'].includes(e.eventType)))return null;
     const event=createConnectThreadEvent({...command,eventType:'THREAD_RESOLVED',reasonCode:'human_session_idle_v2',occurredAt:new Date(Math.max(+(command.occurredAt??this.now()),Date.parse(current.updatedAt)+1))});
     const result=await this.store.append(event,current.sourceEventCount);
