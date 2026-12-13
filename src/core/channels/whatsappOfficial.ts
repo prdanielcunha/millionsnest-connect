@@ -18,6 +18,7 @@ export type WhatsAppInboundMessage = {
   audioMediaId?: string;
   media?: WhatsAppStoredMedia;
   interactiveReply?: { id: string; title: string; parentMessageId: string };
+  replyToProviderId?:string;
   /** Self-reported profile label, not a verified legal identity. */
   senderDisplayName?: string;
 };
@@ -133,6 +134,7 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
           ? message.interactive[replyType] : undefined;
         const replyId = clean(selection?.id, 256);
         const parentMessageId = clean(message.context?.id, 300);
+        const replyToProviderId=messageType==='reaction'?clean(message.reaction?.message_id,300):parentMessageId;
         const interactiveReply = replyId && parentMessageId
           ? { id: replyId, title: clean(selection?.title, 100), parentMessageId } : undefined;
         const attachment = ['image', 'video', 'audio', 'document', 'sticker'].includes(messageType)
@@ -181,6 +183,7 @@ export function normalizeWhatsAppWebhookEnvelope(payload: unknown): WhatsAppNorm
           ...(contentIssue ? { contentIssue } : {}),
           ...(lumeviaAd ? { lumeviaAd: true } : {}),
           ...(interactiveReply ? { interactiveReply } : {}),
+          ...(replyToProviderId?{replyToProviderId}:{}),
           ...(media ? { media } : {}),
           ...(media && messageType === 'audio' ? { audioMediaId: media.id } : {}),
           ...(senderDisplayName ? { senderDisplayName } : {}),

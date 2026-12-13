@@ -141,6 +141,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       senderRef: event.from,
       recipientRef: event.phoneNumberId,
       messageType: rawEvent.messageType,
+      ...(rawEvent.replyToProviderId?{replyToMessageId:createProviderMessageIndexId('whatsapp',rawEvent.replyToProviderId)}:{}),
       ...(rawEvent.media ? { media: rawEvent.media } : {}),
       ...(rawEvent.contentIssue ? { contentIssue: rawEvent.contentIssue } : {}),
       body: action && activeMenu && selection ? lumeviaActionLabel(action, activeMenu, selectionCatalog) : event.text || event.interactiveReply?.title || event.displayBody,

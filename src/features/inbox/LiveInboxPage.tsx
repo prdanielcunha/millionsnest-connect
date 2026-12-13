@@ -875,7 +875,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       return;
     }
     setError('');
-    setQuote(null);
+    setQuote(current=>current?.scope===draftKey?null:current);
     setAttachment({ scope: draftKey, file, mime, requestId: crypto.randomUUID() });
   };
 

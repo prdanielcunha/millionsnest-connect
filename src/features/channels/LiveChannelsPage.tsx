@@ -195,6 +195,7 @@ export const LiveChannelsPage: React.FC<LiveChannelsPageProps> = ({
   const t = copy[currentLang];
   const client = useMemo(() => new LiveChannelClient(session), [session]);
   const [data, setData] = useState<LiveChannelReadiness | null>(null);
+  const [coexistBusy,setCoexistBusy]=useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -316,6 +317,7 @@ export const LiveChannelsPage: React.FC<LiveChannelsPageProps> = ({
                   ))}
                 </div>
 
+                {channel.id==='whatsapp'&&<div className="mt-4 rounded-xl border border-cyan-400/20 bg-cyan-400/[0.04] p-3 text-xs leading-5 text-slate-300"><strong>WhatsApp Coexistence</strong><p className="mt-1">{currentLang==='pt-BR'?'Verifique se o número já está conectado ao aplicativo e à Cloud API. Esta consulta não altera a configuração.':currentLang==='es-ES'?'Comprueba si el número ya está conectado a la aplicación y a Cloud API. No modifica la configuración.':'Check if the number already uses both the app and Cloud API. This does not change configuration.'}</p>{data?.coexistence&&<p className="mt-2 font-semibold text-cyan-200" role="status">{({active:['Ativo','Activo','Active'],not_active:['Não ativo (elegibilidade não confirmada)','No activo (elegibilidad no confirmada)','Not active (eligibility unconfirmed)'],unknown:['Meta não confirmou o status','Meta no confirmó el estado','Meta did not confirm status'],unmapped:['Número não mapeado de forma única','Número no asignado de forma única','No unique mapped number']} as const)[data.coexistence][currentLang==='pt-BR'?0:currentLang==='es-ES'?1:2]}</p>}<button type="button" disabled={coexistBusy} onClick={async()=>{setCoexistBusy(true);try{const result=await client.getReadiness(true);setData(current=>current?.organizationId===result.organizationId?result:current);}catch{setData(current=>current?{...current,coexistence:'unknown'}:current);}finally{setCoexistBusy(false);}}} className="connect-focus mt-3 min-h-10 rounded-lg border border-cyan-400/25 px-3 font-semibold text-cyan-100 disabled:opacity-40">{coexistBusy?'…':currentLang==='pt-BR'?'Verificar na Meta':currentLang==='es-ES'?'Verificar en Meta':'Check with Meta'}</button></div>}
                 {note && <p className="mt-4 text-xs leading-5 text-slate-500">{note}</p>}
 
                 <div className="mt-4 border-t border-white/[0.07] pt-4">

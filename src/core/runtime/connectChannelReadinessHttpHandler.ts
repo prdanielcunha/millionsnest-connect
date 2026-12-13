@@ -1,4 +1,6 @@
 import express from 'express';
+import { parseWhatsAppConnectionBindings, WhatsAppConnectionRegistry } from '../channels/whatsappConnectionRegistry';
+import { createMetaWhatsAppProviderFromEnv } from '../channels/metaWhatsAppProvider';
 import type { CanonicalContextProvider } from './connectCore';
 import {
   evaluateConnectChannelReadiness,
@@ -120,8 +122,16 @@ export function createConnectChannelReadinessHttpHandler(
 
     const readiness: ConnectChannelReadiness = evaluateConnectChannelReadiness(env, storage.state);
 
+    let coexistence: 'active'|'not_active'|'unknown'|'unmapped'|undefined;
+    if(req.query.checkCoexistence==='1'){
+      try{
+        const binding=new WhatsAppConnectionRegistry(parseWhatsAppConnectionBindings(env)).resolveOnlyForOrganization(requestedOrganizationId);
+        coexistence=binding?await createMetaWhatsAppProviderFromEnv(env).getCoexistenceStatus(binding.phoneNumberId):'unmapped';
+      }catch{coexistence='unknown';}
+    }
     return res.status(200).json({
       success: true,
+      ...(coexistence?{coexistence}:{}),
       organizationId: requestedOrganizationId,
       ...readiness,
     });

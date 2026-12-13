@@ -103,6 +103,19 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
   }
 
   /** Read-only discovery of the already configured number. No registration or configuration mutation. */
+  async getCoexistenceStatus(id:string):Promise<'active'|'not_active'|'unknown'> {
+    const phoneNumberId=safeId(id,128);
+    try{
+      const url=new URL('https://graph.facebook.com/'+this.graphApiVersion+'/'+encodeURIComponent(phoneNumberId));
+      url.searchParams.set('fields','is_on_biz_app,platform_type');
+      const response=await this.fetchImpl(url,{method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(this.timeoutMs),headers:{Authorization:'Bearer '+this.accessToken,Accept:'application/json'}});
+      if(!response.ok)return 'unknown';
+      const data=await response.json();
+      if(data?.id!==phoneNumberId||typeof data.is_on_biz_app!=='boolean'||typeof data.platform_type!=='string')return 'unknown';
+      return data.is_on_biz_app&&data.platform_type==='CLOUD_API'?'active':'not_active';
+    }catch{return 'unknown';}
+  }
+
   async getDisplayPhoneNumber(id: string): Promise<string> {
     const phoneNumberId = safeId(id, 128);
     try {

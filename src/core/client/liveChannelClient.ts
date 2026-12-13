@@ -1,4 +1,4 @@
-import type { LiveConnectSession } from './liveConnectSession';
+import { freshConnectToken, type LiveConnectSession } from './liveConnectSession';
 
 export type LiveChannelStatus = 'active' | 'blocked' | 'planned';
 
@@ -17,6 +17,7 @@ export type LiveChannelReadiness = {
   organizationId: string;
   storageState: 'read_write_confirmed' | 'read_only' | 'denied_or_missing' | 'unknown';
   channels: LiveChannelReadinessItem[];
+  coexistence?:'active'|'not_active'|'unknown'|'unmapped';
 };
 
 async function parseResponse(response: Response): Promise<any> {
@@ -32,13 +33,13 @@ async function parseResponse(response: Response): Promise<any> {
 export class LiveChannelClient {
   constructor(private readonly session: LiveConnectSession) {}
 
-  async getReadiness(): Promise<LiveChannelReadiness> {
+  async getReadiness(checkCoexistence=false): Promise<LiveChannelReadiness> {
     const response = await fetch(
-      `/api/core/channels/readiness?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}`,
+      `/api/core/channels/readiness?organizationId=${encodeURIComponent(this.session.expectedOrganizationId)}${checkCoexistence?'&checkCoexistence=1':''}`,
       {
         method: 'GET',
         headers: {
-          Authorization: `Bearer ${this.session.idToken}`,
+          Authorization: `Bearer ${await freshConnectToken(this.session)}`,
           'X-Organization-Id': this.session.expectedOrganizationId,
           Accept: 'application/json',
         },
@@ -50,6 +51,7 @@ export class LiveChannelClient {
       organizationId: String(body.organizationId || this.session.expectedOrganizationId),
       storageState: body.storageState || 'unknown',
       channels: Array.isArray(body.channels) ? body.channels : [],
+      coexistence: ['active','not_active','unknown','unmapped'].includes(body.coexistence)?body.coexistence:undefined,
     };
   }
 }
