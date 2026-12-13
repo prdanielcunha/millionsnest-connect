@@ -576,8 +576,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const [threadMenu,setThreadMenu]=useState<LiveInboxConversation|null>(null);
   const pressActions=useInboxLongPress();
   const closeActionMenu=()=>{setMessageMenu('');setThreadMenu(null);};
-  const openMessageActions=(id:string)=>{setThreadMenu(null);setMessageMenu(id);};
-  const openThreadActions=(thread:LiveInboxConversation)=>{setMessageMenu('');setThreadMenu(thread);};
+  const openMessageActions=(id:string)=>{backdropPressed.current=false;setThreadMenu(null);setMessageMenu(id);};
+  const openThreadActions=(thread:LiveInboxConversation)=>{backdropPressed.current=false;setMessageMenu('');setThreadMenu(thread);};
+  const backdropPressed=useRef(false);
   const [knowledgeOpen,setKnowledgeOpen]=useState<{scope:string;sourceId?:string}|null>(null);
   const [quote,setQuote]=useState<{scope:string;message:LiveInboxMessage}|null>(null);
   const [historySearch,setHistorySearch]=useState(false);
@@ -1069,6 +1070,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   currentClientRef.current=client;
   const runThreadAction = async (action: InboxThreadAction, target:LiveInboxConversation|null=selected) => {
     if (!target || target.organizationId!==session.expectedOrganizationId || !canManage || threadActing || replySending || !availableInboxThreadActions(target.status).includes(action)) return;
+    if(action==='archive'&&!window.confirm(currentLang==='pt-BR'?'Arquivar definitivamente este atendimento no Connect? O histórico permanece, mas este atendimento não poderá ser reaberto. Nada será apagado no WhatsApp do cliente.':currentLang==='es-ES'?'¿Archivar definitivamente esta atención en Connect? Se conserva el historial, pero no se puede reabrir. No se elimina nada del WhatsApp del cliente.':'Permanently archive this Connect thread? History remains, but this thread cannot be reopened. Nothing is deleted from the customer’s WhatsApp.'))return;
     const scopeKey = `${session.expectedOrganizationId}:${target.conversationId}`;
     const attempt = prepareInboxThreadActionAttempt(
       pendingThreadActionRef.current,
@@ -1552,7 +1554,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           setSelectedId(conversation.conversationId);
                           setShowContext(false);
                         }}
-                        className={`connect-focus block flex-1 min-w-0 overflow-hidden rounded-xl border px-3 py-3 text-left transition touch-pan-y select-none ${active ? 'border-[#427A89] bg-[#193342]' : 'border-transparent hover:border-[#314253] hover:bg-[#172433]'}`}
+                        className={`connect-focus block flex-1 min-w-0 overflow-hidden rounded-xl border px-3 py-3 text-left transition touch-pan-y select-none [-webkit-touch-callout:none] ${active ? 'border-[#427A89] bg-[#193342]' : 'border-transparent hover:border-[#314253] hover:bg-[#172433]'}`}
                       >
                         <div className="flex items-start gap-3">
                           <span className="relative grid size-10 shrink-0 place-items-center rounded-[13px] bg-[#213646] text-sm font-semibold text-[#BDEAF0]">
@@ -1721,7 +1723,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               </div>
                             )}
                             <div className={`flex ${outbound ? 'justify-end' : 'justify-start'}`}>
-                              <article {...pressActions('message:'+message.messageId,()=>openMessageActions(message.messageId))} className={`min-w-0 touch-pan-y select-none max-w-[94%] rounded-2xl px-3.5 py-2.5 sm:max-w-[82%] ${outbound
+                              <article {...pressActions('message:'+message.messageId,()=>openMessageActions(message.messageId))} className={`min-w-0 touch-pan-y select-none [-webkit-touch-callout:none] max-w-[94%] rounded-2xl px-3.5 py-2.5 sm:max-w-[82%] ${outbound
                                 ? 'rounded-br-md bg-[#1B3948]'
                                 : incomplete ? 'rounded-bl-md border border-[#F1C77A]/22 bg-[#25241F]'
                                   : 'rounded-bl-md bg-[#192635]'}`}>
@@ -1902,7 +1904,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
 
       {(messageMenu||threadMenu)&&(
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55 p-3 backdrop-blur-[2px] sm:items-center" onClick={e=>{if(e.target===e.currentTarget)closeActionMenu();}}>
-          <button type="button" tabIndex={-1} aria-label={t.close} className="absolute inset-0 cursor-default" onClick={closeActionMenu}/>
+          <button type="button" tabIndex={-1} aria-label={t.close} className="absolute inset-0 cursor-default" onPointerDown={()=>{backdropPressed.current=true;}} onClick={()=>{if(backdropPressed.current){backdropPressed.current=false;closeActionMenu();}}}/>
           <div ref={actionDialogRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={currentLang==='pt-BR'?'Ações':currentLang==='es-ES'?'Acciones':'Actions'} className="relative z-10 max-h-[min(80dvh,36rem)] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl border border-[#486070] bg-[#111E2A] p-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-2xl">
             <div className="flex items-center justify-between gap-2 border-b border-[#344B5D] pb-2">
               <h3 className="text-sm font-semibold text-[#EAF4F8]">{threadMenu?(currentLang==='pt-BR'?'Ações da conversa':currentLang==='es-ES'?'Acciones de conversación':'Conversation actions'):(currentLang==='pt-BR'?'Ações da mensagem':currentLang==='es-ES'?'Acciones del mensaje':'Message actions')}</h3>
