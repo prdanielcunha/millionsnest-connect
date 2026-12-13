@@ -3,6 +3,8 @@ import { isEcosystemNavigation } from '../routing/connectProductMenu';
 import { lumeviaActionChoice, lumeviaActionLabel, lumeviaInteractiveAction, lumeviaInteractiveReply, storedLumeviaMenu } from '../routing/lumeviaInteractive';
 import { LUMEVIA_HUMAN_REVIEW_REASON, lumeviaContinuationAllowed, lumeviaMenuChoice, lumeviaNeedsPricing, lumeviaSalesReply, lumeviaSupportContext } from '../routing/lumeviaSales';
 import { LUMEVIA_CATALOG, type LumeviaCatalog } from '../routing/lumeviaPricing';
+import type {InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
+import {supportTeamName} from '../routing/supportIntake';
 import type { WhatsAppAssistReplyService } from './whatsappAssistReplyService';
 import { additionalPublicSupportContext, parseSupportContext, supportQueueReply } from '../routing/supportIntake';
 import { createHash } from 'node:crypto';
@@ -71,6 +73,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       onSkipped?: (reason: 'human_owner' | 'human_requested' | 'thread_status' | 'service_window') => void;
       interactiveMenus?: boolean;
       readPricing?: () => Promise<LumeviaCatalog | null>;
+      findApprovedAutomatic?: (scope:{organizationId:string;product:string},question:string)=>Promise<InboxKnowledgeEntry|null>;
     },
   ) {
     this.threadService = new ConnectThreadCommandService(threadStore, now);
@@ -289,14 +292,21 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       }
       const needsPricing = useMenus && (newQuote || staleSelection) || lumeviaNeedsPricing(body, replyContext, choice);
       const catalog = dynamicMenu&&selectionCatalog!==undefined?selectionCatalog:needsPricing && this.lumevia.readPricing ? await this.lumevia.readPricing() : LUMEVIA_CATALOG;
+      let approved:InboxKnowledgeEntry|null=null;
+      if(!choice&&!action&&!newQuote&&!staleSelection&&!adEntry&&!selection&&!needsPricing&&event.messageType==='text'&&replyContext.product==='lumevia'&&replyContext.topic==='help'&&current?.mode!=='human'&&this.lumevia.findApprovedAutomatic){
+        try{approved=await this.lumevia.findApprovedAutomatic({organizationId:scope.organizationId,product:'lumevia'},body);}catch{/* Keep existing official fallback. */}
+      }
       // Recheck human ownership after I/O; do not interrupt an operator.
       const latest = await this.threadService.getThread(scope);
       if (latest?.status !== 'waiting_team' || latest.assignedTo ||
           useMenus && latest.supportContext?.product !== 'lumevia') return this.lumevia.onSkipped?.('thread_status');
+      if(approved&&latest.lastEvidenceRef!==evidenceRef)return this.lumevia.onSkipped?.('thread_status');
+      const signature=supportTeamName('lumevia','pt-BR');
+      const approvedText=approved?(approved.answer.endsWith(signature)?approved.answer:approved.answer+'\n\n'+signature):null;
       const delivery = await this.lumevia.replies.send({
         ...scope, requestId: requestKey('lumevia-sales', event.providerMessageId),
         phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
-        ...(useMenus
+        ...(approvedText?{text:approvedText}:useMenus
           ? lumeviaInteractiveReply({ text: body, context: replyContext, choice, action, active: activeMenu,
               stale: staleSelection, newQuote, catalog, recentQuote: recentQuote?.body })
           : { text: lumeviaSalesReply(body, replyContext, choice, catalog) }),

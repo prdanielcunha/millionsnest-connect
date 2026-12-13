@@ -137,3 +137,19 @@ import {inboxAudioMime,inboxAudioPayload,INBOX_AUDIO_MAX_BYTES} from '../core/cl
  assert.equal(result.selectedMessage?.audioTranscript,'Quero um orçamento.');
  assert.equal(result.messages.length,1);
 }
+
+import {safeAutomaticKnowledge,exactAutomaticKnowledge,inboxKnowledgeQuestionKey} from '../core/knowledge/inboxKnowledge';
+{
+ const question='É possível compartilhar o convite por mensagem?',answer='O convite digital pode ser compartilhado por mensagem.';
+ const entry={id:'a',question,answer,autoReply:true,createdAt:'2026-12-01T00:00:00Z',validUntil:'2027-03-01T00:00:00Z'};
+ const time=Date.parse('2026-12-13');
+ assert.equal(safeAutomaticKnowledge(question,answer),true);
+ assert.equal(inboxKnowledgeQuestionKey('É possível?'),'e possivel');
+ assert.equal(exactAutomaticKnowledge([entry],question,time)?.id,'a');
+ assert.equal(exactAutomaticKnowledge([{...entry,autoReply:false}],question,time),null);
+ assert.equal(exactAutomaticKnowledge([entry,{...entry,id:'b'}],question,time),null);
+ assert.equal(exactAutomaticKnowledge([entry],question,Date.parse('2027-04-01')),null);
+ assert.equal(exactAutomaticKnowledge([entry],'É possível compartilhar o convite por email?',time),null);
+ assert.equal(safeAutomaticKnowledge('Qual o preço do convite?','O preço é combinado com a equipe.'),false);
+ assert.equal(safeAutomaticKnowledge(question,'O convite custa R$ 200 e será entregue amanhã.'),false);
+}

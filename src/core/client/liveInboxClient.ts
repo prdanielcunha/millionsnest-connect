@@ -103,7 +103,7 @@ export class LiveInboxClient {
     const r=await this.request('/api/core/inbox/threads/'+encodeURIComponent(conversationId)+'/knowledge?organizationId='+encodeURIComponent(this.session.expectedOrganizationId),{headers:this.headers(),cache:'no-store'});
     const body=await parse(r);return Array.isArray(body.entries)?body.entries:[];
   }
-  async changeKnowledge(conversationId:string,change:{action:'approve';question:string;answer:string;messageId:string;reviewed:true}|{action:'revoke';id:string}){
+  async changeKnowledge(conversationId:string,change:{action:'approve';question:string;answer:string;messageId:string;reviewed:true;autoReply?:boolean}|{action:'revoke';id:string}){
     return parse(await this.request('/api/core/inbox/threads/'+encodeURIComponent(conversationId)+'/knowledge',{method:'POST',headers:{...this.headers(),'Content-Type':'application/json'},body:JSON.stringify({organizationId:this.session.expectedOrganizationId,...change})}));
   }
 

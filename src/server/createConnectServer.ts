@@ -323,7 +323,8 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
         : null;
 
       if (messageStore) {
-        inboxKnowledgeHandler=createInboxKnowledgeHandler({contextProvider:inboxContextProvider,threadStore:gatedStore,messageStore,store:new FirestoreInboxKnowledgeStore({projectId,fetchImpl:options.fetchImpl})});
+        const knowledgeStore=new FirestoreInboxKnowledgeStore({projectId,fetchImpl:options.fetchImpl});
+        inboxKnowledgeHandler=createInboxKnowledgeHandler({contextProvider:inboxContextProvider,threadStore:gatedStore,messageStore,store:knowledgeStore});
         // Default-off privacy gate. The operator must first configure Firestore
         // TTL on expiresAt and explicitly confirm retention before enabling.
         const contactProfilesEnabled =
@@ -431,6 +432,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
               assistReplyService && env.CONNECT_SUPPORT_DRAFT_ENABLED === 'true' ? {
                 replies: assistReplyService,
                 interactiveMenus: true,
+                findApprovedAutomatic:(scope,question)=>knowledgeStore.findAutomatic(scope,question),
                 onFailure: reason => logger.warn?.('CONNECT_LUMEVIA_SALES_REPLY_FAILED', { reason }),
                 onSent: () => logger.info('CONNECT_LUMEVIA_SALES_REPLY_SENT'),
                 onSkipped: reason => logger.info('CONNECT_LUMEVIA_SALES_REPLY_SKIPPED', { reason }),
@@ -532,7 +534,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                 productRouting = new WhatsAppProductRouting({
                   registry, routes: musicDialogue, musicDialogueEnabled: true,
                   messages: messageStore, threads: gatedStore, replies: assistReplyService,
-                  directory: operatorDirectory, owners, settingsStore, originSecret: env.CONNECT_SUPPORT_ORIGIN_SECRET,
+                  directory: operatorDirectory, owners, settingsStore, findApprovedAutomatic:(scope,question)=>knowledgeStore.findAutomatic(scope,question), originSecret: env.CONNECT_SUPPORT_ORIGIN_SECRET,
                 });
                 if (env.CONNECT_SUPPORT_ORIGIN_SECRET && env.CONNECT_SUPPORT_ORIGIN_SECRET.length >= 32) {
                   supportOriginHandler = createSupportOriginHttpHandler(inboxContextProvider, env.CONNECT_SUPPORT_ORIGIN_SECRET);

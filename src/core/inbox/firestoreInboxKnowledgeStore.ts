@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {GoogleMetadataAccessTokenProvider,type ConnectRuntimeAccessTokenProvider} from './firestoreThreadStore';
-import {knowledgeText,type InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
+import {knowledgeText,inboxKnowledgeQuestionKey,safeAutomaticKnowledge,exactAutomaticKnowledge,type InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
 type Scope={organizationId:string;product:string};
 const segment=(x:string)=>{if(!x||x.length>180||x==='.'||x==='..'||/[\/\\]/.test(x))throw Error('KNOWLEDGE_SCOPE_INVALID');return encodeURIComponent(x);};
 const str=(x:string)=>({stringValue:x});
@@ -20,7 +20,7 @@ export class FirestoreInboxKnowledgeStore {
   private entry(d:any,scope:Scope):InboxKnowledgeEntry|null{
     if(read(d,'organizationId')!==scope.organizationId||read(d,'product')!==scope.product||read(d,'status')!=='approved')return null;
     const id=read(d,'id'),question=knowledgeText(read(d,'question'),500),answer=knowledgeText(read(d,'answer'),2000),createdAt=read(d,'createdAt'),validUntil=read(d,'validUntil');
-    return /^[a-f0-9]{64}$/.test(id)&&question&&answer&&Date.parse(validUntil)>Date.now()?{id,question,answer,createdAt,validUntil}:null;
+    return /^[a-f0-9]{64}$/.test(id)&&question&&answer&&Date.parse(validUntil)>Date.now()?{id,question,answer,createdAt,validUntil,...(d.fields?.autoReply?.booleanValue===true?{autoReply:true}:{})}:null;
   }
   async list(scope:Scope):Promise<InboxKnowledgeEntry[]>{
     const r=await this.req(this.parent(scope)+':runQuery',{method:'POST',body:JSON.stringify({structuredQuery:{from:[{collectionId:'approvedKnowledge'}],orderBy:[{field:{fieldPath:'createdAt'},direction:'DESCENDING'}],limit:100}})});
@@ -28,16 +28,23 @@ export class FirestoreInboxKnowledgeStore {
     const rows=await r.json();if(!Array.isArray(rows))throw Error('KNOWLEDGE_READ_UNAVAILABLE');
     return rows.map(x=>this.entry(x.document,scope)).filter((x):x is InboxKnowledgeEntry=>Boolean(x));
   }
-  async approve(scope:Scope,input:{question:string;answer:string;actorUid:string}){
+  async findAutomatic(scope:Scope,question:string):Promise<InboxKnowledgeEntry|null>{
+    if(!safeAutomaticKnowledge(question,'Resposta pública de referência.'))return null;
+    const r=await this.req(this.parent(scope)+':runQuery',{method:'POST',signal:AbortSignal.timeout(2500),body:JSON.stringify({structuredQuery:{from:[{collectionId:'approvedKnowledge'}],where:{fieldFilter:{field:{fieldPath:'questionKey'},op:'EQUAL',value:str(inboxKnowledgeQuestionKey(question))}},limit:20}})});
+    if(!r.ok)throw Error('KNOWLEDGE_READ_UNAVAILABLE');
+    const rows=await r.json();if(!Array.isArray(rows)||rows.length>=20)return null;
+    return exactAutomaticKnowledge(rows.map(x=>this.entry(x.document,scope)).filter((x):x is InboxKnowledgeEntry=>Boolean(x)),question);
+  }
+  async approve(scope:Scope,input:{question:string;answer:string;actorUid:string;autoReply?:boolean}){
     const question=knowledgeText(input.question,500),answer=knowledgeText(input.answer,2000);
-    if(!question||!answer)throw Error('KNOWLEDGE_TEXT_INVALID');
+    if(!question||!answer||input.autoReply===true&&!safeAutomaticKnowledge(question,answer))throw Error('KNOWLEDGE_TEXT_INVALID');
     const id=createHash('sha256').update(JSON.stringify([scope.organizationId,scope.product,question,answer])).digest('hex');
     const createdAt=new Date().toISOString(),validUntil=new Date(Date.now()+90*86400000).toISOString();
-    const entry={id,question,answer,createdAt,validUntil};
+    const entry={id,question,answer,createdAt,validUntil,...(input.autoReply===true?{autoReply:true}:{})};
     const path=this.parent(scope)+'/approvedKnowledge/'+id;
-    const r=await this.req(path+'?currentDocument.exists=false',{method:'PATCH',body:JSON.stringify({fields:Object.fromEntries(Object.entries({...entry,...scope,status:'approved',actorUid:input.actorUid}).map(([k,v])=>[k,str(v)]))})});
+    const r=await this.req(path+'?currentDocument.exists=false',{method:'PATCH',body:JSON.stringify({fields:Object.fromEntries(Object.entries({...entry,...scope,status:'approved',actorUid:input.actorUid,questionKey:inboxKnowledgeQuestionKey(question)}).map(([k,v])=>[k,typeof v==='boolean'?{booleanValue:v}:str(v)]))})});
     if(r.ok)return entry;
-    if(r.status===409||r.status===412){const existing=await this.req(path);if(existing.ok){const parsed=this.entry(await existing.json(),scope);if(parsed&&parsed.question===question&&parsed.answer===answer)return parsed;}}
+    if(r.status===409||r.status===412){const existing=await this.req(path);if(existing.ok){const parsed=this.entry(await existing.json(),scope);if(parsed&&parsed.question===question&&parsed.answer===answer&&Boolean(parsed.autoReply)===Boolean(input.autoReply))return parsed;}}
     throw Error('KNOWLEDGE_WRITE_UNAVAILABLE');
   }
   async revoke(scope:Scope,id:string){

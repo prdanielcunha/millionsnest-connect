@@ -1,4 +1,4 @@
-export type InboxKnowledgeEntry={id:string;question:string;answer:string;createdAt:string;validUntil:string};
+export type InboxKnowledgeEntry={id:string;question:string;answer:string;createdAt:string;validUntil:string;autoReply?:boolean};
 export function knowledgeText(value:unknown,max:number):string {
   if(typeof value!=='string')return '';
   const text=value.trim();
@@ -34,4 +34,21 @@ export function findInboxKnowledgeCandidates(messages:readonly import('../client
    if(seen.has(key))continue;seen.add(key);result.push({sourceId:m.messageId,question,answer});
  }
  return result;
+}
+
+/** Exact, conservative reuse only. Previously approved suggestions never become automatic. */
+export function inboxKnowledgeQuestionKey(value:string){
+ return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[?!.,;:]+/g,' ').replace(/\s+/g,' ').trim();
+}
+export function safeAutomaticKnowledge(question:string,answer:string){
+ const q=knowledgeText(question,500),a=knowledgeText(answer,800);
+ if(!q||!a||q.length<12||a.length<20||!q.includes('?'))return false;
+ const combined=inboxKnowledgeQuestionKey(q+' '+a);
+ return !/[0-9@$€£]|\b(?:precos?|valores?|valor|custa|custos?|orcamento|desconto|promocao|pagamento|pagar|pix|cartao|parcelas?|prazos?|urgente|datas?|garantia|reembolso|cancel\w*|pedido|encomenda|conta|senha|login|token|codigo|cpf|rg|endereco|telefone|email|meu|minha|atendente|human[oa]|pare|parar|price|cost|quote|refund|payment|discount|deadline|password|account|order|my|human|stop|precio|pago|cuenta|contrasena|plazo|mi)\b/i.test(combined);
+}
+export function exactAutomaticKnowledge(entries:readonly InboxKnowledgeEntry[],question:string,now=Date.now()):InboxKnowledgeEntry|null{
+ const key=inboxKnowledgeQuestionKey(question);
+ if(!key||!safeAutomaticKnowledge(question,'Resposta pública de referência.'))return null;
+ const matches=entries.filter(e=>e.autoReply===true&&Date.parse(e.validUntil)>now&&inboxKnowledgeQuestionKey(e.question)===key&&safeAutomaticKnowledge(e.question,e.answer));
+ return matches.length===1?matches[0]:null;
 }

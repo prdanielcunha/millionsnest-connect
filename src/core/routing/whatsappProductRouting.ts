@@ -16,6 +16,7 @@ import { connectProductMenu, isEcosystemNavigation, parseConnectMenu, connectMen
 import { lumeviaInteractiveReply } from './lumeviaInteractive';
 import type { WhatsAppInteractive } from '../channels/metaWhatsAppProvider';
 import { publicProductSupportReply } from '../agents/productAgentProfiles';
+import type {InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
 import { defaultAgentSettings, type ProductAgentSettings, type ProductAgentSettingsStore } from '../agents/productAgentSettings';
 
 /** Runs only after durable signed-Meta ingestion; route hints cannot authorize domain data. */
@@ -26,6 +27,7 @@ export class WhatsAppProductRouting {
     threads: ConnectThreadStore; replies: Pick<WhatsAppAssistReplyService, 'send'>;
     directory: ConnectInboxOperatorDirectory; owners?: Partial<Record<ConnectProduct, string>>;
     settingsStore?: ProductAgentSettingsStore;
+    findApprovedAutomatic?: (scope:{organizationId:string;product:string},question:string)=>Promise<InboxKnowledgeEntry|null>;
     originSecret?: string; now?: () => Date; musicDialogueEnabled?: boolean;
   }) { this.commands = new ConnectThreadCommandService(options.threads, options.now); }
   async route(events: WhatsAppNormalizedEvent[]): Promise<WhatsAppNormalizedEvent[]> {
@@ -284,6 +286,22 @@ export class WhatsAppProductRouting {
         const answer = publicProductSupportReply(product, clean, localeFromText(rawQuestion), settings);
         if (answer) {
           if (await send(`product-agent-${id}`, answer)) await this.commands.waitForPerson({ ...scope, requestId: `wa-20-product-agent-${id}`, evidenceRef, reasonCode: `product_${product}_public_support_v1_answered` });
+          continue;
+        }
+      }
+      // Public official/domain answers above always take precedence. Only a separately
+      // approved exact FAQ can be sent; do not override human ownership or signed/menu intents.
+      if(settings?.enabled&&decision.kind==='route'&&product==='musicscale'&&thread.supportContext?.product==='musicscale'&&thread.supportContext.topic==='help'&&event.messageType==='text'&&!menuEntry&&!selected&&!musicHuman&&!event.interactiveReply&&this.options.findApprovedAutomatic){
+        let entry:InboxKnowledgeEntry|null=null;
+        try{entry=await this.options.findApprovedAutomatic({organizationId:scope.organizationId,product},clean);}catch{/* Existing fallback remains authoritative. */}
+        if(entry){
+          const latest=await this.options.threads.load(scope);
+          if(latest?.lastEvidenceRef===evidenceRef&&latest.mode!=='human'&&!latest.assignedTo&&latest.supportContext?.product===product&&!['resolved','archived'].includes(latest.status)){
+            const signature=supportTeamName(product,locale);
+            const answer=entry.answer.endsWith(signature)?entry.answer:entry.answer+'\n\n'+signature;
+            if(await send('product-approved-'+id,answer))await this.commands.waitForPerson({...scope,requestId:'wa-20-product-approved-'+id,evidenceRef,reasonCode:'approved_public_faq'});
+            continue;
+          }
           continue;
         }
       }
