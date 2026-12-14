@@ -1308,7 +1308,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     }
   };
 
-  const secondaryFilter = filter === 'open' ? t.open : filter === 'read' ? ui.read : filter === 'resolved' ? t.resolved : null;
+  const secondaryFilter = filter === 'waiting_team' ? ui.pending : filter === 'open' ? t.open : filter === 'read' ? ui.read : filter === 'resolved' ? t.resolved : null;
   const headerAction = selected?.status === 'resolved' ? 'reopen' : selected?.assignedTo ? 'resolve' : 'assign';
   const HeaderActionIcon = headerAction === 'reopen' ? RotateCcw : headerAction === 'assign' ? UserPlus : CheckCircle2;
   const contextTabs = [
@@ -1595,27 +1595,27 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                 {([
                   ['all', t.all],
                   ['unread', ui.unread],
-                  ['waiting_team', ui.pending],
                 ] as const).map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => {setFilter(id);setOwnershipFilter('all');}}
-                    aria-pressed={filter === id}
+                    aria-pressed={filter === id && ownershipFilter !== 'mine'}
                     disabled={id === 'unread' && !readStatusReady}
-                    className={`connect-inbox-filter connect-focus min-h-10 min-w-0 flex-1 whitespace-nowrap rounded-lg px-1 text-xs font-semibold transition disabled:opacity-40 ${filter === id
+                    className={`connect-inbox-filter connect-focus min-h-10 min-w-0 flex-1 whitespace-nowrap rounded-lg px-1 text-xs font-semibold transition disabled:opacity-40 ${filter === id && ownershipFilter !== 'mine'
                       ? 'bg-[#1D3846] text-[#C2F5FC]'
                       : 'text-[#A1B0C1] hover:bg-white/[0.06] hover:text-[#F4F3FA]'}`}
                   >
                     {label}{(id==='all'||id==='unread'&&readStatusReady)?<span className="connect-filter-count" title={currentLang==='pt-BR'?'Conversas carregadas':currentLang==='es-ES'?'Conversaciones cargadas':'Loaded conversations'}>{id==='all'?loadedQueue.length:loadedUnread}</span>:null}
                   </button>
                 ))}
+                <button type="button" aria-pressed={ownershipFilter==='mine'} onClick={()=>{setOwnershipFilter(x=>x==='mine'?'all':'mine');setFilter('all');setFollowUpOnly(false);setSalesFilter('');}} aria-label={currentLang==='pt-BR'?'Atribuídas a mim':currentLang==='es-ES'?'Asignadas a mí':'Assigned to me'} className="connect-focus connect-mine-filter connect-inbox-filter min-w-0 flex-1"><span>{currentLang==='pt-BR'?'Comigo':currentLang==='es-ES'?'Conmigo':'Mine'}</span><span className="connect-filter-count">{loadedQueue.filter(item=>item.assignedTo?.type==='user'&&item.assignedTo.ref===session.context.user.uid).length}</span></button>
                 <label className={`relative grid h-10 min-w-9 shrink-0 place-items-center rounded-lg focus-within:ring-2 focus-within:ring-[#B49AFF] ${secondaryFilter ? 'bg-[#1D3846] text-[#C2F5FC]' : 'text-[#A1B0C1] hover:bg-white/[0.06]'}`} title={ui.filter}>
                   <ListFilter size={16} aria-hidden="true" />
                   <select
                     aria-label={ui.filter}
                     value={filter}
-                    onChange={event => setFilter(event.target.value as ConversationFilter)}
+                    onChange={event => {setFilter(event.target.value as ConversationFilter);setOwnershipFilter('all');}}
                     className="absolute inset-0 size-full cursor-pointer opacity-0"
                   >
                     <option value="all">{t.all}</option>
@@ -1627,7 +1627,6 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   </select>
                 </label>
               </div>
-              <button type="button" aria-pressed={ownershipFilter==='mine'} onClick={()=>{setOwnershipFilter(x=>x==='mine'?'all':'mine');setFilter('all');setFollowUpOnly(false);setSalesFilter('');}} className="connect-focus connect-mine-filter"><UserRound size={14}/>{currentLang==='pt-BR'?'Atribuídas a mim':currentLang==='es-ES'?'Asignadas a mí':'Assigned to me'}<span className="connect-filter-count">{loadedQueue.filter(item=>item.assignedTo?.type==='user'&&item.assignedTo.ref===session.context.user.uid).length}</span></button>
               {secondaryFilter && <p className="mt-2 text-xs font-medium text-[#B9E9F0]">{secondaryFilter}</p>}
               {!readStatusReady && conversations.length > 0 && <p className="mt-2 text-[11px] text-[#93A5B8]">{currentLang === 'pt-BR' ? 'Status de leitura indisponível.' : currentLang === 'es-ES' ? 'Estado de lectura no disponible.' : 'Read status unavailable.'}</p>}
               {query.trim().length >= 2 && (
