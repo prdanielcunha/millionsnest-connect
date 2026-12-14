@@ -290,6 +290,17 @@ test('33. Cabeçalho live compacto e dock não flutuante', () => {
   checkMatch(css, /env\(safe-area-inset-bottom\)/);
 });
 
+test('34. Menu moderno mantém pesquisa, navegação autorizada e preferências opcionais', () => {
+  const drawer = readSrc('components/layout/MobileNavigationDrawer.tsx');
+  const shell = readSrc('components/layout/Shell.tsx');
+  const css = readSrc('index.css');
+  checkMatch(drawer, /const matches[^=]*=navItems\.filter/);
+  checkMatch(drawer, /connect-drawer-profile/);
+  checkMatch(drawer, /<details className="connect-drawer-preferences"/);
+  checkMatch(drawer, /onNavigate\(item.id\);onClose\(\)/);
+  checkMatch(shell, /filter\(item=>item.id==='more'\|\|visibleLiveRouteIds.has\(item.id\)\)/);
+  checkMatch(css, /\.connect-drawer-scroll\{min-height:0;flex:1;overflow:auto/);
+});
 console.log(`\nTests completed: ${passed} passed, ${failed} failed. Assertions: ${assertionCount}`);
 
 if (failed > 0 || assertionCount === 0) {
