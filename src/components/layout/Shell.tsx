@@ -529,7 +529,7 @@ export const Shell: React.FC<ShellProps> = ({
       </div>
 
       {isLive && (
-        <nav className="connect-bottom-nav relative z-30 mx-auto mb-[max(.75rem,env(safe-area-inset-bottom))] grid w-[calc(100%-1.5rem)] max-w-md shrink-0 grid-cols-4 rounded-[18px] border border-[#3B364D] bg-[#15141E]/95 p-1.5 shadow-[0_24px_70px_rgba(0,0,0,.5)] backdrop-blur-2xl lg:hidden" aria-label="Navegação rápida">
+        <nav className="connect-bottom-nav connect-native-dock relative z-30 grid w-full shrink-0 grid-cols-4 lg:hidden" aria-label="Navegação rápida">
           {[
             { id: 'overview', label: mobileLabels[currentLang].home, icon: LayoutDashboard, action: () => onNavigate('overview') },
             { id: 'inbox', label: mobileLabels[currentLang].conversations, icon: MessageSquare, action: () => onNavigate('inbox') },
@@ -550,9 +550,9 @@ export const Shell: React.FC<ShellProps> = ({
                 type="button"
                 onClick={item.action}
                 aria-current={isActive ? 'page' : undefined}
-                className={`connect-focus flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-[13px] px-1 text-[11px] font-medium transition ${isActive ? 'bg-[#302447]/80 text-white' : 'text-[#9895AA]'}`}
+                className="connect-focus connect-dock-item flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition"
               >
-                <Icon className={`h-4 w-4 ${isActive ? 'text-[#B49AFF]' : ''}`} />
+                <span className="connect-dock-icon"><Icon className="h-5 w-5" /></span>
                 <span className="max-w-full truncate">{item.label}</span>
               </button>
             );
