@@ -334,6 +334,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
   const [homeNotice, setHomeNotice] = useState('');
   const [homeLoadFailed, setHomeLoadFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [contextExpanded, setContextExpanded] = useState(false);
   const contextRef = useRef<HTMLElement>(null);
   const ui = ({ 'pt-BR': { today:'Seu dia', now:'Para resolver agora', items:'Itens neste painel', next:'A seguir', showAll:'Ver todos', showLess:'Ver menos', details:'Ver contexto', inbox:'Abrir conversas', more:'Mais ações', partial:'Alguns dados não puderam ser carregados.', unknown:'Origem não identificada', ask:'Pergunte ao Connect', loading:'Carregando seu dia', queue:'Conversas', follow:'Oportunidades', other:'Outros', allClear:'Nenhuma pendência encontrada neste painel.' }, 'en-US': {today:'Your day',now:'Needs action now',items:'Items on this screen',next:'Up next',showAll:'Show all',showLess:'Show less',details:'View context',inbox:'Open conversations',more:'More actions',partial:'Some data could not be loaded.',unknown:'Unknown source',ask:'Ask Connect',loading:'Loading your day',queue:'Conversations',follow:'Opportunities',other:'Other',allClear:'No pending items found on this screen.'}, 'es-ES': {today:'Tu día',now:'Para resolver ahora',items:'Elementos en este panel',next:'A continuación',showAll:'Ver todos',showLess:'Ver menos',details:'Ver contexto',inbox:'Abrir conversaciones',more:'Más acciones',partial:'No se pudieron cargar algunos datos.',unknown:'Origen no identificado',ask:'Pregunta a Connect',loading:'Cargando tu día',queue:'Conversaciones',follow:'Oportunidades',other:'Otros',allClear:'No hay pendientes en este panel.'} } as const)[currentLang];
 
@@ -530,7 +531,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
   const remaining = filteredItems.slice(1);
   const visibleItems = expanded ? remaining : remaining.slice(0, 3);
   const chooseFilter = (id: typeof filter) => { setFilter(id); setExpanded(false); };
-  const viewContext = (item: AttentionItem) => { setSelectedId(item.id); contextRef.current?.scrollIntoView({ block: 'nearest' }); };
+  const viewContext = (item: AttentionItem) => { setSelectedId(item.id); setContextExpanded(true); requestAnimationFrame(() => contextRef.current?.scrollIntoView({ block: 'nearest' })); };
   const itemIcon = (item: AttentionItem) => item.kind === 'conversation' ? MessageSquareText : item.kind === 'commercial' ? Briefcase : item.kind === 'operation' ? Workflow : Sparkles;
   const itemName = (item: AttentionItem) => item.personLabel || item.meta || item.title;
   const itemSource = (item: AttentionItem) => item.kind === 'conversation' ? item.sourceLabel || ui.unknown : item.badge;
@@ -549,6 +550,21 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
       {homeNotice && <div role="status" className="cn-day-notice">{homeNotice}</div>}
       {homeLoadFailed && <div role="status" className="cn-day-notice"><CircleAlert size={18}/>{ui.partial}</div>}
 
+      <section className="cn-apps" aria-label={t.apps}>
+        <div className="cn-section-heading"><h2>{t.apps}</h2></div>
+        {shownApps.length > 0 ? <div className="cn-app-rail">
+          {shownApps.map(app => {
+            const Icon = app.icon;
+            return <button key={app.id} type="button" disabled={!apps.has(app.id)} onClick={() => performNavigate('assist')} className="cn-app-chip connect-focus" title={app.description}>
+              <span className="cn-app-icon"><Icon size={17}/></span><span><strong>{app.label}</strong><small>{app.description}</small></span><ChevronRight size={14}/>
+            </button>;
+          })}
+        </div> : <p className="cn-app-unavailable">{t.appUnavailable}</p>}
+        <button type="button" onClick={() => performNavigate('assist')} className="cn-intelligence connect-focus">
+          <span className="cn-intelligence-icon"><Sparkles size={22}/></span><span><strong>{ui.ask}</strong><small>{t.askPlaceholder}</small></span><ArrowRight size={18}/>
+        </button>
+        <p className="cn-access-hint">{t.accessHint}</p>
+      </section>
       <section className="cn-overview" aria-label={ui.today}>
         <div className="cn-summary">
           <span>{ui.items}</span>
@@ -606,8 +622,8 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
           </>}
         </section>
 
-        <aside className="cn-context" ref={contextRef} aria-label={t.context}>
-          <div className="cn-context-head"><CircleAlert size={17}/><h2>{t.context}</h2></div>
+        <aside className="cn-context" data-expanded={contextExpanded} ref={contextRef} aria-label={t.context}>
+          <div className="cn-context-head"><CircleAlert size={17}/><h2>{t.context}</h2><button type="button" className="cn-context-dismiss connect-focus" onClick={() => setContextExpanded(false)} aria-label={currentLang==='pt-BR'?'Fechar contexto':currentLang==='es-ES'?'Cerrar contexto':'Close context'}>×</button></div>
           {!selected ? <p>{t.noSelection}</p> : <>
             <h3>{selected.title}</h3><p>{selected.meta}</p>
             <dl><div><dt>{t.organization}</dt><dd>{organizationName}</dd></div><div><dt>{t.source}</dt><dd>{itemSource(selected)}</dd></div></dl>
@@ -618,91 +634,15 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
         </aside>
       </div>
 
-      <section className="connect-surface rounded-[14px] p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-[#F4F3FA]">{t.apps}</h2>
-          <span className="text-[9px] uppercase tracking-[.12em] text-[#9692A8]">{t.realData}</span>
-        </div>
-
-        {shownApps.length > 0 ? (
-          <div className="mt-3 grid gap-2 md:grid-cols-3">
-          {shownApps.map((app) => {
-            const Icon = app.icon;
-            const isAvailable = apps.has(app.id);
-            return (
-              <button
-                key={app.id}
-                type="button"
-                disabled={!isAvailable}
-                onClick={() => performNavigate('assist')}
-                title={!isAvailable ? t.appUnavailable : undefined}
-                className="connect-focus flex min-h-[62px] items-center gap-3 rounded-[10px] border border-[#373346] bg-[#15141E]/55 px-3.5 text-left transition hover:border-[#3D566D] hover:bg-[#111C2A] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-[#B49AFF]/18 bg-[#302447] text-[#B49AFF]">
-                  <Icon size={16} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs font-semibold text-[#E7EEF4]">{app.label}</span>
-                  <span className="mt-0.5 block truncate text-[10px] text-[#6F8297]">{app.description}</span>
-                </span>
-                <ChevronRight size={14} className="shrink-0 text-[#62768A]" />
-              </button>
-            );
+      {['ceo', 'organization_admin'].includes(profile) && <section className="cn-operations">
+        <div className="cn-section-heading"><h2>{t.operation}</h2><ShieldCheck size={18}/></div>
+        <div className="cn-operation-grid">
+          {[{route:'channels',label:t.channels,icon:Radio},{route:'agents',label:t.agents,icon:Users},{route:'automations',label:t.automations,icon:Workflow}].map(item => {
+            const Icon = item.icon;
+            return <button key={item.route} type="button" onClick={() => performNavigate(item.route)} className="cn-operation-button connect-focus"><Icon size={22}/><strong>{item.label}</strong><small>{t.state}</small></button>;
           })}
-          </div>
-        ) : (
-          <div className="mt-3 rounded-[10px] border border-dashed border-[#373346] px-4 py-6 text-center text-[11px] text-[#9692A8]">
-            {t.appUnavailable}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => performNavigate('assist')}
-          className="connect-focus mt-3 flex min-h-11 w-full items-center gap-3 rounded-[10px] border border-[#373346] bg-[#0A121C] px-3.5 text-left text-xs text-[#9895AA] transition hover:border-[#3C5369] hover:text-[#AAB9C8]"
-        >
-          <Sparkles size={15} className="shrink-0 text-[#B49AFF]" />
-          <span className="flex-1">{t.askPlaceholder}</span>
-          <ArrowRight size={14} />
-        </button>
-        <div className="mt-2 px-1 text-[9px] text-[#536679]">{t.accessHint}</div>
-      </section>
-
-      {['ceo', 'organization_admin'].includes(profile) && (
-        <section className="connect-surface rounded-[14px] px-4 py-3.5 sm:px-5">
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-            <div className="flex min-w-[180px] items-center gap-2">
-              <ShieldCheck size={16} className="text-[#8FA6BB]" />
-              <div>
-                <div className="text-xs font-semibold text-[#E7EEF4]">{t.operation}</div>
-                <div className="mt-0.5 text-[9px] text-[#627589]">{t.operationHint}</div>
-              </div>
-            </div>
-            <div className="grid flex-1 gap-2 sm:grid-cols-3">
-              {[
-                { route: 'channels', label: t.channels, icon: Radio },
-                { route: 'agents', label: t.agents, icon: Users },
-                { route: 'automations', label: t.automations, icon: Workflow },
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.route}
-                    type="button"
-                    onClick={() => performNavigate(item.route)}
-                    className="connect-focus flex min-h-10 items-center gap-2 rounded-[9px] border border-[#373346] bg-[#15141E]/55 px-3 text-left transition hover:bg-[#13202E]"
-                  >
-                    <Icon size={14} className="text-[#85A0B7]" />
-                    <span className="flex-1 text-[11px] font-medium text-[#C6D1DB]">{item.label}</span>
-                    <span className="text-[9px] text-[#607489]">{t.state}</span>
-                    <ChevronRight size={12} className="text-[#5B6E82]" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>}
     </main>
   );
 };

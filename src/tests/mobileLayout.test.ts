@@ -290,6 +290,23 @@ test('33. Cabeçalho live compacto e dock não flutuante', () => {
   checkMatch(css, /env\(safe-area-inset-bottom\)/);
 });
 
+test('34. Referência visual de conversas mantém ações e conteúdo reais', () => {
+  const inbox = readSrc('features/inbox/LiveInboxPage.tsx');
+  const style = readSrc('features/inbox/inbox-reference.css');
+  checkMatch(inbox, /data-active=\{active\} data-unread=\{unread\}/);
+  checkMatch(inbox, /<InboxPreview client=\{client\}/);
+  checkMatch(inbox, /<InboxMessageAttachment client=\{client\}/);
+  checkMatch(inbox, /<InboxAudioRecorder/);
+  checkMatch(inbox, /void sendReply\(\)/);
+  checkMatch(inbox, /cr-contact-pane/);
+  checkMatch(style, /-webkit-line-clamp:2/);
+  checkMatch(style, /@media\(max-width:767px\)/);
+  const home = readSrc('features/live/AdaptiveHomePage.tsx');
+  checkMatch(home, /data-expanded=\{contextExpanded\}/);
+  checkMatch(home, /cn-app-rail/);
+  checkMatch(home, /cn-operation-grid/);
+});
+
 console.log(`\nTests completed: ${passed} passed, ${failed} failed. Assertions: ${assertionCount}`);
 
 if (failed > 0 || assertionCount === 0) {
