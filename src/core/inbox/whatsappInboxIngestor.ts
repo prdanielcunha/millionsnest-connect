@@ -231,8 +231,15 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const queuedLumevia = current?.status === 'waiting_team' && current.supportContext?.product === 'lumevia';
     const unownedQuote = newQuote && withinServiceWindow && !current?.assignedTo && current?.status !== 'archived' &&
       current?.status !== 'waiting_person';
-    const choice = closing || action==='close' || ecosystemNavigation ? null : staleSelection ? 'menu' : lumeviaActionChoice(action) ?? (event.messageType === 'text' && !newQuote && (salesContext || queuedLumevia && !markedContext && lumeviaContinuationAllowed(body))
+    let choice = closing || action==='close' || ecosystemNavigation ? null : staleSelection ? 'menu' : lumeviaActionChoice(action) ?? (event.messageType === 'text' && !newQuote && (salesContext || queuedLumevia && !markedContext && lumeviaContinuationAllowed(body))
       ? lumeviaMenuChoice(body) : null);
+    // Free-text replies to the short commercial welcome must not become a dead end.
+    // Keep explicit other-app navigation, stale selections, acknowledgments and human ownership intact.
+    if (!choice && activeMenu === 'welcome' && queuedLumevia && usePrevious &&
+        event.messageType === 'text' && !closing && !newQuote && !selection &&
+        incomingText.trim() && !/^(?:obrigad[oa]|valeu|ok|certo|entendi|beleza|t[aá] bom|👍|🙏)[.!\s]*$/iu.test(incomingText.trim())) {
+      choice = 'human';
+    }
     const canCheckHandoff = (unownedQuote || choice) && current?.mode === 'human' && current.status !== 'resolved';
     const humanRequested = canCheckHandoff && await this.humanReviewActive(scope, {
       sameProduct: current?.supportContext?.product === 'lumevia',
