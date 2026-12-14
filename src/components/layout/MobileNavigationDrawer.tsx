@@ -135,11 +135,11 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
       {/* Drawer */}
       <div
         ref={dialogRef}
-        className="relative flex flex-col w-[86%] max-w-sm h-full bg-[#0B1018] border-r border-[#2B3A4D] shadow-2xl animate-in slide-in-from-left duration-200"
+        className="relative flex flex-col w-[86%] max-w-sm h-full bg-[#101017] border-r border-[#373346] shadow-2xl animate-in slide-in-from-left duration-200"
       >
         {/* Header - added pt-[env(safe-area-inset-top)] if needed, but usually safe area is outside. Let's add it to the wrapper if needed, but typically browsers handle top safe area on fixed full-height elements. Let's just add safe-area insets. */}
         <div className="pt-[env(safe-area-inset-top)] flex flex-col h-full">
-          <div className="h-14 px-2 border-b border-[#27394B] flex items-center justify-between shrink-0">
+          <div className="h-14 px-2 border-b border-[#302E40] flex items-center justify-between shrink-0">
             <div className="flex items-center pl-2">
               <BrandLogo layout="horizontal" surface="dark" size="drawerWordmark" />
             </div>
@@ -147,7 +147,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
               ref={closeBtnRef}
               type="button"
               onClick={onClose}
-              className="w-11 h-11 flex items-center justify-center text-gray-400 hover:text-white rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#66D9EF]/60"
+              className="w-11 h-11 flex items-center justify-center text-gray-400 hover:text-white rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B49AFF]/60"
               aria-label={t.drawer.close}
             >
               <X className="w-6 h-6" />
@@ -157,16 +157,16 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
           {/* Scrollable Content */}
           <div className="flex-1 overflow-y-auto">
             {/* User & Org Context */}
-            <div className="p-4 border-b border-[#27394B] space-y-4">
+            <div className="p-4 border-b border-[#302E40] space-y-4">
               <div className="flex items-center gap-3">
                 {context.user.avatarUrl ? (
                   <img
                     src={context.user.avatarUrl}
                     alt={context.user.name}
-                    className="w-10 h-10 rounded-full border border-[#66D9EF]/30 object-cover"
+                    className="w-10 h-10 rounded-full border border-[#B49AFF]/30 object-cover"
                   />
                 ) : (
-                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#66D9EF]/25 bg-[#163442] text-xs font-bold text-[#A9EEF8]">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#B49AFF]/25 bg-[#302447] text-xs font-bold text-[#A9EEF8]">
                     {context.user.name.slice(0, 2).toUpperCase()}
                   </div>
                 )}
@@ -174,7 +174,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                   <span className="text-sm font-semibold text-gray-200 truncate">
                     {context.user.name}
                   </span>
-                  <span className="text-[11px] text-[#66D9EF] font-mono truncate">
+                  <span className="text-[11px] text-[#B49AFF] font-mono truncate">
                     {context.user.systemRole || t.drawer.noSystemRole}
                   </span>
                 </div>
@@ -193,7 +193,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                   <select
                     value={experienceView}
                     onChange={(event) => onExperienceViewChange(event.target.value as ExperienceView)}
-                    className="min-h-11 w-full rounded-xl border border-[#27394B] bg-[#111A27] px-3 text-xs font-medium text-slate-200 outline-none focus:border-[#66D9EF]/40"
+                    className="min-h-11 w-full rounded-xl border border-[#302E40] bg-[#191923] px-3 text-xs font-medium text-slate-200 outline-none focus:border-[#B49AFF]/40"
                   >
                     {EXPERIENCE_PREVIEW_OPTIONS.map((view) => (
                       <option key={view} value={view}>{previewNames[view][currentLang]}</option>
@@ -239,13 +239,13 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                               onClose();
                             }}
                             aria-current={isActive ? 'page' : undefined}
-                            className={`w-full flex items-center gap-3 px-3 py-3 min-h-[44px] rounded-xl text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#66D9EF]/60 ${
+                            className={`w-full flex items-center gap-3 px-3 py-3 min-h-[44px] rounded-xl text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B49AFF]/60 ${
                               isActive
-                                ? 'bg-[#163442]/75 text-[#E8FBFE] ring-1 ring-[#66D9EF]/18'
+                                ? 'bg-[#302447]/75 text-[#E8FBFE] ring-1 ring-[#B49AFF]/18'
                                 : 'text-[#9FB0C2] hover:bg-white/[0.035] hover:text-[#E4ECF2]'
                             }`}
                           >
-                            <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-[#66D9EF]' : 'text-[#7890A7]'}`} />
+                            <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-[#B49AFF]' : 'text-[#A29EB5]'}`} />
                             <span className="min-w-0 flex-1 truncate text-left">{label}</span>
                             {isLive && item.status !== 'ready' && (
                               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${item.status === 'controlled' ? 'bg-[#F1C77A]/75' : 'bg-[#506277]'}`} aria-hidden="true" />
@@ -261,16 +261,16 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
           </div>
 
           {/* Footer (Languages & Version) */}
-          <div className="p-4 border-t border-[#27394B] shrink-0 space-y-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <div className="flex items-center gap-2 bg-[#111A27] border border-[#2B3A4D] rounded-lg p-1 text-xs">
+          <div className="p-4 border-t border-[#302E40] shrink-0 space-y-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="flex items-center gap-2 bg-[#191923] border border-[#373346] rounded-lg p-1 text-xs">
               {(['pt-BR', 'en-US', 'es-ES'] as LanguageCode[]).map((lang) => (
                 <button
                   key={lang}
                   type="button"
                   onClick={() => onChangeLang(lang)}
-                  className={`flex-1 py-2 min-h-[44px] rounded text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#66D9EF]/60 ${
+                  className={`flex-1 py-2 min-h-[44px] rounded text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B49AFF]/60 ${
                     currentLang === lang
-                      ? 'bg-[#163442] text-[#B8F0F8] shadow'
+                      ? 'bg-[#302447] text-[#B8F0F8] shadow'
                       : 'text-[#71859A] hover:text-[#B5C3D0]'
                   }`}
                   aria-pressed={currentLang === lang}
