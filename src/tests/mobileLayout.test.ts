@@ -266,6 +266,30 @@ test('31. Tema do workspace persistido e acessível no desktop e mobile', () => 
   checkMatch(main, /import '\.\/connect-light\.css'/);
 });
 
+test('32. Home reconstruída mantém contexto, ações e itens reais', () => {
+  const home = readSrc('features/live/AdaptiveHomePage.tsx');
+  const css = readSrc('features/live/adaptive-home-next.css');
+  checkMatch(home, /all: attentionItems\.length/);
+  checkMatch(home, /filteredItems\.slice\(1\)/);
+  checkMatch(home, /expanded \? remaining : remaining\.slice\(0, 3\)/);
+  checkMatch(home, /performNavigate\(spotlight\.route, spotlight\.targetId\)/);
+  checkMatch(home, /if \(syntheticPreview\)/);
+  checkMatch(home, /sourceLabel: conversation\.supportContext/);
+  checkMatch(home, /homeLoadFailed/);
+  checkMatch(home, /ref=\{contextRef\}/);
+  checkMatch(css, /grid-template-columns:minmax\(0,1fr\) minmax\(250px,340px\)/);
+  checkMatch(css, /@media\(max-width:900px\)/);
+});
+test('33. Cabeçalho live compacto e dock não flutuante', () => {
+  const header = readSrc('components/layout/MobileAppHeader.tsx');
+  const shell = readSrc('components/layout/Shell.tsx');
+  const css = readSrc('index.css');
+  checkMatch(header, /\{!isLive && <div className="h-12/);
+  checkMatch(shell, /connect-native-dock relative/);
+  checkMatch(css, /\.connect-native-dock\{border:0;border-top:/);
+  checkMatch(css, /env\(safe-area-inset-bottom\)/);
+});
+
 console.log(`\nTests completed: ${passed} passed, ${failed} failed. Assertions: ${assertionCount}`);
 
 if (failed > 0 || assertionCount === 0) {
