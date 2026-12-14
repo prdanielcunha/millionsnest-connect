@@ -10,6 +10,7 @@ try{
  const image=await normalizeWhatsAppAttachment({kind:'image',mime:'image/webp',filename:'pic.webp',bytes:readFileSync(pic)});
  assert.equal(image.mime,'image/jpeg');assert.ok(image.bytes.length<4_900_000);
  const heic=join(dir,'pic.heic');execFileSync('convert',['-limit','thread','1',pic,heic],{stdio:'ignore'});
+ execFileSync('identify',['-ping',heic],{stdio:'inherit'});
  const apple=await normalizeWhatsAppAttachment({kind:'image',mime:'image/heic',filename:'pic.heic',bytes:readFileSync(heic)});
  assert.equal(apple.mime,'image/jpeg');
  assert.deepEqual((await normalizeWhatsAppAttachment(image)).bytes,image.bytes);
