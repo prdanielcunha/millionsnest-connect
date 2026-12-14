@@ -1523,7 +1523,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     <div className="connect-live-inbox mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-2 overflow-hidden md:gap-4 lg:h-[calc(100dvh-7rem)] lg:min-h-[540px] lg:flex-none">
       <header className={`${selected ? 'hidden md:flex' : 'flex'} shrink-0 items-center justify-between gap-2 px-1 pt-1`}>
         <div>
-          <h1 className="connect-page-title">{currentLang==='pt-BR'?'Inbox':t.conversations}</h1>
+          <h1 className="connect-page-title">{t.conversations}</h1>
           <p className="connect-inbox-subtitle">{currentLang==='pt-BR'?'Conversas que precisam da sua atenção.':currentLang==='es-ES'?'Conversaciones que necesitan tu atención.':'Conversations that need your attention.'}</p>
         </div>
         <div className="connect-inbox-header-actions flex shrink-0 items-center gap-2"><button type="button" aria-haspopup="dialog" aria-expanded={queueToolsOpen} onClick={()=>setQueueToolsOpen(true)} className="connect-inbox-manage connect-focus flex min-h-10 items-center gap-1.5 rounded-lg border border-[#51456A] bg-[#191923] px-2.5 text-xs font-semibold text-[#DCD0FF]"><SlidersHorizontal size={15}/>{currentLang==='pt-BR'?'Gestão':currentLang==='es-ES'?'Gestión':'Manage'}</button>
