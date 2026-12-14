@@ -23,6 +23,11 @@ import { ConnectPushClient, type InboxUnreadMarkers, readInboxPushLink } from '.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  CalendarClock,
+  FileText,
+  Globe2,
+  Megaphone,
+  Zap,
   CheckCircle2,
   ChevronRight,
   CircleAlert,
@@ -641,6 +646,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const [recordingScope, setRecordingScope] = useState('');
   const [suggestion, setSuggestion] = useState<{ scopeKey: string; text: string; knowledgeQuestions?:string[] } | null>(null);
   const [showContext, setShowContext] = useState(false);
+  const [quickRequest,setQuickRequest]=useState<{scope:string;tool:'followup'|'proposal';sequence:number}|null>(null);
+  const toolsRef=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{setQuickRequest(null)},[selectedId]);
+  const showCustomerContext=(view:ContextView)=>{setContextView(view);if(!window.matchMedia('(min-width: 1280px)').matches)setShowContext(true);};
   const [contextView, setContextView] = useState<ContextView>('summary');
   const [internalNotes, setInternalNotes] = useState<LiveInboxInternalNote[]>([]);
   const [noteDraft, setNoteDraft] = useState('');
@@ -958,6 +967,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const loadedPending=loadedOpen.filter(item=>item.assignedTo?.type!=='user').length;
   const loadedDue=loadedOpen.filter(item=>followUpDue(item,followUpClock)).length;
   const loadedMine=loadedOpen.filter(item=>item.assignedTo?.type==='user'&&item.assignedTo.ref===session.context.user.uid).length;
+  const loadedUnread=loadedQueue.filter(item=>Boolean(unreadMarkers[item.conversationId])).length;
   const visibleConversations = searchPool
     .filter((conversation) => {
       if(authorizedQueues&&!authorizedQueues.includes(conversation.supportContext?.product??'general'))return false;
@@ -1513,7 +1523,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     <div className="connect-live-inbox mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-2 overflow-hidden md:gap-4 lg:h-[calc(100dvh-7rem)] lg:min-h-[540px] lg:flex-none">
       <header className={`${selected ? 'hidden md:flex' : 'flex'} shrink-0 items-center justify-between gap-2 px-1 pt-1`}>
         <div>
-          <h1 className="connect-page-title">{t.conversations}</h1>
+          <h1 className="connect-page-title">{currentLang==='pt-BR'?'Inbox':t.conversations}</h1>
+          <p className="connect-inbox-subtitle">{currentLang==='pt-BR'?'Conversas que precisam da sua atenção.':currentLang==='es-ES'?'Conversaciones que necesitan tu atención.':'Conversations that need your attention.'}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2"><button type="button" aria-haspopup="dialog" aria-expanded={queueToolsOpen} onClick={()=>setQueueToolsOpen(true)} className="connect-focus flex min-h-10 items-center gap-1.5 rounded-lg border border-[#51456A] bg-[#191923] px-2.5 text-xs font-semibold text-[#DCD0FF]"><SlidersHorizontal size={15}/>{currentLang==='pt-BR'?'Gestão':currentLang==='es-ES'?'Gestión':'Manage'}</button>
           <button
@@ -1589,14 +1600,14 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setFilter(id)}
+                    onClick={() => {setFilter(id);setOwnershipFilter('all');}}
                     aria-pressed={filter === id}
                     disabled={id === 'unread' && !readStatusReady}
-                    className={`connect-focus min-h-10 min-w-0 flex-1 whitespace-nowrap rounded-lg px-1 text-xs font-semibold transition disabled:opacity-40 ${filter === id
+                    className={`connect-inbox-filter connect-focus min-h-10 min-w-0 flex-1 whitespace-nowrap rounded-lg px-1 text-xs font-semibold transition disabled:opacity-40 ${filter === id
                       ? 'bg-[#1D3846] text-[#C2F5FC]'
                       : 'text-[#A1B0C1] hover:bg-white/[0.06] hover:text-[#F4F3FA]'}`}
                   >
-                    {label}
+                    {label}{(id==='all'||id==='unread'&&readStatusReady)?<span className="connect-filter-count" title={currentLang==='pt-BR'?'Conversas carregadas':currentLang==='es-ES'?'Conversaciones cargadas':'Loaded conversations'}>{id==='all'?loadedQueue.length:loadedUnread}</span>:null}
                   </button>
                 ))}
                 <label className={`relative grid h-10 min-w-9 shrink-0 place-items-center rounded-lg focus-within:ring-2 focus-within:ring-[#B49AFF] ${secondaryFilter ? 'bg-[#1D3846] text-[#C2F5FC]' : 'text-[#A1B0C1] hover:bg-white/[0.06]'}`} title={ui.filter}>
@@ -1616,6 +1627,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   </select>
                 </label>
               </div>
+              <button type="button" aria-pressed={ownershipFilter==='mine'} onClick={()=>{setOwnershipFilter(x=>x==='mine'?'all':'mine');setFilter('all');setFollowUpOnly(false);setSalesFilter('');}} className="connect-focus connect-mine-filter"><UserRound size={14}/>{currentLang==='pt-BR'?'Atribuídas a mim':currentLang==='es-ES'?'Asignadas a mí':'Assigned to me'}<span className="connect-filter-count">{loadedQueue.filter(item=>item.assignedTo?.type==='user'&&item.assignedTo.ref===session.context.user.uid).length}</span></button>
               {secondaryFilter && <p className="mt-2 text-xs font-medium text-[#B9E9F0]">{secondaryFilter}</p>}
               {!readStatusReady && conversations.length > 0 && <p className="mt-2 text-[11px] text-[#93A5B8]">{currentLang === 'pt-BR' ? 'Status de leitura indisponível.' : currentLang === 'es-ES' ? 'Estado de lectura no disponible.' : 'Read status unavailable.'}</p>}
               {query.trim().length >= 2 && (
@@ -1652,7 +1664,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                       ? updated.toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit' })
                       : updated.toLocaleDateString(currentLang, { day: 'numeric', month: 'short' });
                     return (
-                      <div key={conversation.conversationId} className="relative flex min-w-0 items-center gap-1 rounded-xl">
+                      <div key={conversation.conversationId} className="connect-thread-card relative flex min-w-0 items-center gap-1 rounded-xl" data-selected={active} data-unread={unread}>
                       <button
                         {...pressActions('thread:'+conversation.conversationId,()=>openThreadActions(conversation),true)}
                         type="button"
@@ -1665,8 +1677,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         className={`connect-focus block flex-1 min-w-0 overflow-hidden rounded-xl border px-3 py-3 text-left transition touch-pan-y select-none [-webkit-touch-callout:none] ${active ? 'border-[#76609D] bg-[#32274A]' : 'border-transparent hover:border-[#314253] hover:bg-[#242330]'}`}
                       >
                         <div className="flex items-start gap-3">
-                          <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-[#362B4B] text-sm font-semibold text-[#D8CCFA]">
+                          <span className="connect-contact-avatar relative grid size-11 shrink-0 place-items-center rounded-full bg-[#362B4B] text-sm font-semibold text-[#D8CCFA]">
                             {contactInitials(conversation.contact?.displayName) || <MessageSquareText size={16} />}
+                            {conversation.supportContext&&<span className="connect-source-avatar" aria-hidden="true" title={SUPPORT_COPY[currentLang].sources[conversation.supportContext.source]}>{conversation.supportContext.source==='ad'?<Megaphone size={11}/>:conversation.supportContext.source==='website'?<Globe2 size={11}/>:<MessageSquareText size={11}/>}</span>}
                             {unread && <span aria-label={ui.unread} role="img" className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-[#191923] bg-[#B49AFF]" />}
                           </span>
                           <span className="min-w-0 flex-1">
@@ -1674,12 +1687,12 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               <span className="min-w-0 truncate text-sm font-semibold text-[#F0F5F8]">{contactTitle(conversation, t.unidentified)}</span>
                               <time dateTime={conversation.updatedAt} className="shrink-0 text-[11px] tabular-nums text-[#9DAFBF]">{updatedLabel}</time>
                             </span>
-                            <span className={`mt-1 block truncate text-xs ${unread ? 'font-medium text-[#E2F4F7]' : 'text-[#ABBCCD]'}`}>
+                            <span className={`connect-thread-preview mt-1 block text-xs ${unread ? 'font-medium text-[#E2F4F7]' : 'text-[#ABBCCD]'}`}>
                               <InboxPreview client={client} conversation={conversation} lang={currentLang} />
                             </span>
                             <span className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                               <ConversationStatus status={conversation.status} label={t.status[conversation.status]} />{conversation.salesStage&&<span className="text-[10px] text-[#DCD0FF]">{inboxSalesLabel(conversation.salesStage,currentLang)}</span>}{conversation.followUpAt&&isOpenConversation(conversation)&&<span className={`text-[10px] ${followUpDue(conversation,followUpClock)?'font-semibold text-[#F3D799]':'text-[#C2BED0]'}`}>{followUpDue(conversation,followUpClock)?(currentLang==='pt-BR'?'Retorno vencido':currentLang==='es-ES'?'Seguimiento vencido':'Overdue follow-up'):(currentLang==='pt-BR'?'Retorno agendado':currentLang==='es-ES'?'Seguimiento programado':'Follow-up scheduled')}</span>}
-                              <span className={`min-w-0 truncate text-[11px] ${conversation.supportContext?'text-[#A9BECC]':'text-[#E7C884]'}`}>{conversation.supportContext?conversationSource(conversation.supportContext,currentLang):(currentLang==='pt-BR'?'Aplicativo a identificar':currentLang==='es-ES'?'Aplicación por identificar':'Product to identify')}</span>
+                              <span className={`connect-source-pill min-w-0 truncate text-[11px] ${conversation.supportContext?'text-[#A9BECC]':'text-[#E7C884]'}`}>{conversation.supportContext?conversationSource(conversation.supportContext,currentLang):(currentLang==='pt-BR'?'Aplicativo a identificar':currentLang==='es-ES'?'Aplicación por identificar':'Product to identify')}</span>
                             </span>
                           </span>
                         </div>
@@ -1704,6 +1717,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                 </div>
               )}
             </div>
+            <button type="button" onClick={()=>setQueueToolsOpen(true)} className="connect-inbox-intelligence connect-focus mx-2 mb-2 shrink-0 text-left"><span className="connect-intelligence-icon"><Sparkles size={19}/></span><span className="min-w-0 flex-1"><strong className="block text-sm">Connect Intelligence</strong><span className="block text-xs">{currentLang==='pt-BR'?'Organize filas, retornos e oportunidades.':currentLang==='es-ES'?'Organiza colas y seguimientos.':'Manage queues and follow-ups.'}</span></span><ChevronRight size={16}/></button>
           </aside>
 
           <section className={`${selected ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-col bg-[#12121B]`}>
@@ -1727,7 +1741,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                     >
                       <ArrowLeft size={17} />
                     </button>
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#362B4B] font-semibold text-[#DCD0FF]">
+                    <span className="connect-contact-avatar grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#362B4B] font-semibold text-[#DCD0FF]">
                       {contactInitials(selected.contact?.displayName) || <MessageSquareText size={14} />}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -1779,11 +1793,15 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   {historySearch&&<div className="flex gap-2 px-3 pb-3"><input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder={msgText.search} aria-label={msgText.search} className="min-w-0 flex-1 rounded-lg border border-[#51456A] bg-[#12121B] px-3 py-2 text-base"/><span className="self-center text-xs text-[#C2BED0]">{displayedMessages.length}/{messages.length}</span></div>}
                 </div>
 
-                <details key={draftKey+':tools'} className="shrink-0 border-b connect-divider bg-[#1C1A28]">
+                <section className="connect-customer-context" aria-label={t.context}>
+                  <div className="flex min-w-0 items-center gap-2"><span className="connect-intelligence-icon"><UserRound size={17}/></span><div className="min-w-0 flex-1"><strong className="block truncate text-sm">{contactTitle(selected,t.unidentified)}</strong><span className="block truncate text-xs">{selected.supportContext?conversationSource(selected.supportContext,currentLang):t.status[selected.status]}</span></div><button type="button" onClick={()=>{showCustomerContext('summary');}} className="connect-focus connect-context-link">{currentLang==='pt-BR'?'Ver contexto':currentLang==='es-ES'?'Ver contexto':'View context'} <ChevronRight size={14}/></button></div>
+                  <div className="connect-context-metadata"><div><span>{currentLang==='pt-BR'?'Etapa':currentLang==='es-ES'?'Etapa':'Stage'}</span><strong>{selected.salesStage?inboxSalesLabel(selected.salesStage,currentLang):t.status[selected.status]}</strong></div><div><span>{currentLang==='pt-BR'?'Última atualização':currentLang==='es-ES'?'Última actualización':'Last update'}</span><strong>{new Date(selected.updatedAt).toLocaleString(currentLang,{dateStyle:'short',timeStyle:'short'})}</strong></div>{selected.followUpAt&&<div><span>{currentLang==='pt-BR'?'Retorno':currentLang==='es-ES'?'Seguimiento':'Follow-up'}</span><strong>{new Date(selected.followUpAt).toLocaleString(currentLang,{dateStyle:'short',timeStyle:'short'})}</strong></div>}</div>
+                </section>
+                <details ref={toolsRef} key={draftKey+':tools'} className="shrink-0 border-b connect-divider bg-[#1C1A28]">
                   <summary className="connect-focus cursor-pointer px-3 py-2 text-xs font-semibold text-[#DCD0FF]">{currentLang==='pt-BR'?'Ferramentas do atendimento':currentLang==='es-ES'?'Herramientas de atención':'Conversation tools'}{selected.followUpAt&&followUpDue(selected,followUpClock)?' · '+(currentLang==='pt-BR'?'Retorno vencido':currentLang==='es-ES'?'Seguimiento vencido':'Overdue'):''}</summary>
                   <div className="max-h-[25dvh] overflow-y-auto overscroll-contain">
                 {canManage&&isOpenConversation(selected)&&<div className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-[#51456A] px-3 py-2 text-xs ${selected.supportContext?'bg-[#262235] text-[#B8CFDC]':'bg-[#302B1F] text-[#F3D799]'}`}><span className="min-w-0 flex-1 font-medium">{selected.supportContext?SUPPORT_PRODUCTS[selected.supportContext.product]:(currentLang==='pt-BR'?'Aplicativo a identificar':currentLang==='es-ES'?'Aplicación por identificar':'Product to identify')}{selected.detectedSupportContext&&selected.detectedSupportContext.product!==selected.supportContext?.product?' · '+(currentLang==='pt-BR'?'Origem detectada: ':currentLang==='es-ES'?'Origen detectado: ':'Detected origin: ')+conversationSource(selected.detectedSupportContext,currentLang):''}{selected.supportProductManuallySelected?' · '+(currentLang==='pt-BR'?'Definido pela equipe':currentLang==='es-ES'?'Definido por el equipo':'Set by team'):''}</span>{ownThread?<button type="button" onClick={()=>openAssignment(selected,'classify_product')} className="connect-focus min-h-9 rounded-lg border border-current/25 px-2 font-semibold">{selected.supportContext?(currentLang==='pt-BR'?'Alterar aplicativo':currentLang==='es-ES'?'Cambiar aplicación':'Change product'):(currentLang==='pt-BR'?'Definir aplicativo':currentLang==='es-ES'?'Definir aplicación':'Set product')}</button>:<button type="button" onClick={()=>openAssignment(selected)} className="connect-focus min-h-9 rounded-lg border border-current/25 px-2 font-semibold">{currentLang==='pt-BR'?'Assumir atendimento':currentLang==='es-ES'?'Asumir atención':'Claim conversation'}</button>}</div>}
-                {isOpenConversation(selected)&&<InboxFollowUp key={draftKey} thread={selected} lang={currentLang} canEdit={canManage&&ownThread&&!replySending&&selected.mode==='human'} suggestBusy={aiSuggesting||replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onSuggest={humanReplyReady&&messages.length>0&&timelineReady?()=>{invalidateSuggestion();setQuote(null);void suggestReply(null,true,'followup');}:undefined} onSave={async date=>{const target=selected;const result=await client.manageThread({conversationId:target.conversationId,action:date?'set_followup':'clear_followup',followUpAt:date??undefined,expectedVersion:target.sourceEventCount,requestId:crypto.randomUUID(),evidenceRef:target.lastEvidenceRef});if(currentClientRef.current!==client)return;const update=(item:LiveInboxConversation)=>item.conversationId===result.thread.conversationId?{...item,...result.thread,followUpAt:result.thread.followUpAt,contact:item.contact??result.thread.contact}:item;setConversations(items=>items.map(update));setRemoteConversations(items=>items.map(update));setOpenedRemote(item=>item?update(item):item);}}/>}
+                {isOpenConversation(selected)&&<InboxFollowUp key={draftKey} requestedOpen={quickRequest?.scope===draftKey&&quickRequest.tool==='followup'?quickRequest.sequence:undefined} thread={selected} lang={currentLang} canEdit={canManage&&ownThread&&!replySending&&selected.mode==='human'} suggestBusy={aiSuggesting||replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onSuggest={humanReplyReady&&messages.length>0&&timelineReady?()=>{invalidateSuggestion();setQuote(null);void suggestReply(null,true,'followup');}:undefined} onSave={async date=>{const target=selected;const result=await client.manageThread({conversationId:target.conversationId,action:date?'set_followup':'clear_followup',followUpAt:date??undefined,expectedVersion:target.sourceEventCount,requestId:crypto.randomUUID(),evidenceRef:target.lastEvidenceRef});if(currentClientRef.current!==client)return;const update=(item:LiveInboxConversation)=>item.conversationId===result.thread.conversationId?{...item,...result.thread,followUpAt:result.thread.followUpAt,contact:item.contact??result.thread.contact}:item;setConversations(items=>items.map(update));setRemoteConversations(items=>items.map(update));setOpenedRemote(item=>item?update(item):item);}}/>}
                 {canManage&&isOpenConversation(selected)&&timelineReady&&latestInbound?.messageType==='text'&&Boolean(latestInbound.body?.trim())&&<InboxIntentInsight key={draftKey+':'+latestInbound.messageId+':'+(selected.supportContext?.product??'general')} lang={currentLang} canAnalyze={!replySending} onAnalyze={()=>nestAi.classifyMessage(latestInbound.body??'')}/>}
                 {selected.supportContext&&<InboxSalesStageControl key={draftKey+':'+selected.supportContext.product} thread={selected} lang={currentLang} canEdit={canManage&&ownThread&&isOpenConversation(selected)&&selected.mode==='human'&&!replySending} onSave={async stage=>{const target=selected;const result=await client.manageThread({conversationId:target.conversationId,action:stage?'set_sales_stage':'clear_sales_stage',salesStage:stage??undefined,expectedVersion:target.sourceEventCount,requestId:crypto.randomUUID(),evidenceRef:target.lastEvidenceRef});if(currentClientRef.current!==client)return;const update=(item:LiveInboxConversation)=>item.conversationId===result.thread.conversationId?{...item,...result.thread,salesStage:result.thread.salesStage,salesStageUpdatedAt:result.thread.salesStageUpdatedAt,contact:item.contact??result.thread.contact}:item;setConversations(items=>items.map(update));setRemoteConversations(items=>items.map(update));setOpenedRemote(item=>item?update(item):item);}}/>}
                   </div>
@@ -1895,7 +1913,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   )}
                 </div>
 
-                <div className="max-h-[42%] shrink-0 overflow-y-auto overscroll-contain border-t connect-divider bg-[#191923] p-2 sm:p-3">
+                <div className="connect-composer-area max-h-[42%] shrink-0 overflow-y-auto overscroll-contain border-t connect-divider bg-[#191923] p-2 sm:p-3">
                   {humanReplyReady && isOpenConversation(selected) ? (
                     <div className="mx-auto max-w-3xl">
                       {suggestionError?.scopeKey === draftKey && (
@@ -1939,7 +1957,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </div>
                         </div>
                       )}
-                      {canManage&&selected.supportContext?.product==='lumevia'&&currentLang==='pt-BR'&&<LumeviaOperatorHelp key={draftKey} contextText={timelineReady&&latestInbound?.messageType==='text'?latestInbound.body??'':''} disabled={replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onAttach={file=>{
+                      {canManage&&selected.supportContext?.product==='lumevia'&&currentLang==='pt-BR'&&<LumeviaOperatorHelp key={draftKey} proposalRequest={quickRequest?.scope===draftKey&&quickRequest.tool==='proposal'?quickRequest.sequence:undefined} contextText={timelineReady&&latestInbound?.messageType==='text'?latestInbound.body??'':''} disabled={replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onAttach={file=>{
                         if(selectedScopeRef.current!==draftKey||!replyInputRef.current||replyInputRef.current.disabled)return false;
                         chooseAttachment(file);return true;
                       }} onInsert={answer=>{
@@ -1998,7 +2016,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               type="button"
                               onClick={() => void sendReply()}
                               disabled={(!selectedAttachment && !replyText.trim()) || replySending || recordingScope === draftKey}
-                              className="connect-accent-button connect-focus inline-flex min-h-9 items-center justify-center gap-2 rounded-[9px] px-4 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-35"
+                              className="connect-send-action connect-accent-button connect-focus inline-flex min-h-9 items-center justify-center gap-2 rounded-[9px] px-4 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-35"
                             >
                               {replySending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
                               {replySending ? t.sending : ownThread?t.send:(currentLang==='pt-BR'?'Assumir para enviar':currentLang==='es-ES'?'Asumir para enviar':'Claim to send')}
@@ -2006,6 +2024,15 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </div>
                         </div>
                       </div>
+                      {canManage&&isOpenConversation(selected)&&<details key={draftKey+':quick'} className="connect-quick-actions">
+                        <summary className="connect-focus"><Zap size={16}/><span>{currentLang==='pt-BR'?'Ações rápidas':currentLang==='es-ES'?'Acciones rápidas':'Quick actions'}</span><ChevronRight size={15}/></summary>
+                        <div className="connect-quick-grid">
+                          {ownThread&&selected.mode==='human'&&<button type="button" disabled={replySending||threadActing} onClick={()=>{if(toolsRef.current)toolsRef.current.open=true;setQuickRequest({scope:draftKey,tool:'followup',sequence:Date.now()});toolsRef.current?.scrollIntoView({block:'nearest'});}}><CalendarClock size={20}/><span>{currentLang==='pt-BR'?'Agendar retorno':currentLang==='es-ES'?'Programar seguimiento':'Schedule follow-up'}</span></button>}
+                          {selected.supportContext?.product==='lumevia'&&currentLang==='pt-BR'&&<button type="button" disabled={replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onClick={()=>setQuickRequest({scope:draftKey,tool:'proposal',sequence:Date.now()})}><FileText size={20}/><span>Preparar proposta</span></button>}
+                          <button type="button" disabled={threadActing||replySending} onClick={()=>{showCustomerContext('actions');}}><UserPlus size={20}/><span>{currentLang==='pt-BR'?'Atribuir conversa':currentLang==='es-ES'?'Asignar conversación':'Assign conversation'}</span></button>
+                          <button type="button" disabled={threadActing||replySending} onClick={()=>void runThreadAction('resolve')}><CheckCircle2 size={20}/><span>{currentLang==='pt-BR'?'Marcar resolvida':currentLang==='es-ES'?'Marcar resuelta':'Mark resolved'}</span></button>
+                        </div>
+                      </details>}
                     </div>
                   ) : (
                     <div className="mx-auto flex max-w-3xl items-start gap-2 rounded-[10px] border border-[#F1C77A]/15 bg-[#F1C77A]/[0.045] p-3 text-[10px] leading-4 text-[#B9A47B]">
