@@ -192,6 +192,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   let inboxContactSearchHandler: ReturnType<typeof createConnectInboxContactSearchHttpHandler> | null = null;
   let inboxMediaHandler: ReturnType<typeof createConnectInboxMediaHttpHandler> | null = null;
   let inboxAttachmentReplyHandler: ReturnType<typeof createConnectInboxHumanReplyHttpHandler> | null = null;
+  let inboxAttachmentPreviewHandler: ReturnType<typeof createConnectInboxHumanReplyHttpHandler> | null = null;
   let inboxMessageListHandler: ReturnType<typeof createConnectInboxMessageListHttpHandler> | null = null;
   let inboxHumanReplyHandler: ReturnType<typeof createConnectInboxHumanReplyHttpHandler> | null = null;
   let inboxKnowledgeHandler:ReturnType<typeof createInboxKnowledgeHandler>|null=null;
@@ -683,6 +684,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
           env,
           logger,
         });
+        inboxAttachmentPreviewHandler = createConnectInboxHumanReplyHttpHandler({contextProvider:inboxContextProvider,attachment:true,preview:true,service:humanReplyService,env,logger});
         inboxAttachmentReplyHandler = createConnectInboxHumanReplyHttpHandler({
           contextProvider: inboxContextProvider,
           attachment: true,
@@ -733,6 +735,11 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   app.post('/api/core/automations/worker', express.raw({ type: 'application/json', limit: '1kb' }), (req, res) => {
     if (!automationWorkerHandler) { res.status(404).json({ code: 'AUTOMATION_EXECUTION_DISABLED' }); return; }
     return automationWorkerHandler(req, res);
+  });
+
+  app.post('/api/core/inbox/threads/:conversationId/preview-attachment', (req, res) => {
+    if(!inboxAttachmentPreviewHandler)return res.status(503).json({code:'INBOX_RUNTIME_CONFIGURATION_MISSING'});
+    return inboxAttachmentPreviewHandler(req,res);
   });
 
   app.post('/api/core/inbox/threads/:conversationId/reply-attachment', (req, res) => {

@@ -266,6 +266,8 @@ const service = new HumanReplyService({
     organizationId: 'org-1', conversationId: 'conversation-1', requestId: 'operator-file',
     file: { kind: 'audio' as const, bytes: Buffer.from('synthetic audio'), mime: 'audio/mpeg', filename: 'voz.mp3' },
   };
+  await rejects(()=>fileService.previewAttachment({...request,actorUid:'unassigned-preview',queueScope:null}),'THREAD_CLAIM_REQUIRED','preview respects operator assignment');
+  equal(uploads,0,'preview does not upload to WhatsApp');equal(sends,0,'preview does not send to WhatsApp');
   await fileService.send(request);
   equal((await fileService.send(request)).kind, 'duplicate', 'repeated attachment send reuses the recorded result');
   equal(uploads, 1, 'a retry does not reupload');
