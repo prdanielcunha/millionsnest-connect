@@ -911,16 +911,6 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const { containerRef: contextDialogRef } = useInboxDialogA11y(
     showContext && Boolean(selected), () => setShowContext(false),
   );
-  useEffect(() => {
-    if (!showContext) return;
-    // The desktop context is already inline. Never leave an invisible modal
-    // holding focus or body scroll after rotating/resizing a device.
-    const desktop = window.matchMedia('(min-width: 1280px)');
-    const closeWhenInline = () => { if (desktop.matches) setShowContext(false); };
-    closeWhenInline();
-    desktop.addEventListener('change', closeWhenInline);
-    return () => desktop.removeEventListener('change', closeWhenInline);
-  }, [showContext]);
 
   const selectedUnread = selectedId ? unreadMarkers[selectedId] : undefined;
   useEffect(() => {
