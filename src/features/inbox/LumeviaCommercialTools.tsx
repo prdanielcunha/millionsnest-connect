@@ -3,12 +3,13 @@ import {LUMEVIA_PUBLIC_VIDEOS,buildLumeviaProposal,loadLumeviaPublicVideo} from 
 import {readLumeviaGuideCatalog} from '../../core/knowledge/lumeviaOperatorGuide';
 import type {LumeviaCatalog} from '../../core/routing/lumeviaPricing';
 
-export function LumeviaCommercialTools({catalog,disabled,onInsert,onAttach}:{catalog:LumeviaCatalog|null;disabled:boolean;onInsert:(text:string)=>boolean;onAttach:(file:File)=>boolean}){
- const [mode,setMode]=useState<'media'|'proposal'|''>('');
+export function LumeviaCommercialTools({catalog,disabled,onInsert,onAttach,proposalRequest}:{catalog:LumeviaCatalog|null;disabled:boolean;onInsert:(text:string)=>boolean;onAttach:(file:File)=>boolean;proposalRequest?:number}){
+ const [mode,setMode]=useState<'media'|'proposal'|''>(proposalRequest?'proposal':'');
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [productId,setProductId]=useState(''),[price,setPrice]=useState(''),[theme,setTheme]=useState(''),[delivery,setDelivery]=useState(''),[referenceId,setReferenceId]=useState('');
  const operation=useRef<AbortController|null>(null);
  useEffect(()=>()=>{operation.current?.abort();operation.current=null},[]);
+ useEffect(()=>{if(proposalRequest&&!disabled){setMode('proposal');setError('')}},[proposalRequest]);
  useEffect(()=>{if(disabled){operation.current?.abort();operation.current=null;setBusy(false);setMode('');}},[disabled]);
  const attach=async(id:string)=>{
    if(disabled||operation.current)return;

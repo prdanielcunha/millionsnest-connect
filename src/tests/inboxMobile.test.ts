@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {voicePeaks} from '../features/inbox/InboxVoicePlayer';
 import fs from 'node:fs';
 import path from 'node:path';
 import { inboxMobileUiReducer, InboxMobileUiState } from '../features/inbox/inboxMobileState';
@@ -664,6 +665,25 @@ test('Live inbox: mobile shell and list own independent bounded scroll; manageme
   checkOk(inbox.includes('useInboxDialogA11y(queueToolsOpen'));
   checkOk(shell.includes("data-inbox-main={isLive&&activeRoute==='inbox'}"));
   checkOk(css.includes('[data-inbox-main="true"] { min-height: 0; overflow: hidden; }'));
+});
+test('Signature: real audio peaks preserve silence and relative amplitudes',()=>{
+  checkEqual(voicePeaks(new Float32Array([0,0,0,0]),2),[0,0]);
+  checkEqual(voicePeaks(new Float32Array([0,.25,0,-.5]),2),[.5,1]);
+  checkEqual(voicePeaks(new Float32Array(),36),[]);
+});
+test('Signature: quick tools are connected to the existing authorized conversation scope',()=>{
+  const inbox=fs.readFileSync(path.join(process.cwd(),'src/features/inbox/LiveInboxPage.tsx'),'utf8');
+  const audio=fs.readFileSync(path.join(process.cwd(),'src/features/inbox/InboxVoicePlayer.tsx'),'utf8');
+  const attachment=fs.readFileSync(path.join(process.cwd(),'src/features/inbox/InboxMessageAttachment.tsx'),'utf8');
+  checkOk(inbox.includes("quickRequest?.scope===draftKey"));
+  checkOk(inbox.includes("void runThreadAction('resolve')"));
+  checkOk(inbox.includes("showCustomerContext('actions')"));
+  checkOk(inbox.includes("ownThread&&selected.mode==='human'"));
+  checkOk(inbox.includes('connect-thread-card'));
+  checkOk(audio.includes('decodeAudioData'));
+  checkOk(audio.includes('controls={!peaks.length||fallback}'));
+  checkOk(attachment.includes('client.downloadAttachment(conversationId, message.messageId'));
+  checkOk(attachment.includes('URL.revokeObjectURL'));
 });
 console.log(`Tests completed: ${passedTests} passed, ${failedTests} failed, ${skippedTests} skipped. Assertions: ${totalAssertions}`);
 if (failedTests > 0) {
