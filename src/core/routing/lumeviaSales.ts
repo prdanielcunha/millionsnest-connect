@@ -159,17 +159,20 @@ export function lumeviaQuoteDetails(text: string) {
   const formatLine = text.match(/^[ \t]*(?:\*Formato:\*|Formato:)[ \t]+([^\r\n]+)$/imu)?.[1];
   const selected = formats.find(format => normalize(format.label) === normalize(formatLine?.trim() ?? ''));
   const eventDate = text.match(/^[ \t]*(?:\*Data (?:do evento|aproximada):\*|Data (?:do evento|aproximada):)[ \t]+(\d{2}\/\d{2}\/\d{4})[ \t]*$/imu)?.[1];
-  return { firstName, selected, eventDate };
+  const themeLine = text.match(/^[ \t]*(?:\*Tema:\*|Tema:)[ \t]+([^\r\n]+)$/imu)?.[1]?.trim();
+  // Echo only the finite labels from the public storefront, never arbitrary user text.
+  const theme = ['Safári','Jardim encantado','Dinossauros','Estrelas e fantasia'].find(label=>normalize(label)===normalize(themeLine??''));
+  return { firstName, selected, eventDate, theme, hasTheme: !!themeLine };
 }
 
 export function lumeviaQuoteGreeting(text: string) {
-  const { firstName, selected, eventDate } = lumeviaQuoteDetails(text);
+  const { firstName, selected, eventDate, theme } = lumeviaQuoteDetails(text);
   const greeting = firstName ? `Oi, ${firstName}!` : 'Oi!';
   const model = text.match(/^[ \t]*(?:\*Modelo:\*|Modelo:)[ \t]+([^\r\n]+)$/imu)?.[1]?.trim();
   const occasion = text.match(/^[ \t]*(?:\*Ocasião:\*|Ocasião:)[ \t]+([^\r\n]+)$/imu)?.[1]?.trim();
   const knownModels = ['Helena & Tomás','O Sopro da Lia','Noite das Constelações','Passagem Secreta'];
   const knownOccasions = ['Aniversário infantil','Casamento','15 anos','Outra celebração'];
-  const details = [selected?.label, knownModels.find(v=>v===model), knownOccasions.find(v=>v===occasion), eventDate && `evento em ${eventDate}`].filter(Boolean).join(' · ');
+  const details = [selected?.label, knownModels.find(v=>v===model), knownOccasions.find(v=>v===occasion), theme && `tema ${theme}`, eventDate && `evento em ${eventDate}`].filter(Boolean).join(' · ');
   const receipt = details ? `Recebemos seu pedido (${details}). Que alegria fazer parte dessa ideia!` : 'Que bom ter você por aqui! Vamos descobrir juntos o convite ideal para sua celebração.';
   return `${greeting} Sou o assistente da Equipe Lumévia Studio. ${receipt}`;
 }
