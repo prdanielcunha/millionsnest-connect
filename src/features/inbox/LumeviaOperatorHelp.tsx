@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {BookOpen,Search} from 'lucide-react';
 import {LumeviaCommercialTools} from './LumeviaCommercialTools';
 import {lumeviaGuide,lumeviaGuideMatches,readLumeviaGuideCatalog} from '../../core/knowledge/lumeviaOperatorGuide';
@@ -7,6 +7,8 @@ import type {LumeviaCatalog} from '../../core/routing/lumeviaPricing';
 export function LumeviaOperatorHelp({contextText,disabled,onInsert,onAttach,proposalRequest} :{key?:string;contextText:string;disabled:boolean;onInsert:(answer:string)=>boolean;onAttach:(file:File)=>boolean;proposalRequest?:number}){
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState(''),[catalog,setCatalog]=useState<LumeviaCatalog|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState(''),[refresh,setRefresh]=useState(0);
  const [activeProposalRequest,setActiveProposalRequest]=useState<number>();
+ const guideRef=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(open&&activeProposalRequest)guideRef.current?.scrollIntoView({block:'nearest'})},[open,activeProposalRequest]);
  useEffect(()=>{if(disabled){setOpen(false);setActiveProposalRequest(undefined)}},[disabled]);
  useEffect(()=>{if(proposalRequest&&!disabled){setOpen(true);setActiveProposalRequest(proposalRequest)}},[proposalRequest]);
  useEffect(()=>{if(!open)return;let active=true;setLoading(true);setCatalog(null);setError('');void readLumeviaGuideCatalog().then(result=>{if(active)setCatalog(result)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[open,refresh]);
@@ -20,7 +22,7 @@ export function LumeviaOperatorHelp({contextText,disabled,onInsert,onAttach,prop
    if(!onInsert(answer)){setError('Não foi possível inserir a resposta. Confira o rascunho e o limite de 4096 caracteres.');return;}
    setOpen(false);setSelected('');
  }finally{setBusy(false)}};
- return <div className="mb-2">
+ return <div ref={guideRef} className="mb-2">
  <button type="button" disabled={disabled} aria-expanded={open} onClick={()=>{setOpen(v=>!v);setActiveProposalRequest(undefined);setQuery('');setCategory('');setSelected('')}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg border border-[#315064] bg-[#142534] px-3 text-left text-xs font-semibold text-[#B6F1F9] disabled:opacity-40"><BookOpen size={16}/> Guia de atendimento Lumévia <span className="ml-auto text-[10px] font-normal text-[#A9BAC9]">{open?'Fechar':'Respostas e dicas'}</span></button>
  {open&&<section className="mt-1 space-y-2 rounded-xl border border-[#315064] bg-[#142534] p-3 text-xs text-[#E8EFF5]" aria-label="Guia comercial Lumévia">
  <p className="leading-5 text-[#B8CFDC]">Encontre a resposta, veja a orientação interna e insira no rascunho. Revise antes de enviar. Não é envio automático.</p>
