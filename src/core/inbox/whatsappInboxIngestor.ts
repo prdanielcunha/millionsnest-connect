@@ -235,7 +235,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       ? lumeviaMenuChoice(body) : null);
     // Free-text replies to the short commercial welcome must not become a dead end.
     // Keep explicit other-app navigation, stale selections, acknowledgments and human ownership intact.
-    if (!choice && activeMenu === 'welcome' && queuedLumevia && usePrevious &&
+    if (!choice && (activeMenu === 'welcome' || activeMenu === 'next' || activeMenu?.startsWith('format-')) && queuedLumevia && usePrevious &&
         event.messageType === 'text' && !closing && !newQuote && !selection &&
         incomingText.trim() && !/^(?:obrigad[oa]|valeu|ok|certo|entendi|beleza|t[aá] bom|👍|🙏)[.!\s]*$/iu.test(incomingText.trim())) {
       choice = 'human';
