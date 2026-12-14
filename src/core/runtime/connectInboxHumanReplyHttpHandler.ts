@@ -1,4 +1,4 @@
-import { mediaFilename, mediaMime, whatsappUploadFormat, type WhatsAppMediaUpload } from '../channels/whatsappMedia';
+import { mediaFilename, mediaMime, whatsappAttachmentSource, type WhatsAppMediaUpload } from '../channels/whatsappMedia';
 import express from 'express';
 import type {
   CanonicalContextProvider,
@@ -72,6 +72,7 @@ function publicFailure(error: unknown): { status: number; code: string } {
   ) {
     return { status: 400, code };
   }
+  if(code.startsWith('WHATSAPP_VIDEO_'))return {status:code==='WHATSAPP_VIDEO_PROCESSING_BUSY'?429:code==='WHATSAPP_VIDEO_SOURCE_TOO_LARGE'?413:422,code};
   if (code.startsWith('WHATSAPP_PROVIDER_REJECTED:')) {
     return { status: 502, code: 'WHATSAPP_PROVIDER_REJECTED' };
   }
@@ -81,7 +82,7 @@ function publicFailure(error: unknown): { status: number; code: string } {
   return { status: 503, code: 'HUMAN_REPLY_UNAVAILABLE' };
 }
 
-const parseAttachment = express.raw({ type: '*/*', limit: '16mb', inflate: false });
+const parseAttachment = express.raw({ type: '*/*', limit: '25mb', inflate: false });
 
 export function createConnectInboxHumanReplyHttpHandler(
   options: ConnectInboxHumanReplyHttpHandlerOptions,
@@ -174,24 +175,17 @@ export function createConnectInboxHumanReplyHttpHandler(
     let file: WhatsAppMediaUpload | undefined;
     if (options.attachment) {
       const mime = mediaMime(req.get('content-type') || '');
-      const format = whatsappUploadFormat(mime);
-      if (!format) return res.status(415).json({ success: false, code: 'WHATSAPP_MEDIA_FORMAT_UNSUPPORTED' });
+      let filename:string;
+      try{filename=mediaFilename(decodeURIComponent(req.get('x-connect-file-name')||''));}catch{return res.status(400).json({success:false,code:'HUMAN_REPLY_REQUEST_INVALID'});}
+      const format=whatsappAttachmentSource(mime,filename);
+      if (!format||format.mime!==mime) return res.status(415).json({ success: false, code: 'WHATSAPP_MEDIA_FORMAT_UNSUPPORTED' });
       const parseError = await new Promise<{ status?: number } | undefined>(resolve => parseAttachment(req, res, resolve));
       if (parseError?.status === 413) return res.status(413).json({ success: false, code: 'WHATSAPP_MEDIA_TOO_LARGE' });
       if (parseError || !Buffer.isBuffer(req.body) || !req.body.length) {
         return res.status(415).json({ success: false, code: 'WHATSAPP_MEDIA_FORMAT_UNSUPPORTED' });
       }
-      const [kind, limit, extension] = format;
-      if (req.body.length > limit * 1024 * 1024) {
-        return res.status(413).json({ success: false, code: 'WHATSAPP_MEDIA_TOO_LARGE' });
-      }
-      let filename: string;
-      try {
-        filename = mediaFilename(decodeURIComponent(req.get('x-connect-file-name') || ''));
-      } catch {
-        return res.status(400).json({ success: false, code: 'HUMAN_REPLY_REQUEST_INVALID' });
-      }
-      file = { bytes: req.body, mime, kind, filename: filename || `anexo.${extension}` };
+      if (req.body.length > format.maxBytes) return res.status(413).json({ success: false, code: 'WHATSAPP_MEDIA_TOO_LARGE' });
+      file={bytes:req.body,mime,kind:format.kind,filename:filename||`anexo.${format.extension}`};
     }
 
     try {

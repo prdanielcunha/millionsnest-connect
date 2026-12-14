@@ -15,7 +15,7 @@ import type {InboxReplyStyle} from '../../core/client/inboxReplyStyle';
 import {inboxAudioPayload} from '../../core/client/inboxAudioPayload';
 import { InboxMessageAttachment } from './InboxMessageAttachment';
 import { InboxAudioRecorder, InboxAttachmentPreview } from './InboxAudioRecorder';
-import { whatsappUploadFormat, whatsappUploadFormats, mediaMime } from '../../core/channels/whatsappMedia';
+import { whatsappAttachmentSource, whatsappAttachmentAccept } from '../../core/channels/whatsappMedia';
 import { SUPPORT_COPY, SUPPORT_PRODUCTS, type SupportContext, supportDescription, supportResendReply, supportTeamName } from '../../core/routing/supportIntake';
 import { useInboxDialogA11y } from './useInboxDialogA11y';
 import { InboxPushControls } from '../notifications/InboxPushControls';
@@ -465,9 +465,9 @@ const copy = {
 } satisfies Record<LanguageCode, any>;
 
 const attachmentCopy = {
-  'pt-BR': { attach: 'Anexar arquivo', remove: 'Remover anexo', invalid: 'Escolha uma foto JPG/PNG, um áudio, um vídeo ou um documento compatível. Limite de 5 MB para fotos e 16 MB para os demais arquivos.', pending: 'Envie ou remova o anexo para continuar escrevendo.' },
-  'en-US': { attach: 'Attach file', remove: 'Remove attachment', invalid: 'Choose a supported picture, audio, video or document. Limit: 5 MB for images, 16 MB for other files.', pending: 'Send or remove the attachment to continue writing.' },
-  'es-ES': { attach: 'Adjuntar archivo', remove: 'Quitar adjunto', invalid: 'Elige una imagen, audio, vídeo o documento compatible. Límite de 5 MB para imágenes y 16 MB para otros archivos.', pending: 'Envía o quita el archivo para seguir escribiendo.' },
+  'pt-BR': { attach: 'Anexar arquivo', remove: 'Remover anexo', invalid: 'Formato não reconhecido. Vídeos MP4, MOV, 3GP, WebM e MKV até 25 MB são preparados automaticamente; fotos até 5 MB, outros arquivos até 16 MB.', pending: 'Envie ou remova o anexo para continuar escrevendo.' },
+  'en-US': { attach: 'Attach file', remove: 'Remove attachment', invalid: 'Unsupported file format. MP4, MOV, 3GP, WebM and MKV videos up to 25 MB are prepared automatically; images up to 5 MB, other files up to 16 MB.', pending: 'Send or remove the attachment to continue writing.' },
+  'es-ES': { attach: 'Adjuntar archivo', remove: 'Quitar adjunto', invalid: 'Formato no compatible. Vídeos MP4, MOV, 3GP, WebM y MKV hasta 25 MB se preparan automáticamente; imágenes hasta 5 MB, otros archivos hasta 16 MB.', pending: 'Envía o quita el archivo para seguir escribiendo.' },
 };
 
 function contactTitle(conversation:LiveInboxConversation, fallback:string) {
@@ -933,14 +933,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const displayedMessages=messages.filter(message=>(!galleryOnly||Boolean(message.attachment))&&(!historyQuery.trim()||inboxMessageLabel(message,currentLang).toLocaleLowerCase(currentLang).includes(historyQuery.trim().toLocaleLowerCase(currentLang))));
   const msgText={reply:currentLang==='pt-BR'?'Responder':currentLang==='es-ES'?'Responder':'Reply',copy:currentLang==='pt-BR'?'Copiar':currentLang==='es-ES'?'Copiar':'Copy',react:currentLang==='pt-BR'?'Reagir':currentLang==='es-ES'?'Reaccionar':'React',search:currentLang==='pt-BR'?'Buscar nesta conversa':currentLang==='es-ES'?'Buscar en conversación':'Search conversation',gallery:currentLang==='pt-BR'?'Mídias e arquivos':currentLang==='es-ES'?'Medios y archivos':'Media and files',cancel:currentLang==='pt-BR'?'Cancelar resposta':currentLang==='es-ES'?'Cancelar respuesta':'Cancel reply'};
   const chooseAttachment = (file: File) => {
-    const extension = file.name.split('.').at(-1)?.toLowerCase();
-    const inferred = Object.entries(whatsappUploadFormats).find(([, format]) => format[2] === extension)?.[0];
-    const mime = whatsappUploadFormat(file.type) ? mediaMime(file.type) : inferred ?? '';
-    const format = whatsappUploadFormat(mime);
-    if (!format || !file.size || file.size > format[1] * 1024 * 1024) {
-      setError(mediaCopy.invalid);
-      return;
-    }
+    const format=whatsappAttachmentSource(file.type,file.name);
+    if(!format||!file.size){setError(mediaCopy.invalid);return;}
+    if(file.size>format.maxBytes){setError(currentLang==='pt-BR'?`Arquivo acima do limite de ${format.maxBytes/1024/1024} MB.`:currentLang==='es-ES'?`El archivo supera ${format.maxBytes/1024/1024} MB.`:`File exceeds ${format.maxBytes/1024/1024} MB.`);return;}
+    const mime=format.mime;
     setError('');
     invalidateSuggestion();
     setQuote(current=>current?.scope===draftKey?null:current);
@@ -1168,7 +1164,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       // Preserve requestId after uncertain network outcomes; backend idempotency
       // can reconcile a retry without sending the same text a second time.
       if (selectedScopeRef.current === draftKey) {
-        setError(e instanceof Error ? e.message : 'HUMAN_REPLY_UNAVAILABLE');
+        const code=e instanceof Error?e.message:'HUMAN_REPLY_UNAVAILABLE';
+        setError(currentLang==='pt-BR'&&code.startsWith('WHATSAPP_VIDEO_')?({WHATSAPP_VIDEO_PROCESSING_BUSY:'Outro vídeo está sendo preparado. Tente novamente.',WHATSAPP_VIDEO_INVALID:'Não foi possível ler este vídeo. Exporte uma cópia em MP4 ou MOV.',WHATSAPP_VIDEO_SOURCE_TOO_LARGE:'O vídeo excede 25 MB.',WHATSAPP_VIDEO_DURATION_LIMIT:'Este vídeo precisa de uma versão mais curta para conversão automática (até 3 minutos).',WHATSAPP_VIDEO_COMPRESSION_LIMIT:'Não foi possível reduzir o vídeo ao limite do WhatsApp sem truncar o conteúdo.',WHATSAPP_VIDEO_PROCESSING_FAILED:'Não foi possível preparar o vídeo. O anexo foi mantido; tente novamente.'} as Record<string,string>)[code]??code:code);
       }
     } finally {
       setReplySending(false);
@@ -1910,7 +1907,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         {selectedAttachment && <InboxAttachmentPreview file={selectedAttachment.file} mime={selectedAttachment.mime} />}
                         {selectedAttachment && (
                           <div className="flex items-center gap-2 px-2 py-1 text-sm">
-                            <Paperclip size={15} /><span className="min-w-0 flex-1 truncate">{selectedAttachment.file.name}</span>
+                            <Paperclip size={15} /><span className="min-w-0 flex-1"><span className="block truncate">{selectedAttachment.file.name}</span>{selectedAttachment.mime.startsWith('video/')&&<span className="block text-xs opacity-75">{replySending?(currentLang==='pt-BR'?'Preparando e enviando vídeo…':currentLang==='es-ES'?'Preparando y enviando vídeo…':'Preparing and sending video…'):(currentLang==='pt-BR'?'Conversão automática se necessária':currentLang==='es-ES'?'Conversión automática si es necesaria':'Automatic conversion if needed')}</span>}</span>
                             <button type="button" aria-label={mediaCopy.remove} disabled={replySending}
                               className="connect-focus grid h-9 w-9 shrink-0 place-items-center rounded-lg"
                               onClick={() => setAttachment(null)}><X size={16} /></button>
@@ -1925,7 +1922,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           <label className="connect-focus relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg text-[#D8CCFA] hover:bg-white/[0.06] focus-within:ring-2 focus-within:ring-[#B49AFF]" title={mediaCopy.attach}>
                             <Paperclip size={17} aria-hidden="true" />
                             <input type="file" aria-label={mediaCopy.attach} disabled={replySending || recordingScope === draftKey}
-                              accept={Object.keys(whatsappUploadFormats).join(',')} className="absolute inset-0 cursor-pointer opacity-0"
+                              accept={whatsappAttachmentAccept} className="absolute inset-0 cursor-pointer opacity-0"
                               onChange={event => {
                                 const file = event.currentTarget.files?.[0];
                                 if (file) chooseAttachment(file);
