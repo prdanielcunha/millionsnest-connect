@@ -397,3 +397,23 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   assert.equal((await localThreads.load(sc))?.supportContext?.source, 'website');
   assert.match(replies.at(-1).text, /Equipe Lumévia Studio/);
 }
+
+{
+  const {LUMEVIA_GUIDE,lumeviaGuide,lumeviaGuideMatches,lumeviaGuideReferences}=await import('../core/knowledge/lumeviaOperatorGuide');
+  assert.ok(LUMEVIA_GUIDE.length>=35,'commercial knowledge covers common inquiries');
+  assert.equal(new Set(LUMEVIA_GUIDE.map(e=>e.id)).size,LUMEVIA_GUIDE.length);
+  assert.ok(lumeviaGuideMatches(LUMEVIA_GUIDE,'Quais temas vocês fazem?').some(e=>e.id==='theme'));
+  assert.ok(lumeviaGuideMatches(LUMEVIA_GUIDE,'aceita pix?').some(e=>e.id==='pix'));
+  assert.ok(lumeviaGuideMatches(LUMEVIA_GUIDE,'vídeo de exemplo').some(e=>e.id==='video-example'));
+  assert.ok(lumeviaGuide(null).every(e=>!e.live&&!/R\$\s*\d/.test(e.answer)));
+  const live=lumeviaGuide(LUMEVIA_CATALOG);
+  assert.ok(live.some(e=>e.id==='live-product-cinema'&&e.answer.includes('R$ 59,90')));
+  const changed={...LUMEVIA_CATALOG,products:LUMEVIA_CATALOG.products.filter(p=>p.id==='cinema').map(p=>({...p,launchCents:7890}))};
+  const updated=lumeviaGuide(changed);
+  assert.ok(updated.some(e=>e.id==='live-product-cinema'&&e.answer.includes('R$ 78,90')));
+  assert.ok(!updated.some(e=>e.id==='live-product-signature'));
+  assert.ok(lumeviaGuideReferences(changed,'preço Cinema').length<=4);
+  const {composerMacros}=await import('../core/client/inboxComposerCommands');
+  assert.ok(composerMacros('lumevia','pt-BR',[],[]).some(e=>e.id==='product:lumevia:theme'));
+  assert.ok(!composerMacros('musicscale','pt-BR',[],[]).some(e=>e.id.startsWith('product:lumevia:')));
+}
