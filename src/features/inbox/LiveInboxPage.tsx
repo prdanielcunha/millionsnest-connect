@@ -1,3 +1,4 @@
+import './inbox-reference.css';
 import {LumeviaOperatorHelp} from './LumeviaOperatorHelp';
 import {lumeviaGuideReferences,readLumeviaGuideCatalog} from '../../core/knowledge/lumeviaOperatorGuide';
 import { useInboxLongPress } from './useInboxLongPress';
@@ -1510,10 +1511,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   ) : null;
 
   return (
-    <div className="connect-live-inbox mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-2 overflow-hidden md:gap-4 lg:h-[calc(100dvh-7rem)] lg:min-h-[540px] lg:flex-none">
+    <div className="connect-reference-inbox connect-live-inbox mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-2 overflow-hidden md:gap-4 lg:h-[calc(100dvh-7rem)] lg:min-h-[540px] lg:flex-none">
       <header className={`${selected ? 'hidden md:flex' : 'flex'} shrink-0 items-center justify-between gap-2 px-1 pt-1`}>
         <div>
-          <h1 className="connect-page-title">{t.conversations}</h1>
+          <h1 className="connect-page-title">{t.conversations}</h1><p className="cr-inbox-subtitle">{currentLang==='pt-BR'?'Acompanhe e responda suas conversas.':currentLang==='es-ES'?'Sigue y responde tus conversaciones.':'Follow and reply to your conversations.'}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2"><button type="button" aria-haspopup="dialog" aria-expanded={queueToolsOpen} onClick={()=>setQueueToolsOpen(true)} className="connect-focus flex min-h-10 items-center gap-1.5 rounded-lg border border-[#51456A] bg-[#191923] px-2.5 text-xs font-semibold text-[#DCD0FF]"><SlidersHorizontal size={15}/>{currentLang==='pt-BR'?'Gestão':currentLang==='es-ES'?'Gestión':'Manage'}</button>
           <button
@@ -1559,16 +1560,16 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
           </div>
         </section>
       ) : (
-        <section className={`connect-inbox-workspace grid min-h-0 w-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-[#293748] bg-[#191923] shadow-[0_16px_44px_#05090E55] md:grid-cols-[minmax(248px,30%)_minmax(0,1fr)] ${selected ? 'xl:grid-cols-[minmax(264px,27%)_minmax(0,1fr)_minmax(238px,23%)]' : ''}`}>
-          <aside className={`${selected ? 'hidden md:flex' : 'flex'} min-h-0 min-w-0 w-full overflow-hidden flex-col md:border-r connect-divider`}>
-            <div className="shrink-0 border-b connect-divider px-3 py-2">
+        <section className={`cr-workspace connect-inbox-workspace grid min-h-0 w-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-[#293748] bg-[#191923] shadow-[0_16px_44px_#05090E55] md:grid-cols-[minmax(248px,30%)_minmax(0,1fr)] ${selected ? 'xl:grid-cols-[minmax(264px,27%)_minmax(0,1fr)_minmax(238px,23%)]' : ''}`}>
+          <aside className={`${selected ? 'hidden md:flex' : 'flex'} cr-list-pane min-h-0 min-w-0 w-full overflow-hidden flex-col md:border-r connect-divider`}>
+            <div className="cr-list-tools shrink-0 border-b connect-divider px-3 py-2">
               <div className="flex min-w-0 items-center justify-between gap-2 text-xs">
                 <button type="button" aria-haspopup="dialog" onClick={()=>setQueueToolsOpen(true)} className="connect-focus flex min-h-9 min-w-0 items-center gap-1 rounded-md px-1 font-semibold text-[#C4EAF0]"><span className="truncate">{queueFocus==='all'?(currentLang==='pt-BR'?'Todas as filas':currentLang==='es-ES'?'Todas las colas':'All queues'):queueFocus==='general'?(currentLang==='pt-BR'?'Fila geral':currentLang==='es-ES'?'Cola general':'General queue'):SUPPORT_PRODUCTS[queueFocus as keyof typeof SUPPORT_PRODUCTS]??queueFocus}</span><ChevronRight size={13} className="shrink-0"/></button>
                 <button type="button" onClick={()=>{setFilter('open');setFollowUpOnly(false);setSalesFilter('');}} className="connect-focus min-h-9 shrink-0 rounded-md px-1 font-medium text-[#DCD0FF]">{loadedOpen.length} {currentLang==='pt-BR'?'abertas':currentLang==='es-ES'?'abiertas':'open'}</button>
                 {loadedDue>0&&<button type="button" aria-pressed={followUpOnly} onClick={()=>{setFollowUpOnly(x=>!x);setFilter('all');setSalesFilter('');setOwnershipFilter('all');}} className="connect-focus min-h-9 shrink-0 rounded-md px-1 text-[#F3D799]">{loadedDue} {currentLang==='pt-BR'?'retornos':currentLang==='es-ES'?'retornos':'due'}</button>}
               </div>
               {(ownershipFilter!=='all'||salesFilter||followUpOnly)&&<button type="button" onClick={()=>{setOwnershipFilter('all');setSalesFilter('');setFollowUpOnly(false);setFilter('all');}} className="connect-focus min-h-8 text-[11px] text-[#DCD0FF]">{currentLang==='pt-BR'?'Limpar filtros ativos':currentLang==='es-ES'?'Limpiar filtros activos':'Clear active filters'}</button>}
-              <div className="mt-1 flex h-10 items-center gap-2 rounded-xl border border-[#373346] bg-[#12121B] px-3 focus-within:border-[#B49AFF]/45">
+              <div className="cr-search mt-1 flex h-10 items-center gap-2 rounded-xl border border-[#373346] bg-[#12121B] px-3 focus-within:border-[#B49AFF]/45">
                 <Search size={15} className="shrink-0 text-[#9AAEBF]" aria-hidden="true" />
                 <input
                   value={query}
@@ -1580,7 +1581,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                 {query && <button type="button" onClick={() => setQuery('')} aria-label={ui.clear} className="connect-focus grid size-8 shrink-0 place-items-center rounded-lg text-[#A9BACA] hover:bg-white/[.06]"><X size={14} /></button>}
               </div>
 
-              <div className="mt-1 flex min-w-0 items-center gap-1" role="group" aria-label={ui.filter}>
+              <div className="cr-filter-strip mt-1 flex min-w-0 items-center gap-1" role="group" aria-label={ui.filter}>
                 {([
                   ['all', t.all],
                   ['waiting_team', ui.pending],
@@ -1652,7 +1653,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                       ? updated.toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit' })
                       : updated.toLocaleDateString(currentLang, { day: 'numeric', month: 'short' });
                     return (
-                      <div key={conversation.conversationId} className="relative flex min-w-0 items-center gap-1 rounded-xl">
+                      <div key={conversation.conversationId} data-active={active} data-unread={unread} className="cr-thread relative flex min-w-0 items-center">
                       <button
                         {...pressActions('thread:'+conversation.conversationId,()=>openThreadActions(conversation),true)}
                         type="button"
@@ -1662,29 +1663,30 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           setSelectedId(conversation.conversationId);
                           setShowContext(false);
                         }}
-                        className={`connect-focus block flex-1 min-w-0 overflow-hidden rounded-xl border px-3 py-3 text-left transition touch-pan-y select-none [-webkit-touch-callout:none] ${active ? 'border-[#76609D] bg-[#32274A]' : 'border-transparent hover:border-[#314253] hover:bg-[#242330]'}`}
+                        className="cr-thread-main connect-focus block flex-1 min-w-0 overflow-hidden text-left transition touch-pan-y select-none [-webkit-touch-callout:none]"
                       >
-                        <div className="flex items-start gap-3">
-                          <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-[#362B4B] text-sm font-semibold text-[#D8CCFA]">
-                            {contactInitials(conversation.contact?.displayName) || <MessageSquareText size={16} />}
+                        <div className="cr-thread-layout flex items-start gap-3">
+                          <span className="cr-avatar relative grid shrink-0 place-items-center rounded-full">
+                            {contactInitials(conversation.contact?.displayName) || <UserRound size={20} />}
+                            {conversation.supportContext && <span className="cr-avatar-source" data-source={conversation.supportContext.source} aria-hidden="true">{conversation.supportContext.source === 'website' ? <Radio size={10}/> : conversation.supportContext.source === 'ad' ? <Sparkles size={10}/> : <MessageSquareText size={10}/>}</span>}
                             {unread && <span aria-label={ui.unread} role="img" className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-[#191923] bg-[#B49AFF]" />}
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline justify-between gap-2">
-                              <span className="min-w-0 truncate text-sm font-semibold text-[#F0F5F8]">{contactTitle(conversation, t.unidentified)}</span>
-                              <time dateTime={conversation.updatedAt} className="shrink-0 text-[11px] tabular-nums text-[#9DAFBF]">{updatedLabel}</time>
+                              <span className="cr-thread-name min-w-0 truncate font-semibold">{contactTitle(conversation, t.unidentified)}</span>
+                              <time dateTime={conversation.updatedAt} className="cr-thread-time shrink-0 text-[11px] tabular-nums">{updatedLabel}</time>
                             </span>
-                            <span className={`mt-1 block truncate text-xs ${unread ? 'font-medium text-[#E2F4F7]' : 'text-[#ABBCCD]'}`}>
+                            <span className="cr-thread-preview mt-1 block text-xs">
                               <InboxPreview client={client} conversation={conversation} lang={currentLang} />
                             </span>
-                            <span className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="cr-thread-meta mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                               <ConversationStatus status={conversation.status} label={t.status[conversation.status]} />{conversation.salesStage&&<span className="text-[10px] text-[#DCD0FF]">{inboxSalesLabel(conversation.salesStage,currentLang)}</span>}{conversation.followUpAt&&isOpenConversation(conversation)&&<span className={`text-[10px] ${followUpDue(conversation,followUpClock)?'font-semibold text-[#F3D799]':'text-[#C2BED0]'}`}>{followUpDue(conversation,followUpClock)?(currentLang==='pt-BR'?'Retorno vencido':currentLang==='es-ES'?'Seguimiento vencido':'Overdue follow-up'):(currentLang==='pt-BR'?'Retorno agendado':currentLang==='es-ES'?'Seguimiento programado':'Follow-up scheduled')}</span>}
-                              <span className={`min-w-0 truncate text-[11px] ${conversation.supportContext?'text-[#A9BECC]':'text-[#E7C884]'}`}>{conversation.supportContext?conversationSource(conversation.supportContext,currentLang):(currentLang==='pt-BR'?'Aplicativo a identificar':currentLang==='es-ES'?'Aplicación por identificar':'Product to identify')}</span>
+                              <span className="cr-source-chip min-w-0 truncate text-[11px]" data-source={conversation.supportContext?.source || 'unknown'}>{conversation.supportContext?conversationSource(conversation.supportContext,currentLang):(currentLang==='pt-BR'?'Aplicativo a identificar':currentLang==='es-ES'?'Aplicación por identificar':'Product to identify')}</span>
                             </span>
                           </span>
                         </div>
                       </button>
-                      <button type="button" aria-label={currentLang==='pt-BR'?'Ações da conversa':currentLang==='es-ES'?'Acciones de conversación':'Conversation actions'} aria-expanded={threadMenu?.conversationId===conversation.conversationId} onClick={()=>openThreadActions(conversation)} className="connect-focus grid h-10 w-9 shrink-0 place-items-center rounded-lg text-[#B5C5D4] hover:bg-white/10"><MoreHorizontal size={20}/></button>
+                      <button type="button" aria-label={currentLang==='pt-BR'?'Ações da conversa':currentLang==='es-ES'?'Acciones de conversación':'Conversation actions'} aria-expanded={threadMenu?.conversationId===conversation.conversationId} onClick={()=>openThreadActions(conversation)} className="cr-thread-more connect-focus grid h-10 w-9 shrink-0 place-items-center rounded-lg"><MoreHorizontal size={20}/></button>
                       </div>
                     );
                   })}
@@ -1706,7 +1708,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
             </div>
           </aside>
 
-          <section className={`${selected ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-col bg-[#12121B]`}>
+          <section className={`${selected ? 'flex' : 'hidden md:flex'} cr-chat-pane min-h-0 min-w-0 flex-col bg-[#12121B]`}>
             {!selected ? (
               <div className="grid flex-1 place-items-center px-6 py-12 text-center">
                 <div className="max-w-sm">
@@ -1717,7 +1719,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
               </div>
             ) : (
               <>
-                <div className="shrink-0 border-b connect-divider bg-[#191923]">
+                <div className="cr-chat-header shrink-0 border-b connect-divider bg-[#191923]">
                   <div className="flex min-h-16 items-center gap-2 px-2.5 sm:gap-3 sm:px-4">
                     <button
                       type="button"
@@ -1727,11 +1729,11 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                     >
                       <ArrowLeft size={17} />
                     </button>
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#362B4B] font-semibold text-[#DCD0FF]">
-                      {contactInitials(selected.contact?.displayName) || <MessageSquareText size={14} />}
+                    <span className="cr-avatar grid shrink-0 place-items-center rounded-full font-semibold">
+                      {contactInitials(selected.contact?.displayName) || <UserRound size={20} />}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[15px] font-semibold tracking-[-.015em] text-[#F3F1FA]">{contactTitle(selected, t.unidentified)}</div>
+                      <div className="cr-thread-name truncate text-[15px] font-semibold tracking-[-.015em]">{contactTitle(selected, t.unidentified)}</div>
                       {selected.contact?.phone && selected.contact.displayName && <div className="truncate text-xs text-[#A8DEEA]">{selected.contact.phone}</div>}
                         <div className="mt-1 hidden min-w-0 items-center gap-2 sm:flex">
                         <ConversationStatus status={selected.status} label={t.status[selected.status]} />
@@ -1952,7 +1954,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         replyInputRef.current.focus();
                         return true;
                       }}/>}
-                      <div className="connect-chat-composer rounded-2xl border border-[#373346] bg-[#12121B] p-2 focus-within:border-[#B49AFF]/45">
+                      <div className="cr-composer connect-chat-composer rounded-2xl border border-[#373346] bg-[#12121B] p-2 focus-within:border-[#B49AFF]/45">
                         {activeQuote&&!selectedAttachment&&<div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-[#B49AFF] bg-[#302447] px-3 py-2"><div className="min-w-0 flex-1 text-xs"><div className="font-semibold text-[#DCD0FF]">{msgText.reply}</div><div className="truncate text-[#D4E1EA]">{inboxMessageLabel(activeQuote,currentLang)}</div></div><button type="button" disabled={replySending} onClick={()=>{invalidateSuggestion();setQuote(null);}} aria-label={msgText.cancel} className="connect-focus grid h-9 w-9 place-items-center rounded-lg"><X size={16}/></button></div>}
                         {selectedAttachment && <InboxAttachmentPreview file={selectedAttachment.file} mime={selectedAttachment.mime} />}
                         {selectedAttachment && (
@@ -1968,7 +1970,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           invalidateSuggestion();
                           setDrafts(current=>({...current,[draftKey]:next}));
                         }}/>
-                        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[#302E40] pt-2">
+                        <div className="cr-composer-actions mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[#302E40] pt-2">
                           <label className="connect-focus relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg text-[#D8CCFA] hover:bg-white/[0.06] focus-within:ring-2 focus-within:ring-[#B49AFF]" title={mediaCopy.attach}>
                             <Paperclip size={17} aria-hidden="true" />
                             <input type="file" aria-label={mediaCopy.attach} disabled={replySending || recordingScope === draftKey}
@@ -2019,7 +2021,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
           </section>
 
           {selected && (
-            <aside className="hidden min-h-0 overflow-hidden border-l connect-divider bg-[#191923] xl:block">
+            <aside className="cr-contact-pane hidden min-h-0 overflow-hidden border-l connect-divider bg-[#191923] xl:block">
               {contextPanel}
             </aside>
           )}
