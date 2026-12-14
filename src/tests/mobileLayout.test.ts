@@ -294,7 +294,7 @@ test('34. Menu moderno mantém pesquisa, navegação autorizada e preferências 
   const drawer = readSrc('components/layout/MobileNavigationDrawer.tsx');
   const shell = readSrc('components/layout/Shell.tsx');
   const css = readSrc('index.css');
-  checkMatch(drawer, /const matches=navItems.filter/);
+  checkMatch(drawer, /const matches[^=]*=navItems\.filter/);
   checkMatch(drawer, /connect-drawer-profile/);
   checkMatch(drawer, /<details className="connect-drawer-preferences"/);
   checkMatch(drawer, /onNavigate\(item.id\);onClose\(\)/);
