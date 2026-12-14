@@ -166,13 +166,13 @@ export const LiveAutomationsPage: React.FC<Props> = ({
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-4 pb-28 lg:pb-8">
       <OperationWorkspaceHeader currentLang={currentLang} activeRoute="automations" onNavigate={onNavigate} />
-      <section className="connect-surface flex flex-col gap-3 rounded-[12px] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <section className="connect-surface flex flex-col gap-3 rounded-[18px] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div>
           <div className="flex items-center gap-2 connect-eyebrow"><Workflow size={13} /> {t.eyebrow}</div>
-          <div className="mt-1.5 text-sm font-semibold text-[#E7EEF4]">{t.title}</div>
-          <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#72869A]">{t.subtitle}</p>
+          <div className="mt-1.5 text-sm font-semibold text-[#F0EEF7]">{t.title}</div>
+          <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#9B97AE]">{t.subtitle}</p>
         </div>
-        <button type="button" onClick={() => void load()} disabled={loading} className="connect-focus inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#2B3A4D] bg-[#111A27] px-3.5 text-xs font-semibold text-[#C8D4DE] hover:bg-[#172332] disabled:opacity-50">
+        <button type="button" onClick={() => void load()} disabled={loading} className="connect-focus inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#373346] bg-[#191923] px-3.5 text-xs font-semibold text-[#C9C5D8] hover:bg-[#242230] disabled:opacity-50">
           {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
           {t.refresh}
         </button>
@@ -193,12 +193,12 @@ export const LiveAutomationsPage: React.FC<Props> = ({
         </button>
       </section>
 
-      {jobs !== null && <section className="connect-surface rounded-xl border border-[#2B3A4D] p-4" aria-label={q.title}>
-        <h2 className="text-sm font-semibold text-[#E7EEF4]">{q.title}</h2>
-        <p className="mt-1 text-xs leading-5 text-[#8DA1B5]">{q.hint}</p>
-        {jobs.length === 0 ? <p className="mt-3 text-xs text-[#8DA1B5]">{q.empty}</p> : <ul className="mt-3 divide-y divide-[#2B3A4D]">{jobs.map(job => <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
-          <span className="text-[#C8D4DE]">{job.sourceApp === 'whatsapp' ? 'WhatsApp' : job.sourceApp} · {new Date(job.occurredAt).toLocaleString(currentLang)}</span>
-          <span className={job.state === 'needs_review' ? 'text-amber-200' : 'text-[#8DA1B5]'}>{q[job.state]} · {q.attempts}: {job.attempts}</span>
+      {jobs !== null && <section className="connect-surface rounded-xl border border-[#373346] p-4" aria-label={q.title}>
+        <h2 className="text-sm font-semibold text-[#F0EEF7]">{q.title}</h2>
+        <p className="mt-1 text-xs leading-5 text-[#ABA7BC]">{q.hint}</p>
+        {jobs.length === 0 ? <p className="mt-3 text-xs text-[#ABA7BC]">{q.empty}</p> : <ul className="mt-3 divide-y divide-[#373346]">{jobs.map(job => <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
+          <span className="text-[#C9C5D8]">{job.sourceApp === 'whatsapp' ? 'WhatsApp' : job.sourceApp} · {new Date(job.occurredAt).toLocaleString(currentLang)}</span>
+          <span className={job.state === 'needs_review' ? 'text-amber-200' : 'text-[#ABA7BC]'}>{q[job.state]} · {q.attempts}: {job.attempts}</span>
         </li>)}</ul>}
       </section>}
       {queueError && <p role="status" className="text-xs text-amber-200">{q.error}</p>}
