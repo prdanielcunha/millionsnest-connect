@@ -23,6 +23,7 @@ import { ConnectPushClient, type InboxUnreadMarkers, readInboxPushLink } from '.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowDown,
   CalendarClock,
   FileText,
   Globe2,
@@ -1004,6 +1005,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
   const timelinePosition = useRef<{ thread: string; first: string; last: string; height: number } | null>(null);
   const followTimeline = useRef(true);
+  const [awayFromLatest,setAwayFromLatest]=useState(false);
+  useEffect(()=>setAwayFromLatest(false),[selectedId]);
   // Safari keyboard changes visual viewport without necessarily resizing the layout viewport.
   useLayoutEffect(()=>{
     if(!selectedId)return;
@@ -1753,10 +1756,11 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                       <span className="block truncate text-xs text-[#A8DEEA]">{selected.supportContext?conversationSource(selected.supportContext,currentLang):t.status[selected.status]}</span>
                     </button>
                     <button type="button" aria-label={msgText.search} aria-pressed={historySearch} title={msgText.search} onClick={()=>{setHistorySearch(x=>!x);setHistoryQuery('')}} className="connect-focus connect-chat-icon"><Search size={19}/></button>
-                    <button type="button" onClick={()=>setToolsScope(draftKey)} aria-haspopup="dialog" aria-expanded={toolsScope===draftKey} aria-label={currentLang==='pt-BR'?'Ferramentas do atendimento':currentLang==='es-ES'?'Herramientas de atención':'Conversation tools'} className="connect-focus connect-chat-icon"><MoreHorizontal size={22}/></button>
+                    <button type="button" onClick={()=>setToolsScope(draftKey)} aria-haspopup="dialog" aria-expanded={toolsScope===draftKey} aria-label={currentLang==='pt-BR'?'Ferramentas do atendimento':currentLang==='es-ES'?'Herramientas de atención':'Conversation tools'} className="connect-focus connect-chat-tools-trigger"><SlidersHorizontal size={17}/><span>{currentLang==='pt-BR'?'Ferramentas':currentLang==='es-ES'?'Herramientas':'Tools'}</span></button>
                   </div>
                   {(historySearch||galleryOnly)&&<div className="connect-chat-search flex min-w-0 items-center gap-2 px-3 pb-2">{historySearch&&<input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder={msgText.search} aria-label={msgText.search} className="min-w-0 flex-1 rounded-lg border border-[#51456A] bg-[#12121B] px-2 py-2 text-base"/>}{galleryOnly&&<span className="min-w-0 flex-1 truncate text-xs">{msgText.gallery}</span>}<button type="button" onClick={()=>{setHistorySearch(false);setHistoryQuery('');setGalleryOnly(false)}} className="connect-focus connect-chat-icon" aria-label={t.close}><X size={18}/></button></div>}
                 </header>
+                <div className="connect-chat-history-frame relative flex min-h-0 flex-1 flex-col overflow-hidden">
                 <div
                   ref={timelineRef}
                   tabIndex={0}
@@ -1765,6 +1769,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   onScroll={(event) => {
                     const element = event.currentTarget;
                     followTimeline.current = element.scrollHeight - element.scrollTop - element.clientHeight < 64;
+                    setAwayFromLatest(!followTimeline.current);
                   }}
                   data-inbox-scroll="timeline"
                   className="connect-chat-history connect-inbox-scroll connect-focus relative min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y [overflow-anchor:none] bg-[radial-gradient(ellipse_at_top_right,#16232F_0%,transparent_64%)] px-3 py-3 sm:px-6 sm:py-4"
@@ -1862,6 +1867,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                     </div>
                   )}
                 </div>
+                  {awayFromLatest&&!historySearch&&!galleryOnly&&<button type="button" className="connect-focus connect-chat-latest" onClick={()=>{const el=timelineRef.current;if(el){followTimeline.current=true;el.scrollTop=el.scrollHeight;setAwayFromLatest(false)}}}><ArrowDown size={15}/>{currentLang==='pt-BR'?'Mais recentes':currentLang==='es-ES'?'Más recientes':'Latest messages'}</button>}
+                </div>
 
                 <div className="connect-composer-area max-h-[42%] shrink-0 overflow-y-auto overscroll-contain border-t connect-divider bg-[#191923] p-2 sm:p-3">
                   {humanReplyReady && isOpenConversation(selected) ? (
@@ -1947,7 +1954,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               title={replyText.trim()?(currentLang==='pt-BR'?'Melhorar texto com IA':currentLang==='es-ES'?'Mejorar texto con IA':'Improve text with AI'):t.suggest}
                             >
                               {aiSuggesting ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                              <span className="connect-chat-ai-label hidden min-[370px]:inline">{aiSuggesting ? t.suggesting : replyText.trim()?(currentLang==='pt-BR'?'Melhorar com IA':currentLang==='es-ES'?'Mejorar con IA':'Improve with AI'):t.suggest}</span>
+                              <span className="connect-chat-ai-short" aria-hidden="true">IA</span><span className="connect-chat-ai-label hidden min-[370px]:inline">{aiSuggesting ? t.suggesting : replyText.trim()?(currentLang==='pt-BR'?'Melhorar com IA':currentLang==='es-ES'?'Mejorar con IA':'Improve with AI'):t.suggest}</span>
                             </button>
                             <button
                               type="button"
@@ -1986,6 +1993,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       {selected&&toolsScope===draftKey&&<div className="connect-chat-sheet-overlay" onClick={e=>{if(e.target===e.currentTarget)setToolsScope('')}}><div ref={chatToolsDialogRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={currentLang==='pt-BR'?'Ferramentas do atendimento':currentLang==='es-ES'?'Herramientas de atención':'Conversation tools'} className="connect-chat-sheet">
         <header><h2>{currentLang==='pt-BR'?'Ferramentas do atendimento':currentLang==='es-ES'?'Herramientas de atención':'Conversation tools'}</h2><button type="button" className="connect-focus connect-chat-icon" aria-label={t.close} onClick={()=>setToolsScope('')}><X size={21}/></button></header>
         <div className="connect-chat-sheet-scroll">
+          <p className="connect-sheet-intro">{currentLang==='pt-BR'?'Gerencie o atendimento, consulte informações e prepare respostas sem perder a conversa.':currentLang==='es-ES'?'Gestiona la atención sin perder la conversación.':'Manage support without losing the conversation.'}</p>
           <div className="flex flex-wrap items-center gap-2 p-2"><ConversationStatus status={selected.status} label={t.status[selected.status]}/><span className="text-xs">{selected.supportContext?conversationSource(selected.supportContext,currentLang):t.modes[selected.mode]}</span></div>
           <div className="connect-sheet-actions">
             <button type="button" onClick={()=>{setToolsScope('');showCustomerContext('summary')}}><UserRound size={18}/>{t.context}</button>
@@ -1993,7 +2001,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
             {canManage&&selected.supportContext&&<button type="button" onClick={()=>{setToolsScope('');setKnowledgeOpen({scope:draftKey})}}><NotebookPen size={18}/>{currentLang==='pt-BR'?'Conhecimento':currentLang==='es-ES'?'Conocimiento':'Knowledge'}</button>}
             {canManage&&selected.status!=='archived'&&<button type="button" disabled={threadActing||replySending} onClick={()=>{setToolsScope('');void runThreadAction(headerAction)}}><HeaderActionIcon size={18}/>{actionLabel[headerAction]}</button>}
           </div>
-          {canManage&&isOpenConversation(selected)&&<details key={draftKey+':quick'} className="connect-quick-actions">
+          {canManage&&isOpenConversation(selected)&&<details open key={draftKey+':quick'} className="connect-quick-actions">
                         <summary className="connect-focus"><Zap size={16}/><span>{currentLang==='pt-BR'?'Ações rápidas':currentLang==='es-ES'?'Acciones rápidas':'Quick actions'}</span><ChevronRight size={15}/></summary>
                         <div className="connect-quick-grid">
                           {ownThread&&selected.mode==='human'&&<button type="button" disabled={replySending||threadActing} onClick={()=>{if(toolsRef.current)toolsRef.current.open=true;setQuickRequest({scope:draftKey,tool:'followup',sequence:Date.now()});toolsRef.current?.scrollIntoView({block:'nearest'});}}><CalendarClock size={20}/><span>{currentLang==='pt-BR'?'Agendar retorno':currentLang==='es-ES'?'Programar seguimiento':'Schedule follow-up'}</span></button>}
@@ -2003,7 +2011,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         </div>
                       </details>}
           <details ref={toolsRef} key={draftKey+':tools'} className="connect-chat-tool-details">
-                  <summary className="connect-focus cursor-pointer px-3 py-2 text-xs font-semibold text-[#DCD0FF]">{currentLang==='pt-BR'?'Ferramentas do atendimento':currentLang==='es-ES'?'Herramientas de atención':'Conversation tools'}{selected.followUpAt&&followUpDue(selected,followUpClock)?' · '+(currentLang==='pt-BR'?'Retorno vencido':currentLang==='es-ES'?'Seguimiento vencido':'Overdue'):''}</summary>
+                  <summary className="connect-focus cursor-pointer px-3 py-2 text-xs font-semibold text-[#DCD0FF]">{currentLang==='pt-BR'?'Etapa, retorno e aplicativo':currentLang==='es-ES'?'Etapa, seguimiento y aplicación':'Stage, follow-up and product'}{selected.followUpAt&&followUpDue(selected,followUpClock)?' · '+(currentLang==='pt-BR'?'Retorno vencido':currentLang==='es-ES'?'Seguimiento vencido':'Overdue'):''}</summary>
                   <div className="min-w-0">
                 {canManage&&isOpenConversation(selected)&&<div className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-[#51456A] px-3 py-2 text-xs ${selected.supportContext?'bg-[#262235] text-[#B8CFDC]':'bg-[#302B1F] text-[#F3D799]'}`}><span className="min-w-0 flex-1 font-medium">{selected.supportContext?SUPPORT_PRODUCTS[selected.supportContext.product]:(currentLang==='pt-BR'?'Aplicativo a identificar':currentLang==='es-ES'?'Aplicación por identificar':'Product to identify')}{selected.detectedSupportContext&&selected.detectedSupportContext.product!==selected.supportContext?.product?' · '+(currentLang==='pt-BR'?'Origem detectada: ':currentLang==='es-ES'?'Origen detectado: ':'Detected origin: ')+conversationSource(selected.detectedSupportContext,currentLang):''}{selected.supportProductManuallySelected?' · '+(currentLang==='pt-BR'?'Definido pela equipe':currentLang==='es-ES'?'Definido por el equipo':'Set by team'):''}</span>{ownThread?<button type="button" onClick={()=>{setToolsScope('');openAssignment(selected,'classify_product')}} className="connect-focus min-h-9 rounded-lg border border-current/25 px-2 font-semibold">{selected.supportContext?(currentLang==='pt-BR'?'Alterar aplicativo':currentLang==='es-ES'?'Cambiar aplicación':'Change product'):(currentLang==='pt-BR'?'Definir aplicativo':currentLang==='es-ES'?'Definir aplicación':'Set product')}</button>:<button type="button" onClick={()=>{setToolsScope('');openAssignment(selected)}} className="connect-focus min-h-9 rounded-lg border border-current/25 px-2 font-semibold">{currentLang==='pt-BR'?'Assumir atendimento':currentLang==='es-ES'?'Asumir atención':'Claim conversation'}</button>}</div>}
                 {isOpenConversation(selected)&&<InboxFollowUp key={draftKey} requestedOpen={quickRequest?.scope===draftKey&&quickRequest.tool==='followup'?quickRequest.sequence:undefined} thread={selected} lang={currentLang} canEdit={canManage&&ownThread&&!replySending&&selected.mode==='human'} suggestBusy={aiSuggesting||replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onSuggest={humanReplyReady&&messages.length>0&&timelineReady?()=>{invalidateSuggestion();setQuote(null);setToolsScope('');void suggestReply(null,true,'followup');}:undefined} onSave={async date=>{const target=selected;const result=await client.manageThread({conversationId:target.conversationId,action:date?'set_followup':'clear_followup',followUpAt:date??undefined,expectedVersion:target.sourceEventCount,requestId:crypto.randomUUID(),evidenceRef:target.lastEvidenceRef});if(currentClientRef.current!==client)return;const update=(item:LiveInboxConversation)=>item.conversationId===result.thread.conversationId?{...item,...result.thread,followUpAt:result.thread.followUpAt,contact:item.contact??result.thread.contact}:item;setConversations(items=>items.map(update));setRemoteConversations(items=>items.map(update));setOpenedRemote(item=>item?update(item):item);}}/>}

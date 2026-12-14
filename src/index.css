@@ -453,3 +453,54 @@ select {
  .connect-chat-header-row{min-height:48px;padding-block:0}
  .connect-live-inbox[data-chat-open=true] .connect-composer-area{max-height:40%}
 }
+
+
+/* Discoverable actions, compact at rest, without hiding the primary conversation. */
+.connect-chat-tools-trigger{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;flex:none;padding:0 9px;border-radius:12px;background:rgb(155 118 229 / .11);color:var(--connect-accent);font-size:.72rem;font-weight:650;white-space:nowrap}
+.connect-chat-tools-trigger:hover,.connect-chat-tools-trigger[aria-expanded=true]{background:rgb(155 118 229 / .22)}
+.connect-chat-history-frame{isolation:isolate}
+.connect-chat-latest{position:absolute;z-index:3;bottom:10px;right:10px;display:flex;align-items:center;gap:5px;min-height:40px;padding:0 11px;background:var(--connect-surface-raised);color:var(--connect-text);border:1px solid var(--connect-border-soft);border-radius:999px;box-shadow:0 4px 16px rgb(0 0 0 / .22);font-size:.72rem;font-weight:600}
+.connect-sheet-intro{font-size:.77rem;line-height:1.5;color:var(--connect-text-secondary);padding:3px 2px 8px}
+.connect-chat-ai-short{display:none}
+.connect-format-aa{font-size:15px;font-weight:700;line-height:1}
+.connect-chat-format-row button[aria-pressed=true]{background:rgb(155 118 229 / .16)}
+/* The menu is a task launcher rather than a long administration sidebar. */
+.connect-drawer-brand-title{min-width:0;display:flex;align-items:center}
+.connect-drawer-launcher h2,.connect-drawer-more-heading{font-size:.72rem;font-weight:650;color:var(--connect-text-secondary);margin:5px 2px 9px}
+.connect-drawer-launcher{margin-bottom:19px}
+.connect-drawer-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.connect-drawer-shortcut{position:relative;display:flex;align-items:center;gap:9px;min-width:0;min-height:70px;border-radius:15px;text-align:left;padding:10px;background:var(--connect-surface-raised);color:var(--connect-text);font-size:.84rem;font-weight:600;line-height:1.25}
+.connect-drawer-shortcut-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:11px;color:var(--connect-accent);background:rgb(155 118 229 / .11)}
+.connect-drawer-shortcut[aria-current=page]{background:linear-gradient(120deg,rgb(155 118 229 / .23),rgb(155 118 229 / .09));box-shadow:inset 0 0 0 1px rgb(155 118 229 / .24)}
+.connect-drawer-active-dot{position:absolute;top:9px;right:9px;width:6px;height:6px;border-radius:50%;background:var(--connect-accent)}
+.connect-drawer-profile strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25}
+.connect-drawer-more-heading{font-size:.85rem;color:var(--connect-text);margin-top:4px}
+.connect-drawer-group h2{padding-left:8px;font-size:.64rem;letter-spacing:.045em}
+.connect-drawer-item{min-height:45px;gap:8px;padding:4px 8px}
+.connect-drawer-item-icon{width:29px;height:29px;background:transparent}
+.connect-drawer-profile{background:rgb(155 118 229 / .055)}
+@media(max-width:767px){
+ .connect-drawer{width:100%;max-width:none;border:0;box-shadow:none}
+ .connect-drawer-header{padding:9px 16px 4px}
+ .connect-drawer-scroll{padding:3px 16px 14px}
+ .connect-drawer-profile{padding:12px;margin:4px 0 12px}
+ .connect-drawer-shortcut{min-height:68px}
+ .connect-drawer-footer{padding-inline:16px}
+ .connect-chat-tools-trigger{padding:0 7px;gap:4px;font-size:.69rem}
+ .connect-chat-header-row>.connect-chat-icon:first-child{width:36px}
+ .connect-chat-header-row>.connect-chat-icon{width:38px}
+ .connect-chat-header-row{gap:4px}
+ .connect-chat-format-row{display:flex;justify-content:space-between;gap:1px}
+ .connect-chat-format-row button{display:flex;align-items:center;justify-content:center;gap:4px;flex:1 1 0%;min-width:0;padding:3px 2px;min-height:36px;font-size:.67rem;white-space:nowrap}
+ .connect-chat-format-row button>span{display:inline}
+ .connect-chat-format-row button>svg{width:14px;height:14px;flex:none}
+ .connect-chat-ai-short{display:inline;font-size:.74rem}
+ .connect-live-inbox[data-chat-open=true] .connect-composer-area:has([data-composer-expanded=true]){max-height:55%}
+}
+@media(max-width:350px){
+ .connect-chat-tools-trigger{padding-inline:5px;font-size:.65rem}
+ .connect-chat-header-row>.connect-chat-avatar{width:29px;height:29px}
+ .connect-chat-format-row button{gap:2px;font-size:.63rem}
+ .connect-chat-format-row button>svg{width:12px;height:12px}
+ .connect-drawer-shortcut{padding:8px;gap:6px;font-size:.77rem}
+}
