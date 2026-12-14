@@ -274,3 +274,11 @@ select {
   .connect-chat-composer { border-radius: 16px; }
   .connect-home-hero { padding-block: .5rem .75rem; }
 }
+
+/* Live mobile dock: a single safe-area-aware surface rather than a floating dashboard card. */
+.connect-native-dock{border:0;border-top:1px solid var(--connect-border-soft);border-radius:0;padding:5px 8px max(5px,env(safe-area-inset-bottom));box-shadow:none;background:var(--connect-surface);color:var(--connect-text-secondary)}
+.connect-native-dock .connect-dock-item{color:var(--connect-text-secondary);border-radius:12px}
+.connect-dock-icon{display:grid;place-items:center;width:44px;height:27px;border-radius:999px}
+.connect-native-dock .connect-dock-item[aria-current=page]{color:var(--connect-accent);font-weight:650}
+.connect-dock-item[aria-current=page] .connect-dock-icon{background:var(--connect-petroleum)}
+[data-connect-theme=light] .connect-native-dock{background:var(--connect-surface);box-shadow:none;border-color:var(--connect-border-soft)}
