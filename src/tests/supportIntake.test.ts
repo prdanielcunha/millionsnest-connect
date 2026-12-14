@@ -218,7 +218,7 @@ assert.match(supportQueueReply({ product: 'nestaffiliate', source: 'whatsapp', t
 const naturalBuyer = { ...quote, from: 'natural-buyer', providerMessageId: 'natural-buyer-quote' };
 await directIngest.ingest([naturalBuyer]);
 await directIngest.ingest([{ ...naturalBuyer, providerMessageId: 'natural-buyer-details', text: 'O tema é safari e vai fazer 2 anos' }]);
-assert.match(replies.at(-1)!.text, /Qual é a data do evento/);
+assert.match(replies.at(-1)!.text, /qual é a data da celebração/i);
 await directIngest.ingest([{ ...naturalBuyer, providerMessageId: 'natural-buyer-features', text: 'Tem confirmação de presença?' }]);
 assert.match(replies.at(-1)!.text, /confirmação de presença/);
 const beforeCrossApp = replies.length;
