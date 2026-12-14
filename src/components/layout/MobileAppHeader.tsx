@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Menu, Search, Bell, Building2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Menu, Search, Bell, Sun, Moon, Building2, ChevronDown, ChevronUp } from 'lucide-react';
 import { EffectiveEcosystemContext, LanguageCode } from '../../types';
 import { getUxText } from '../../i18n/mobileUx';
 import { BrandLogo } from '../common/BrandLogo';
@@ -14,6 +14,9 @@ interface MobileAppHeaderProps {
   onNavigate?: (route: string) => void;
   isLive?: boolean;
   onOpenNotifications?: () => void;
+  theme?: 'dark' | 'light';
+  themeLabel?: string;
+  onToggleTheme?: () => void;
   className?: string;
 }
 
@@ -33,6 +36,9 @@ export const MobileAppHeader: React.FC<MobileAppHeaderProps> = ({
   onNavigate,
   isLive = false,
   onOpenNotifications,
+  theme = 'dark',
+  themeLabel,
+  onToggleTheme,
   className = '',
 }) => {
   const [isMobileOrgMenuOpen, setIsMobileOrgMenuOpen] = useState(false);
@@ -123,6 +129,7 @@ export const MobileAppHeader: React.FC<MobileAppHeaderProps> = ({
           >
             <Search className="w-5 h-5" />
           </button>
+          {onToggleTheme && <button type="button" onClick={onToggleTheme} aria-label={themeLabel} title={themeLabel} className="connect-focus grid size-11 place-items-center rounded-xl text-[#C9B4FF] hover:bg-white/5">{theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}</button>}
           <button
             type="button"
             className="connect-focus w-11 h-11 flex items-center justify-center rounded-xl text-[#C9B4FF] hover:bg-white/5 disabled:opacity-40"
