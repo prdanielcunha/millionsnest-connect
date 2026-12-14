@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import type { LiveConnectSession } from '../../core/client/liveConnectSession';
+import { NotificationCenter } from '../common/NotificationCenter';
 import {
   Search,
   Bell,
@@ -48,6 +50,7 @@ interface ShellProps {
   activeRoute: string;
   onNavigate: (route: string) => void;
   isLive?: boolean;
+  notificationSession?: LiveConnectSession;
   showRadar?: boolean;
   experienceProfile?: ExperienceProfile;
   experienceView?: ExperienceView;
@@ -176,12 +179,14 @@ export const Shell: React.FC<ShellProps> = ({
   activeRoute,
   onNavigate,
   isLive = false,
+  notificationSession,
   showRadar = false,
   experienceProfile = 'musician',
   experienceView = 'real',
   canPreviewExperience = false,
   onExperienceViewChange,
 }) => {
+  const [notificationScope, setNotificationScope] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isDesktopOrgMenuOpen, setIsDesktopOrgMenuOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -234,6 +239,9 @@ export const Shell: React.FC<ShellProps> = ({
 
   const effectiveExperienceProfile: ExperienceProfile = experienceProfile as ExperienceProfile;
   const visibleLiveRouteIds = new Set(getExperienceNavigationRouteIds(effectiveExperienceProfile, showRadar));
+  const scope = notificationSession ? JSON.stringify([notificationSession.context.user.uid, notificationSession.expectedOrganizationId]) : null;
+  const canOpenNotifications = Boolean(isLive && scope && visibleLiveRouteIds.has('inbox'));
+  const openNotifications = canOpenNotifications ? () => setNotificationScope(scope) : undefined;
   const navItems = isLive
     ? liveNavItems.filter((item) => visibleLiveRouteIds.has(item.id))
     : demoNavItems;
@@ -260,6 +268,7 @@ export const Shell: React.FC<ShellProps> = ({
           onSelectOrg={onSelectOrg}
           onNavigate={onNavigate}
           isLive={isLive}
+          onOpenNotifications={openNotifications}
         />
 
         <MobileNavigationDrawer
@@ -452,11 +461,11 @@ export const Shell: React.FC<ShellProps> = ({
 
                 <button
                   type="button"
-                  disabled
-                  className="grid h-9 w-9 place-items-center rounded-[9px] border border-[#373346] bg-[#191923] text-[#9692A8]"
-                  aria-label={t.header.notificationsPlanned}
-                  title={t.header.notificationsPlanned}
-                  aria-disabled="true"
+                  disabled={!openNotifications}
+                  onClick={openNotifications}
+                  className="connect-focus grid h-10 w-10 place-items-center rounded-xl text-[#C9B4FF] hover:bg-white/5 disabled:opacity-40"
+                  aria-label={openNotifications ? (currentLang === 'pt-BR' ? 'Avisos' : currentLang === 'es-ES' ? 'Avisos' : 'Notifications') : t.header.notificationsPlanned}
+                  aria-haspopup={openNotifications ? 'dialog' : undefined}
                 >
                   <Bell className="h-4 w-4" />
                 </button>
@@ -538,6 +547,8 @@ export const Shell: React.FC<ShellProps> = ({
           })}
         </nav>
       )}
+
+      {canOpenNotifications && notificationSession && notificationScope === scope && <NotificationCenter key={scope!} session={notificationSession} language={currentLang} onClose={() => setNotificationScope(null)} />}
 
       {!isLive && (
         <CommandPalette
