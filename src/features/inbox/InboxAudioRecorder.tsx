@@ -91,7 +91,7 @@ const previewCopy={
  'en-US':{title:'Attachment preview',original:'Original file',prepared:'WhatsApp-compatible preview',prepare:'Preview compatible version',loading:'Preparing preview…',failed:'Preview unavailable. The attachment has been kept.',open:'Open original',zoom:'Enlarge',close:'Close',document:'Document — original preserved',unavailable:'Open this format in a compatible viewer.'},
  'es-ES':{title:'Vista previa del adjunto',original:'Archivo original',prepared:'Vista previa compatible con WhatsApp',prepare:'Ver versión compatible',loading:'Preparando vista previa…',failed:'Vista previa no disponible. El archivo sigue adjunto.',open:'Abrir original',zoom:'Ampliar',close:'Cerrar',document:'Documento — original conservado',unavailable:'Abre este formato en un lector compatible.'},
 } as const;
-export function InboxAttachmentPreview({file,mime,client,conversationId,lang,disabled=false}:{file:File;mime:string;client:LiveInboxClient;conversationId:string;lang:LanguageCode;disabled?:boolean}){
+export function InboxAttachmentPreview({file,mime,client,conversationId,lang,disabled=false}:{key?:string;file:File;mime:string;client:LiveInboxClient;conversationId:string;lang:LanguageCode;disabled?:boolean}){
   const t=previewCopy[lang];
   const [url,setUrl]=useState(''),[prepared,setPrepared]=useState<{url:string;mime:string;size:number}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false),[nativeFailed,setNativeFailed]=useState(false),[zoom,setZoom]=useState(false),[text,setText]=useState('');
   const request=useRef<AbortController|null>(null),preparedUrl=useRef('');
