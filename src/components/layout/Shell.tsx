@@ -4,6 +4,8 @@ import { NotificationCenter } from '../common/NotificationCenter';
 import {
   Search,
   Bell,
+  Sun,
+  Moon,
   Building2,
   Globe,
   ChevronDown,
@@ -186,6 +188,9 @@ export const Shell: React.FC<ShellProps> = ({
   canPreviewExperience = false,
   onExperienceViewChange,
 }) => {
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => { try { return localStorage.getItem('connect:theme') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } });
+  const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; setTheme(next); try { localStorage.setItem('connect:theme', next); } catch {} };
+  const themeLabel = currentLang === 'pt-BR' ? (theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro') : currentLang === 'es-ES' ? (theme === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro') : (theme === 'dark' ? 'Use light theme' : 'Use dark theme');
   const [notificationScope, setNotificationScope] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isDesktopOrgMenuOpen, setIsDesktopOrgMenuOpen] = useState(false);
@@ -254,7 +259,7 @@ export const Shell: React.FC<ShellProps> = ({
   };
 
   return (
-    <div data-live={isLive} data-inbox={isLive&&activeRoute==='inbox'} className="min-h-[100dvh] flex flex-col bg-[#101017] overflow-x-hidden data-[live=true]:h-[100dvh] lg:data-[live=true]:h-auto">
+    <div data-connect-theme={theme} data-live={isLive} data-inbox={isLive&&activeRoute==='inbox'} className="min-h-[100dvh] flex flex-col bg-[#101017] overflow-x-hidden data-[live=true]:h-[100dvh] lg:data-[live=true]:h-auto">
       {!isLive && <DemoBanner currentLang={currentLang} />}
 
       <div className="flex-1 min-h-0 flex flex-col">
@@ -269,6 +274,9 @@ export const Shell: React.FC<ShellProps> = ({
           onNavigate={onNavigate}
           isLive={isLive}
           onOpenNotifications={openNotifications}
+          theme={theme}
+          themeLabel={themeLabel}
+          onToggleTheme={toggleTheme}
         />
 
         <MobileNavigationDrawer
@@ -281,6 +289,7 @@ export const Shell: React.FC<ShellProps> = ({
           currentLang={currentLang}
           onChangeLang={onChangeLang}
           isLive={isLive}
+          theme={theme}
           experienceView={experienceView}
           canPreviewExperience={canPreviewExperience}
           onExperienceViewChange={onExperienceViewChange}
@@ -289,7 +298,7 @@ export const Shell: React.FC<ShellProps> = ({
         <div className="flex-1 min-h-0 flex">
           <aside className="hidden lg:flex w-[224px] flex-col connect-shell-panel border-r shrink-0">
             <div className="flex h-[62px] items-center px-4 border-b connect-divider">
-              <BrandLogo layout="horizontal" surface="dark" size="desktopWordmark" />
+              <BrandLogo layout="horizontal" surface={theme} size="desktopWordmark" />
             </div>
 
             <div className="flex-1 overflow-y-auto py-5">
@@ -367,7 +376,7 @@ export const Shell: React.FC<ShellProps> = ({
                   <BookOpen className="h-3.5 w-3.5" />
                   <span>{liveFooterLabels[currentLang]}</span>
                 </button>
-                <a href="https://www.millionsnest.com" aria-label="MillionsNest" className="connect-focus mt-3 inline-flex rounded px-1 py-2"><img src="/brand/millionsnest/v1/logo-on-dark.png" alt="MillionsNest" width={1400} height={282} style={{height:22,width:"auto",maxWidth:150,objectFit:"contain"}} /></a>
+                <a href="https://www.millionsnest.com" aria-label="MillionsNest" className="connect-focus mt-3 inline-flex rounded px-1 py-2"><img src={`/brand/millionsnest/v1/logo-on-${theme}.png`} alt="MillionsNest" width={1400} height={282} style={{height:22,width:"auto",maxWidth:150,objectFit:"contain"}} /></a>
                 <div className="mt-1 truncate px-1 text-[9px] text-[#9692A8]">{context.activeOrganization.name}</div>
               </div>
             )}
@@ -459,6 +468,9 @@ export const Shell: React.FC<ShellProps> = ({
                   ))}
                 </div>
 
+                <button type="button" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel} className="connect-focus grid h-10 w-10 place-items-center rounded-xl text-[#C9B4FF] hover:bg-white/5">
+                  {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
+                </button>
                 <button
                   type="button"
                   disabled={!openNotifications}
