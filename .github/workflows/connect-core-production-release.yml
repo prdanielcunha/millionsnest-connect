@@ -149,6 +149,10 @@ jobs:
         run: |
           npm run lint
           npm run test:core-http
+          command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          npx tsx src/tests/whatsappVideoNormalization.test.ts
+          sudo apt-get update && sudo apt-get install -y imagemagick libheif1 libheif-plugin-libde265 libheif-plugin-x265
+          npx tsx src/tests/whatsappAttachmentNormalization.test.ts
           npm run test:automation-worker
           npm run test:product-routing
           npm run test:whatsapp-assist
