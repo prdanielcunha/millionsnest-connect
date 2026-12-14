@@ -13,6 +13,7 @@ interface MobileAppHeaderProps {
   onSelectOrg: (orgId: string) => void;
   onNavigate?: (route: string) => void;
   isLive?: boolean;
+  onOpenNotifications?: () => void;
   className?: string;
 }
 
@@ -31,6 +32,7 @@ export const MobileAppHeader: React.FC<MobileAppHeaderProps> = ({
   onSelectOrg,
   onNavigate,
   isLive = false,
+  onOpenNotifications,
   className = '',
 }) => {
   const [isMobileOrgMenuOpen, setIsMobileOrgMenuOpen] = useState(false);
@@ -123,11 +125,11 @@ export const MobileAppHeader: React.FC<MobileAppHeaderProps> = ({
           </button>
           <button
             type="button"
-            className="w-11 h-11 flex items-center justify-center text-gray-600 cursor-not-allowed focus:outline-none rounded-lg"
-            aria-label={t.header.notificationsPlanned}
-            aria-disabled="true"
-            disabled
-            title={t.header.notificationsPlanned}
+            className="connect-focus w-11 h-11 flex items-center justify-center rounded-xl text-[#C9B4FF] hover:bg-white/5 disabled:opacity-40"
+            aria-label={onOpenNotifications ? (currentLang === 'pt-BR' ? 'Avisos' : currentLang === 'es-ES' ? 'Avisos' : 'Notifications') : t.header.notificationsPlanned}
+            aria-haspopup={onOpenNotifications ? 'dialog' : undefined}
+            disabled={!onOpenNotifications}
+            onClick={onOpenNotifications}
           >
             <Bell className="w-5 h-5" />
           </button>
