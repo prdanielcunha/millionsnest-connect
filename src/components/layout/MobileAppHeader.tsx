@@ -86,8 +86,8 @@ export const MobileAppHeader: React.FC<MobileAppHeaderProps> = ({
   };
 
   return (
-    <div ref={headerRef} className={`flex flex-col border-b border-[#302E40] bg-[#15141E] shrink-0 z-40 ${className}`}>
-      <div className="h-14 px-2 flex items-center justify-between gap-1">
+    <div ref={headerRef} className={`connect-mobile-header flex flex-col border-b border-[#302E40] bg-[#15141E] shrink-0 z-40 ${className}`}>
+      <div className="connect-mobile-header-row h-14 px-2 flex items-center justify-between gap-1">
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <button
             type="button"
@@ -110,7 +110,7 @@ export const MobileAppHeader: React.FC<MobileAppHeaderProps> = ({
           {isLive && <div className="min-w-0 flex-1 pl-0.5" aria-label={`${t.header.activeOrganization}: ${context.activeOrganization.name}`} title={context.activeOrganization.name}><span className="block truncate text-[12px] font-semibold">{context.activeOrganization.name}</span><span className="block truncate text-[10px]" style={{color:"var(--connect-text-secondary)"}}>Connect</span></div>}
         </div>
 
-        <div className="flex shrink-0 items-center gap-0">
+        <div className="connect-mobile-header-actions flex shrink-0 items-center gap-0">
           <button
             type="button"
             onClick={() => {
