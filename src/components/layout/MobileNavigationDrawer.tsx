@@ -51,7 +51,8 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
   const tr=(pt:string,en:string,es:string)=>currentLang==='pt-BR'?pt:currentLang==='es-ES'?es:en;
   const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const itemLabel=(item:MobileNavigationDrawerProps['navItems'][number])=>isLive?item.label:(t.navigation[item.id as keyof typeof t.navigation]||item.label);
-  const matches=navItems.filter(item=>normalize(itemLabel(item)).includes(normalize(query.trim())));
+  const matches:MobileNavigationDrawerProps['navItems']=navItems.filter(item=>normalize(itemLabel(item)).includes(normalize(query.trim())));
+  const sections:(string|undefined)[]=isLive?Array.from<string|undefined>(new Set(matches.map(item=>item.section))):[undefined];
   useEffect(()=>{if(!isOpen)setQuery('')},[isOpen]);
   const sectionNames: Record<string, Record<LanguageCode, string>> = {
     work: { 'pt-BR': 'Trabalho', 'en-US': 'Work', 'es-ES': 'Trabajo' },
@@ -82,7 +83,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
       }
 
       if (e.key === 'Tab' && dialogRef.current) {
-        const focusableElements = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
+        const focusableElements = Array.from<HTMLElement>(dialogRef.current.querySelectorAll<HTMLElement>(
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
         )).filter(el=>el.getClientRects().length>0&&el.tabIndex>=0);
         const firstElement = focusableElements[0];
@@ -140,7 +141,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
             {context.mode==='DEMO_MODE'&&<div className="connect-drawer-demo">{t.drawer.demoMode}</div>}
             <label className="connect-drawer-search"><Search size={17}/><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={tr('Encontrar no Connect','Find in Connect','Buscar en Connect')} aria-label={tr('Buscar no menu','Search menu','Buscar en menú')}/></label>
             <nav aria-label={t.drawer.title} className="connect-drawer-nav">
-              {(isLive?Array.from(new Set(matches.map(item=>item.section))):[undefined]).map(section=>{
+              {sections.map(section=>{
                 const items=isLive?matches.filter(item=>item.section===section):matches;if(!items.length)return null;
                 return <div key={section||'other'} className="connect-drawer-group">{isLive&&section&&<h2>{sectionNames[section]?.[currentLang]||section}</h2>}
                   {items.map(item=>{const Icon=item.icon;const active=activeRoute===item.id||Boolean(item.childRoutes?.includes(activeRoute));return <button key={item.id} type="button" onClick={()=>{onNavigate(item.id);onClose()}} aria-current={active?'page':undefined} className="connect-focus connect-drawer-item"><span className="connect-drawer-item-icon"><Icon size={19}/></span><span className="min-w-0 flex-1 truncate text-left">{itemLabel(item)}</span>{active&&<ChevronRight size={15} aria-hidden="true"/>}</button>})}
