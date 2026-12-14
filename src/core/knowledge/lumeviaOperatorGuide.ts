@@ -334,5 +334,6 @@ export function lumeviaGuideMatches(entries:readonly LumeviaGuideEntry[],query:s
  return pool.map(e=>({e,score:tokens.reduce((n,t)=>n+(normalized(e.question+' '+e.keywords).includes(t)?1:0),0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||Number(Boolean(b.e.live))-Number(Boolean(a.e.live))).map(x=>x.e);
 }
 export function lumeviaGuideReferences(catalog:LumeviaCatalog|null,question:string){
- return lumeviaGuideMatches(lumeviaGuide(catalog),question).slice(0,4).map(e=>({question:e.question,answer:e.answer+'\nOrientação interna (não enviar literalmente): '+e.tip}));
+ if(!words(question).length)return [];
+ return lumeviaGuideMatches(lumeviaGuide(catalog),question).slice(0,4).map(e=>({question:e.question,answer:e.answer}));
 }
