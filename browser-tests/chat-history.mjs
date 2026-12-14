@@ -57,5 +57,33 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    assert.deepEqual(errors,[]);
    await page.close();
   }
+  for(const [width,height] of [[1280,600],[1440,900],[1920,1080]]){
+   const page=await browser.newPage({viewport:{width,height}});
+   await page.route('**/*',route=>route.request().url().startsWith(origin+'/')&&!route.request().url().includes('/api/')?route.continue():route.abort());
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.goto(origin+'/browser-tests/chat-history.html');
+   await page.getByRole('button',{name:/Contato de teste/}).first().click();
+   const timeline=page.locator('[data-inbox-scroll="timeline"]');
+   await timeline.getByText(/Mensagem de teste 40 ·/).waitFor();
+   const geometry=await page.evaluate(()=>{const t=document.querySelector('[data-inbox-scroll="timeline"]'),chat=document.querySelector('.connect-active-chat'),message=document.querySelector('.connect-chat-message-text');return {history:t.clientHeight,width:chat.clientWidth,font:parseFloat(getComputedStyle(message).fontSize),documentWidth:document.documentElement.scrollWidth,documentHeight:document.documentElement.scrollHeight}});
+   console.log('desktop',name,width,height,geometry);
+   assert.ok(geometry.history>=height*.40,'desktop history must occupy at least 40% of viewport');
+   assert.ok(geometry.width>=500,'conversation needs a useful reading width');
+   assert.ok(geometry.font>=16,'desktop message text must be legible');
+   assert.ok(geometry.documentWidth<=width+1,'no horizontal page overflow');
+   assert.ok(geometry.documentHeight<=height+1,'no document scrolling that hides the application header');
+   const context=page.getByRole('dialog',{name:'Contexto da conversa'});
+   assert.equal(await context.count(),0);
+   await page.locator('.connect-chat-context-trigger').click();
+   await context.waitFor();
+   await context.getByRole('button',{name:'Fechar',exact:true}).last().click();
+   await context.waitFor({state:'detached'});
+   assert.equal(await timeline.evaluate(e=>e.clientWidth),geometry.width);
+   await page.getByRole('button',{name:'Recolher menu',exact:true}).click();
+   assert.ok(await timeline.evaluate(e=>e.clientWidth)>geometry.width+100);
+   await page.getByRole('button',{name:'Expandir menu',exact:true}).click();
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
  }finally{await browser.close()}
 }
