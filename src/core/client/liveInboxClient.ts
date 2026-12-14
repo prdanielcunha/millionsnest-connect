@@ -263,6 +263,15 @@ export class LiveInboxClient {
     return { blob: await response.blob(), filename: name ? decodeURIComponent(name) : undefined };
   }
 
+  async previewAttachment(conversationId:string, file:File,mime:string,signal?:AbortSignal):Promise<Blob>{
+    const query=new URLSearchParams({organizationId:this.session.expectedOrganizationId,requestId:crypto.randomUUID()});
+    const response=await this.request(`/api/core/inbox/threads/${encodeURIComponent(conversationId)}/preview-attachment?${query}`,{method:'POST',cache:'no-store',headers:{...this.headers(),'Content-Type':mime,'X-Connect-File-Name':encodeURIComponent(file.name)},body:file,signal});
+    if(!response.ok)await parse(response);
+    const blob=await response.blob();
+    if(!blob.size||!['image/jpeg','image/png','audio/mpeg','audio/mp4','audio/aac','audio/amr','audio/ogg','video/mp4'].includes(blob.type))throw Error('INBOX_PREVIEW_UNAVAILABLE');
+    return blob;
+  }
+
   async sendAttachment(conversationId: string, requestId: string, file: File, mime: string): ReturnType<LiveInboxClient['sendReply']> {
     const query = new URLSearchParams({ organizationId: this.session.expectedOrganizationId, requestId });
     const response = await this.request(

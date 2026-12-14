@@ -76,6 +76,16 @@ export class HumanReplyService {
     this.threadService = new ConnectThreadCommandService(options.threadStore, this.now);
   }
 
+  /** Preview is read-only: no dispatch record, WhatsApp call or conversation event. */
+  async previewAttachment(input:{organizationId:string;conversationId:string;actorUid:string;queueScope:ReadonlySet<string>|null;file:WhatsAppMediaUpload}):Promise<WhatsAppMediaUpload>{
+    const thread=await this.threadService.getThread({organizationId:input.organizationId,conversationId:input.conversationId});
+    if(!thread||thread.organizationId!==input.organizationId||!inboxQueueAllowed(input.queueScope,thread.supportContext?.product))throw Error('THREAD_NOT_FOUND');
+    if(thread.status==='resolved'||thread.status==='archived')throw Error('THREAD_MUST_REOPEN');
+    if(thread.assignedTo?.type!=='user'||thread.assignedTo.ref!==input.actorUid)throw Error('THREAD_CLAIM_REQUIRED');
+    if(input.file.kind==='document')throw Error('WHATSAPP_MEDIA_FORMAT_UNSUPPORTED');
+    return (this.options.normalizeAttachment??normalizeWhatsAppAttachment)(input.file);
+  }
+
   async send(input: {
     organizationId: string;
     conversationId: string;

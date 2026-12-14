@@ -136,3 +136,9 @@ console.log('--- Running Inbox Human Reply HTTP Tests ---');
 }
 
 console.log(`✅ Passed ${passed} / ${total} tests.`);
+
+{
+ const handler=createConnectInboxHumanReplyHttpHandler({contextProvider:provider('admin'),service:fakeService,env:readyEnv,attachment:true,preview:true});
+ const response=res();await handler({headers:{},query:{organizationId:'org-1',requestId:'preview'},params:{conversationId:'conversation-1'}} as any,response);
+ equal(response.statusCode,401,'attachment preview requires authenticated operator');
+}

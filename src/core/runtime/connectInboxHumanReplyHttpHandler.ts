@@ -13,6 +13,7 @@ export interface ConnectInboxHumanReplyHttpHandlerOptions {
   service?: HumanReplyService;
   env?: NodeJS.ProcessEnv;
   attachment?: boolean;
+  preview?: boolean;
   logger?: {
     info(message: string, meta?: Record<string, unknown>): void;
     warn?(message: string, meta?: Record<string, unknown>): void;
@@ -190,6 +191,14 @@ export function createConnectInboxHumanReplyHttpHandler(
     }
 
     try {
+      if(options.preview){
+        if(!file)return res.status(400).json({success:false,code:'HUMAN_REPLY_REQUEST_INVALID'});
+        const prepared=await options.service.previewAttachment({organizationId,conversationId,actorUid:resolution.context.actorUid,queueScope:inboxQueueScope(resolution.context),file});
+        res.setHeader('Content-Type',prepared.mime);
+        res.setHeader('X-Content-Type-Options','nosniff');
+        res.setHeader('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(prepared.filename).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16)));
+        return res.status(200).send(Buffer.from(prepared.bytes));
+      }
       const result = await options.service.send({
         organizationId,
         conversationId,
