@@ -72,6 +72,7 @@ function publicFailure(error: unknown): { status: number; code: string } {
   ) {
     return { status: 400, code };
   }
+  if(code.startsWith('WHATSAPP_MEDIA_')&&code!=='WHATSAPP_MEDIA_UPLOAD_UNAVAILABLE')return {status:code==='WHATSAPP_MEDIA_PROCESSING_BUSY'?429:code==='WHATSAPP_MEDIA_TOO_LARGE'?413:422,code};
   if(code.startsWith('WHATSAPP_VIDEO_'))return {status:code==='WHATSAPP_VIDEO_PROCESSING_BUSY'?429:code==='WHATSAPP_VIDEO_SOURCE_TOO_LARGE'?413:422,code};
   if (code.startsWith('WHATSAPP_PROVIDER_REJECTED:')) {
     return { status: 502, code: 'WHATSAPP_PROVIDER_REJECTED' };

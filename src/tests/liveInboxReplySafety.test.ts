@@ -292,6 +292,10 @@ import {whatsappAttachmentSource,WHATSAPP_VIDEO_SOURCE_LIMIT} from '../core/chan
 assert.equal(whatsappAttachmentSource('video/quicktime','convite.MOV')?.maxBytes,WHATSAPP_VIDEO_SOURCE_LIMIT);
 assert.equal(whatsappAttachmentSource('','convite.MOV')?.mime,'video/quicktime');
 assert.equal(whatsappAttachmentSource('application/octet-stream','convite.mp4')?.mime,'video/mp4');
-assert.equal(whatsappAttachmentSource('image/jpeg','foto.jpeg')?.maxBytes,5*1024*1024);
-assert.equal(whatsappAttachmentSource('application/pdf','arquivo.pdf')?.maxBytes,16*1024*1024);
+assert.equal(whatsappAttachmentSource('image/jpeg','foto.jpeg')?.maxBytes,25*1024*1024);
+assert.equal(whatsappAttachmentSource('application/pdf','arquivo.pdf')?.maxBytes,25*1024*1024);
 assert.equal(whatsappAttachmentSource('application/x-msdownload','arquivo.exe'),undefined);
+
+assert.equal(whatsappAttachmentSource('image/heic','foto.HEIC')?.kind,'image');
+assert.equal(whatsappAttachmentSource('audio/webm','voice.webm')?.kind,'audio');
+assert.equal(whatsappAttachmentSource('audio/wav','voice.wav')?.maxBytes,25*1024*1024);

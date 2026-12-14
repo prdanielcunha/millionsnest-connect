@@ -1,5 +1,5 @@
 import type { WhatsAppMediaUpload } from '../channels/whatsappMedia';
-import {normalizeWhatsAppVideo} from '../channels/normalizeWhatsAppVideo';
+import {normalizeWhatsAppAttachment} from '../channels/normalizeWhatsAppAttachment';
 import {inboxQueueAllowed} from './inboxAuthority';
 import { createHash } from 'node:crypto';
 import type { WhatsAppProvider } from '../channels/metaWhatsAppProvider';
@@ -32,6 +32,7 @@ export interface HumanReplyServiceOptions {
   threadStore: ConnectThreadStore;
   provider: WhatsAppProvider;
   now?: () => Date;
+  normalizeAttachment?: typeof normalizeWhatsAppAttachment;
 }
 
 function safeRequestId(value: string): string {
@@ -136,7 +137,7 @@ export class HumanReplyService {
       targetProviderId=target.providerMessageId;
     }
     // Prepare before opening the dispatch: a conversion failure has not sent anything and can be retried with the same request ID. Fingerprint remains tied to the original bytes.
-    if(file?.kind==='video')file=await normalizeWhatsAppVideo(file);
+    if(file)file=await (this.options.normalizeAttachment??normalizeWhatsAppAttachment)(file);
     const now = this.now().toISOString();
     const begun = await this.options.dispatchStore.begin({
       organizationId: input.organizationId,
