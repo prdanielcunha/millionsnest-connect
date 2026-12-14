@@ -1,3 +1,5 @@
+import {LumeviaOperatorHelp} from './LumeviaOperatorHelp';
+import {lumeviaGuideReferences,readLumeviaGuideCatalog} from '../../core/knowledge/lumeviaOperatorGuide';
 import { useInboxLongPress } from './useInboxLongPress';
 import {InboxFormattedText} from './InboxFormattedText';
 import {InboxRoutingRecommendationPanel} from './InboxRoutingRecommendationPanel';
@@ -1068,6 +1070,12 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       let approvedKnowledge:{question:string;answer:string}[]=[];
       try { const entries=await withInboxAiDeadline<Awaited<ReturnType<LiveInboxClient['listKnowledge']>>>(client.listKnowledge(selected.conversationId),2500,'INBOX_KNOWLEDGE_TIMEOUT'); approvedKnowledge=relevantInboxKnowledge(entries,focus?(transcripts[focus.messageId]||focus.body||''):'').map(({question,answer})=>({question,answer})); } catch { /* Knowledge is optional; do not block ordinary replies. */ }
       if(!isCurrentSuggestion())return;
+      if(selected.supportContext?.product==='lumevia'&&currentLang==='pt-BR'){
+        const catalog=await readLumeviaGuideCatalog();
+        if(!isCurrentSuggestion())return;
+        const refs=lumeviaGuideReferences(catalog,focus?(transcripts[focus.messageId]||focus.body||''):'');
+        approvedKnowledge=[...refs,...approvedKnowledge].slice(0,4);
+      }
       const text = await withInboxAiDeadline(nestAi.suggestReply({
         approvedKnowledge,
         transcripts,
@@ -1931,6 +1939,12 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </div>
                         </div>
                       )}
+                      {canManage&&selected.supportContext?.product==='lumevia'&&currentLang==='pt-BR'&&<LumeviaOperatorHelp key={draftKey} contextText={timelineReady&&latestInbound?.messageType==='text'?latestInbound.body??'':''} disabled={replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onInsert={answer=>{
+                        if(selectedScopeRef.current!==draftKey)return;
+                        invalidateSuggestion();pendingReplyRef.current=null;
+                        setDrafts(current=>{const previous=current[draftKey]??'';const next=previous.trim()?previous+'\n\n'+answer:answer;return next.length<=4096?{...current,[draftKey]:next}:current});
+                        replyInputRef.current?.focus();
+                      }}/>}
                       <div className="rounded-xl border border-[#2B3A4D] bg-[#0C141E] p-2 focus-within:border-[#66D9EF]/45">
                         {activeQuote&&!selectedAttachment&&<div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-[#66D9EF] bg-[#193544] px-3 py-2"><div className="min-w-0 flex-1 text-xs"><div className="font-semibold text-[#B6F1F9]">{msgText.reply}</div><div className="truncate text-[#D4E1EA]">{inboxMessageLabel(activeQuote,currentLang)}</div></div><button type="button" disabled={replySending} onClick={()=>{invalidateSuggestion();setQuote(null);}} aria-label={msgText.cancel} className="connect-focus grid h-9 w-9 place-items-center rounded-lg"><X size={16}/></button></div>}
                         {selectedAttachment && <InboxAttachmentPreview file={selectedAttachment.file} mime={selectedAttachment.mime} />}
