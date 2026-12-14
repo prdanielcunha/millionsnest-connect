@@ -142,7 +142,7 @@ const previewLabels: Record<LanguageCode, { label: string; safe: string; exit: s
 
 const routeLabels: Record<string, Record<LanguageCode, string>> = {
   overview: { 'pt-BR': 'Seu dia', 'en-US': 'Your day', 'es-ES': 'Tu día' },
-  inbox: { 'pt-BR': 'Atendimento', 'en-US': 'Support', 'es-ES': 'Atención' },
+  inbox: { 'pt-BR': 'Conversas', 'en-US': 'Conversations', 'es-ES': 'Conversaciones' },
   contacts: { 'pt-BR': 'Pessoas', 'en-US': 'People', 'es-ES': 'Personas' },
   assist: { 'pt-BR': 'Assist', 'en-US': 'Assist', 'es-ES': 'Assist' },
   radar: { 'pt-BR': 'Radar', 'en-US': 'Radar', 'es-ES': 'Radar' },
