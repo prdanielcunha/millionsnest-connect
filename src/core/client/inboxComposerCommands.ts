@@ -1,3 +1,4 @@
+import {LUMEVIA_GUIDE} from '../knowledge/lumeviaOperatorGuide';
 import {SUPPORT_PRODUCTS,supportTeamName,supportResendReply,type SupportContext,type SupportLocale} from '../routing/supportIntake';
 import type {SharedInboxResource} from '../knowledge/sharedInboxResources';
 import type {InboxKnowledgeEntry} from '../knowledge/inboxKnowledge';
@@ -49,6 +50,7 @@ export function composerMacros(product:Product|undefined,lang:SupportLocale,pers
  const generic=data.map(([id,label,value])=>({id:'builtin:'+id,label,detail:value,value,keywords:id+' '+label}));
  generic.push({id:'builtin:resend',label:lang==='pt-BR'?'Pedir reenvio':lang==='es-ES'?'Pedir reenvío':'Request resend',detail:supportResendReply(product,lang),value:supportResendReply(product,lang),keywords:'reenviar reenvio resend'});
  if(product==='lumevia'&&lang==='pt-BR')generic.unshift({id:'builtin:event',label:'Detalhes do evento',detail:'Qual é o tema e a data da comemoração? Você já tem alguma referência de convite que gostaria de compartilhar?',value:'Qual é o tema e a data da comemoração? Você já tem alguma referência de convite que gostaria de compartilhar?',keywords:'evento festa tema orçamento'});
+ if(product==='lumevia'&&lang==='pt-BR')generic.unshift(...LUMEVIA_GUIDE.map(e=>({id:'product:lumevia:'+e.id,label:e.question,detail:e.answer,value:e.answer,keywords:e.keywords+' '+e.category})));
  const productMacros:Partial<Record<Product,[string,string,string][]>>={
  musicscale:[['escala','Detalhes da escala','Você precisa consultar uma escala, confirmar sua participação ou organizar o repertório?'],['cifra','Cifras e tons','Qual é a música e o tom que você precisa consultar?']],
  nestfinance:[['conciliacao','Conciliação','Em qual etapa da conciliação você precisa de ajuda? Por segurança, mantenha valores e documentos dentro do aplicativo.'],['contagem','Contagem','Sua dúvida é sobre a contagem, a conferência ou o lançamento?']],
