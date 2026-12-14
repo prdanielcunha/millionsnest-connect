@@ -57,5 +57,36 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    assert.deepEqual(errors,[]);
    await page.close();
   }
+  for(const [width,height] of [[1024,600],[1280,580],[1440,900],[1920,1080]]){
+   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+   await page.route('**/*',route=>route.request().url().startsWith(origin+'/')&&!route.request().url().includes('/api/')?route.continue():route.abort());
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.goto(origin+'/browser-tests/chat-history.html');
+   await page.getByRole('button',{name:/Contato de teste/}).first().click();
+   const timeline=page.locator('[data-inbox-scroll="timeline"]');
+   await timeline.getByText(/Mensagem de teste 40 ·/).waitFor();
+   const geometry=await page.evaluate(()=>{const t=document.querySelector('[data-inbox-scroll="timeline"]'),chat=document.querySelector('.connect-active-chat'),workspace=document.querySelector('.connect-inbox-workspace');return {history:t.clientHeight,chat:chat.clientHeight,width:chat.clientWidth,workspace:workspace.clientWidth,columns:getComputedStyle(workspace).gridTemplateColumns,scroll:document.documentElement.scrollHeight,viewport:innerHeight,font:parseFloat(getComputedStyle(document.querySelector('.connect-message-text')).fontSize)}});
+   console.log('desktop',name,width,height,geometry);
+   assert.equal(geometry.columns.split(' ').length,2,'context must not occupy a third column');
+   assert.ok(geometry.width>=geometry.workspace*.58,'conversation gets most of workspace');
+   assert.ok(geometry.history>=geometry.chat*.50,'history gets at least half of chat');
+   assert.ok(geometry.scroll<=height+2,'desktop shell must fit viewport without page scroll');
+   assert.ok(geometry.font>=15,'message font readable');
+   await page.locator('.connect-context-trigger').click();
+   const context=page.locator('.connect-context-overlay');
+   await context.waitFor();
+   assert.equal(await timeline.evaluate(el=>el.clientWidth),geometry.width,'context must overlay, not shrink history');
+   await context.getByRole('button',{name:'Fechar',exact:true}).last().click();
+   await context.waitFor({state:'detached'});
+   await page.getByRole('button',{name:'Recolher menu',exact:true}).click();
+   assert.ok(await timeline.evaluate(el=>el.clientWidth)>geometry.width,'collapse gives more reading space');
+   await page.getByRole('button',{name:'Expandir menu',exact:true}).click();
+   assert.ok(await page.locator('.connect-desktop-wordmark').isVisible());
+   await timeline.evaluate(el=>el.scrollTop=0);
+   await timeline.getByRole('button',{name:/mensagens anteriores/i}).click();
+   await timeline.getByText(/Mensagem de teste -2 ·/).waitFor();
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
  }finally{await browser.close()}
 }
