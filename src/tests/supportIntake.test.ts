@@ -428,3 +428,27 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   assert.ok(composerMacros('lumevia','pt-BR',[],[]).some(e=>e.id==='product:lumevia:theme'));
   assert.ok(!composerMacros('musicscale','pt-BR',[],[]).some(e=>e.id.startsWith('product:lumevia:')));
 }
+
+{
+ const {buildLumeviaProposal,loadLumeviaPublicVideo,LUMEVIA_VIDEO_LIMIT}=await import('../core/knowledge/lumeviaCommercialTools');
+ const {LUMEVIA_CATALOG}=await import('../core/routing/lumeviaPricing');
+ const input={productId:'cinema',price:'79,90',theme:'Safári',delivery:'Até 20/12/2026',referenceId:'casal'};
+ const proposal=buildLumeviaProposal(LUMEVIA_CATALOG,input);
+ assert.match(proposal,/R\$ 79,90/);
+ assert.match(proposal,/50% na encomenda e 50% após aprovação/);
+ assert.match(proposal,/demonstração/);
+ assert.throws(()=>buildLumeviaProposal(null,input));
+ assert.throws(()=>buildLumeviaProposal(LUMEVIA_CATALOG,{...input,price:'1,00'}));
+ assert.throws(()=>buildLumeviaProposal(LUMEVIA_CATALOG,{...input,delivery:''}));
+ assert.throws(()=>buildLumeviaProposal(LUMEVIA_CATALOG,{...input,referenceId:'https://example.invalid'}));
+ const video=await loadLumeviaPublicVideo('casal',async(url,opts)=>{
+   assert.equal(url,'https://lumevia.millionsnest.com/assets/vitrine/helena-e-tomas.mp4');
+   assert.equal(opts?.credentials,'omit');
+   return new Response(new Uint8Array([0,0,0,4]),{headers:{'content-type':'video/mp4'}});
+ });
+ assert.equal(video.name,'helena-e-tomas.mp4');assert.equal(video.type,'video/mp4');
+ await assert.rejects(()=>loadLumeviaPublicVideo('unknown',async()=>{throw Error('unexpected fetch')}));
+ await assert.rejects(()=>loadLumeviaPublicVideo('casal',async()=>new Response('not a video',{headers:{'content-type':'text/html'}})));
+ await assert.rejects(()=>loadLumeviaPublicVideo('casal',async()=>new Response(new Uint8Array([1]),{headers:{'content-type':'video/mp4','content-length':String(LUMEVIA_VIDEO_LIMIT+1)}})));
+ console.log('Lumévia commercial draft and bounded public video passed.');
+}
