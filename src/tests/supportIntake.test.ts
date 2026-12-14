@@ -218,7 +218,7 @@ assert.match(supportQueueReply({ product: 'nestaffiliate', source: 'whatsapp', t
 const naturalBuyer = { ...quote, from: 'natural-buyer', providerMessageId: 'natural-buyer-quote' };
 await directIngest.ingest([naturalBuyer]);
 await directIngest.ingest([{ ...naturalBuyer, providerMessageId: 'natural-buyer-details', text: 'O tema é safari e vai fazer 2 anos' }]);
-assert.match(replies.at(-1)!.text, /Qual é a data do evento/);
+assert.match(replies.at(-1)!.text, /qual é a data da celebração/i);
 await directIngest.ingest([{ ...naturalBuyer, providerMessageId: 'natural-buyer-features', text: 'Tem confirmação de presença?' }]);
 assert.match(replies.at(-1)!.text, /confirmação de presença/);
 const beforeCrossApp = replies.length;
@@ -263,10 +263,26 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
     const row = currentMenu()!.rows[index];
     return send('', { id: row.id, title: row.title, parentMessageId: `native-${menuReplies.length}` });
   };
+  // New visitors can reach a human from a short welcome without navigating the full catalogue.
+  await send(LUMEVIA_WEBSITE_QUOTE_GREETING,undefined,'welcome-customer');
+  assert.equal(currentMenu()?.menuId,'welcome');
+  assert.equal(currentMenu()?.rows.length,3);
+  assert.match(currentMenu()!.body,/Equipe Lumévia Studio[\s\S]*tema[\s\S]*Sem compromisso/);
+  assert.deepEqual(currentMenu()!.rows.map(row=>row.title),['Ver valores','Ver exemplos','Falar com a equipe']);
+  await send('Safári',undefined,'welcome-customer');
+  assert.equal(menuReplies.at(-1)?.interactive,undefined);
+  assert.match(menuReplies.at(-1)!.text,/equipe da Lumévia Studio vai continuar/);
+  const welcomeRecord=records.filter(record=>record.direction==='inbound').at(-1)!;
+  assert.equal((await activeThreads.load({organizationId:welcomeRecord.organizationId,conversationId:welcomeRecord.conversationId}))?.status,'waiting_team');
+  const beforeWelcomeHuman=menuReplies.length;
+  await send('Quero uma girafinha',undefined,'welcome-customer');
+  assert.equal(menuReplies.length,beforeWelcomeHuman,'human handoff does not repeat menus');
+
   await send(fullQuote);
   assert.equal(currentMenu()?.menuId, 'format-cinema');
   assert.match(currentMenu()!.body, /Daniel[\s\S]+19\/12\/2026[\s\S]+R\$ 59,90/);
   const firstButton = currentMenu()!.rows[1];
+  const originalFormatMessageId = 'native-'+menuReplies.length;
   await tap(2);
   assert.equal(currentMenu()?.menuId, 'home');
   assert.equal(currentMenu()?.rows.length, 8);
@@ -274,7 +290,7 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   assert.equal(currentMenu()?.menuId, 'formats');
   await send('1');
   assert.equal(currentMenu()?.menuId, 'format-cinema', '1 in a submenu selects the first format');
-  await send('', { ...firstButton, parentMessageId: 'native-1' });
+  await send('', { ...firstButton, parentMessageId: originalFormatMessageId });
   assert.match(currentMenu()!.body, /menu anterior/);
   await tap(2);
   await tap(2);
@@ -291,7 +307,7 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   await send('Oi');
   assert.equal(menuReplies.length,previous,'real human handoff must not be interrupted by a greeting');
   await send('menu');
-  await send('', { ...firstButton, parentMessageId: 'native-1' }, 'other-customer');
+  await send('', { ...firstButton, parentMessageId: originalFormatMessageId }, 'other-customer');
   assert.equal(menuReplies.length, previous, 'handoff and sender isolation prevent unexpected replies');
   await send(fullQuote,undefined,'bot-only-customer');
   // Resolve scope from stored canonical record (fixture registry is authoritative).
@@ -328,6 +344,8 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   await router.route([adEvt]);
   assert.equal(replies.length, replyCount + 1, 'only the Lumévia router responds to its ad');
   assert.match(replies.at(-1).interactive.body, /Equipe Lumévia Studio/);
+  assert.equal(replies.at(-1).interactive.menuId,'welcome');
+  assert.equal(replies.at(-1).interactive.rows.length,3);
   const adScope = { organizationId: bindings[0].organizationId, conversationId: createConversationIdFromChannelIdentity({
     organizationId: bindings[0].organizationId, channel: 'whatsapp', connectionRef: bindings[0].connectionRef, channelUserId: adEvt.from,
   }) };
@@ -378,4 +396,24 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   await send(fullQuote);
   assert.equal((await localThreads.load(sc))?.supportContext?.source, 'website');
   assert.match(replies.at(-1).text, /Equipe Lumévia Studio/);
+}
+
+{
+  const {LUMEVIA_GUIDE,lumeviaGuide,lumeviaGuideMatches,lumeviaGuideReferences}=await import('../core/knowledge/lumeviaOperatorGuide');
+  assert.ok(LUMEVIA_GUIDE.length>=35,'commercial knowledge covers common inquiries');
+  assert.equal(new Set(LUMEVIA_GUIDE.map(e=>e.id)).size,LUMEVIA_GUIDE.length);
+  assert.ok(lumeviaGuideMatches(LUMEVIA_GUIDE,'Quais temas vocês fazem?').some(e=>e.id==='theme'));
+  assert.ok(lumeviaGuideMatches(LUMEVIA_GUIDE,'aceita pix?').some(e=>e.id==='pix'));
+  assert.ok(lumeviaGuideMatches(LUMEVIA_GUIDE,'vídeo de exemplo').some(e=>e.id==='video-example'));
+  assert.ok(lumeviaGuide(null).every(e=>!e.live&&!/R\$\s*\d/.test(e.answer)));
+  const live=lumeviaGuide(LUMEVIA_CATALOG);
+  assert.ok(live.some(e=>e.id==='live-product-cinema'&&e.answer.includes('R$ 59,90')));
+  const changed={...LUMEVIA_CATALOG,products:LUMEVIA_CATALOG.products.filter(p=>p.id==='cinema').map(p=>({...p,launchCents:7890}))};
+  const updated=lumeviaGuide(changed);
+  assert.ok(updated.some(e=>e.id==='live-product-cinema'&&e.answer.includes('R$ 78,90')));
+  assert.ok(!updated.some(e=>e.id==='live-product-signature'));
+  assert.ok(lumeviaGuideReferences(changed,'preço Cinema').length<=4);
+  const {composerMacros}=await import('../core/client/inboxComposerCommands');
+  assert.ok(composerMacros('lumevia','pt-BR',[],[]).some(e=>e.id==='product:lumevia:theme'));
+  assert.ok(!composerMacros('musicscale','pt-BR',[],[]).some(e=>e.id.startsWith('product:lumevia:')));
 }

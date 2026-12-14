@@ -70,7 +70,7 @@ export function lumeviaMenuChoice(text: string) {
       /\b(quanto (?:custa|vai custar|fica|e|sai)|qual (?:e )?o (?:preco|valor)|(?:quero|gostaria de saber) (?:o |os )?(?:precos?|valores?)|tabela de precos|(?:preco|valor) (?:d[aeo]|para))\b/.test(clean)) return 'prices';
   if (/\b(como (?:recebo|compartilho|envio|entrega)|preciso instalar|precisa instalar|como abre|como funciona (?:o )?(?:link|convite interativo))\b/.test(clean)) return 'delivery';
   if (/\b(quanto tempo|fica pronto|disponibilidade|da tempo|consegue entregar|prazo de entrega)\b/.test(clean)) return 'deadline';
-  if (/^(?:2[.)]?|(?:ver )?exemplos|portfolio)$/.test(clean)) return 'examples';
+  if (/^(?:2[.)]?|(?:ver )?exemplos|portfolio)$/.test(clean) || /\b(?:ver|mostrar|mandar|enviar) (?:alguns |os |uns |mais )?(?:exemplos|modelos|videos|convites)\b/.test(clean)) return 'examples';
   if (/^(?:3[.)]?|prazos?|personalizacao|prazo e personalizacao)$/.test(clean)) return 'deadline';
   if (/\b(?:confirm\w* de presenca|rsvp|lista de presentes|mapa|localizacao|waze)\b/.test(clean)) return 'features';
   if (/\b(?:tema|personaliz\w*|personag\w*|sob medida|aniversario|casamento|festa|cha de bebe|formatura|[0-9]{1,2} anos|data do evento)\b/.test(clean)) return 'details';
@@ -124,15 +124,15 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
     const rows = [...catalog.products].sort((a,b)=>Number(!catalog.policy.publicFormats.includes(a.id as typeof catalog.policy.publicFormats[number]))-Number(!catalog.policy.publicFormats.includes(b.id as typeof catalog.policy.publicFormats[number]))).map(p=>`• *${(LUMEVIA_CATALOG.products.find(x=>x.id===p.id)?.name===p.name?labels[p.id]:undefined) ?? p.name}:* a partir de ${money(p.launchCents)} — ${p.scope}`);
     return 'Claro! Aqui é o assistente da Equipe Lumévia Studio. Estes são nossos valores iniciais de lançamento:\n\n'+rows.join('\n')+'\n\nO valor final e a disponibilidade dependem da personalização. Responda *4* para a equipe preparar a proposta, ou *menu* para voltar.';
   }
-  if (commercial === 'examples') return 'Veja os convites em ação no nosso portfólio: https://lumevia.millionsnest.com/#trabalhos\n\nResponda *4* se quiser conversar sobre uma dessas ideias, ou *menu* para voltar.';
+  if (commercial === 'examples') return 'Com prazer! Temos filmes em MP4 e experiências interativas que abrem por um link. Veja os exemplos aqui: https://lumevia.millionsnest.com/#trabalhos\n\nGostou de algum estilo? Pode nos contar ou responder *4* para conversar com a equipe.';
   if (commercial === 'deadline') return 'O prazo depende da data do evento e da personalização. Podemos conversar sobre tema, história e o jeito de revelar o convite. Responda *4* para a equipe conferir a disponibilidade, ou *menu* para voltar.';
   if (commercial === 'delivery') return 'O filme chega em MP4 para compartilhar pelo WhatsApp. Se você escolher o convite interativo, também recebe um link que abre no navegador do celular. Responda *4* se quiser conversar com a equipe.';
   if (commercial === 'tracking') return 'Você pode ver o andamento da sua encomenda na sua conta Lumévia. Entre com a conta vinculada ao pedido. Se sua encomenda ainda não aparecer ou se quiser falar sobre um pagamento, responda *4* para conversar com a equipe.\n\nhttps://lumevia.millionsnest.com/conta/';
   if (commercial === 'studio') return 'A equipe pode conferir a fila de produção, as próximas entregas e as pendências no painel do Studio. Entre com sua conta de trabalho.\n\nhttps://lumevia.millionsnest.com/studio/operations.html';
   if (commercial === 'order') return 'Vou deixar sua mensagem para a equipe acompanhar por aqui. Se tiver a referência da encomenda à mão, pode mandar na mesma conversa.';
-  if (commercial === 'human') return 'Combinado! A equipe da Lumévia Studio vai continuar com você por aqui. Se quiser, pode mandar mais detalhes da sua ideia na mesma conversa.';
+  if (commercial === 'human') return 'Combinado! A equipe da Lumévia Studio vai continuar com você por aqui. Sua mensagem já ficou registrada. Se quiser, pode contar mais sobre sua ideia; não precisa repetir o que já enviou.';
   if (commercial === 'features') return 'O convite interativo pode incluir mapa, lista de presentes e outros botões. Se você quer confirmação de presença, conte como gostaria de receber as respostas. A equipe confirma os recursos disponíveis na proposta. Pode escrever sua dúvida ou digitar *4* para falar com a equipe.';
-  if (commercial === 'details') return 'Que legal! Podemos conversar sobre o tema, o formato e a história do seu convite. Qual é a data do evento? Se já tiver uma ideia de formato, pode me contar também. A equipe confere os detalhes e a disponibilidade antes de fechar a proposta.';
+  if (commercial === 'details') return 'Que especial! Podemos conversar sobre a história do seu convite e adaptar a proposta à sua festa. Se já souber, qual é a data da celebração? A equipe confirma as possibilidades com você.';
   if (commercial === 'menu') return 'Oi! Aqui é o assistente da Equipe Lumévia Studio. Como podemos ajudar? Escolha uma opção ou escreva sua pergunta do seu jeito.\n\n' + menu;
   if (context.source === 'website' && context.topic === 'sales') {
     return lumeviaQuoteGreeting(text) + ` Enquanto a equipe confere os detalhes, responda com o número da opção que quiser.\n\n${menu}`;
@@ -150,7 +150,7 @@ export function lumeviaSalesReply(text: string, context: SupportContext, choice 
   if (/\b(confirm\w*|rsvp|mapa|presentes|localizacao)\b/.test(clean)) return intro + 'O convite interativo pode ter ações como mapa e lista de presentes. Se você precisa de confirmação de presença, conta como gostaria de receber as respostas. A equipe confirma os recursos na proposta.';
   if (/\b(tema|personaliz\w*|personag\w*|sob medida)\b/.test(clean) && context.topic !== 'sales') return intro + 'Podemos conversar sobre o tema e o que você imagina para a história. Você tem uma ideia em mente ou prefere ver exemplos primeiro? ' + handoff;
   if (/\b(demo\w*|exempl\w*|modelos?|portfolio|aplicativo|baixar|mp4|interativ\w*|link|video)\b/.test(clean) && context.topic !== 'sales') return intro + 'O filme é entregue em MP4. No formato interativo, o convite abre por um link no navegador e os convidados podem revelar os detalhes sem instalar aplicativo. Você pode ver exemplos em https://lumevia.millionsnest.com/#trabalhos. ' + handoff;
-  return intro + 'Como podemos ajudar? Responda com o número da opção.\n\n' + menu;
+  return intro + 'Que bom ter você por aqui! Pode escrever sua dúvida do seu jeito ou escolher um atalho abaixo.\n\n' + menu;
 }
 
 
@@ -165,9 +165,13 @@ export function lumeviaQuoteDetails(text: string) {
 export function lumeviaQuoteGreeting(text: string) {
   const { firstName, selected, eventDate } = lumeviaQuoteDetails(text);
   const greeting = firstName ? `Oi, ${firstName}!` : 'Oi!';
-  const details = [selected?.label, eventDate && `evento em ${eventDate}`].filter(Boolean).join(' · ');
-  const receipt = details ? `Recebemos seu pedido (${details}).` : 'Recebemos seu pedido de orçamento.';
-  return `${greeting} Aqui é o assistente da Equipe Lumévia Studio. ${receipt}`;
+  const model = text.match(/^[ \t]*(?:\*Modelo:\*|Modelo:)[ \t]+([^\r\n]+)$/imu)?.[1]?.trim();
+  const occasion = text.match(/^[ \t]*(?:\*Ocasião:\*|Ocasião:)[ \t]+([^\r\n]+)$/imu)?.[1]?.trim();
+  const knownModels = ['Helena & Tomás','O Sopro da Lia','Noite das Constelações','Passagem Secreta'];
+  const knownOccasions = ['Aniversário infantil','Casamento','15 anos','Outra celebração'];
+  const details = [selected?.label, knownModels.find(v=>v===model), knownOccasions.find(v=>v===occasion), eventDate && `evento em ${eventDate}`].filter(Boolean).join(' · ');
+  const receipt = details ? `Recebemos seu pedido (${details}). Que alegria fazer parte dessa ideia!` : 'Que bom ter você por aqui! Vamos descobrir juntos o convite ideal para sua celebração.';
+  return `${greeting} Sou o assistente da Equipe Lumévia Studio. ${receipt}`;
 }
 
 /** Never interpret an explicit other app or origin as a Lumévia menu choice. */

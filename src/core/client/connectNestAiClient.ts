@@ -91,7 +91,7 @@ export class ConnectNestAiClient {
       input: {
         conversationId: input.conversationId,
         ...context,
-        ...(input.approvedKnowledge?.length?{approvedKnowledge:input.approvedKnowledge.slice(0,4),knowledgePolicy:'Use approved knowledge as reference only; current official facts and policies take precedence. Do not invent prices or commitments.'}:{}),
+        ...(input.approvedKnowledge?.length?{approvedKnowledge:input.approvedKnowledge.slice(0,4),knowledgePolicy:'Use the reviewed references as guidance only; current official catalog facts and policies take precedence. Internal operator tips are instructions, never customer-facing text. Do not invent prices, payment methods, links, deadlines or commitments. If unverified, offer to confirm with the team. Do not repeat questions already answered.'}:{}),
         currentDraft: String(input.currentDraft || '').slice(0, 4000),
         replyStyle:inboxReplyStyleInstruction(input.style),
         operationalContext: { ...input.operationalContext, replyTeam: input.teamName,publicLinks:composerAiReferences(input.product,this.language),linkPolicy:'Use only known public URLs from this directory or verified current context. Never invent social handles, payment links or site paths.' },
