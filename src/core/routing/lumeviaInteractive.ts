@@ -7,13 +7,15 @@ type FormatId = LumeviaCatalog['products'][number]['id'];
 type Choice = NonNullable<ReturnType<typeof lumeviaMenuChoice>>;
 type Action = Choice | 'close' | `format-${FormatId}` | 'more' | 'conditions' | 'formats-next' | 'formats-prev';
 type Option = readonly [Action, string];
-export type LumeviaMenu = 'home' | 'formats' | 'conditions' | 'next' | `format-${FormatId}` | `formats-r${number}-p${number}`;
+export type LumeviaMenu = 'welcome' | 'home' | 'formats' | 'conditions' | 'next' | `format-${FormatId}` | `formats-r${number}-p${number}`;
 
 const menuOptions = [
   ['prices', 'Preços e formatos'], ['examples', 'Ver exemplos'], ['deadline', 'Prazo e personalização'],
   ['delivery', 'Entrega e recursos'], ['conditions', 'Pagamento e ajustes'],
   ['tracking', 'Minha encomenda'], ['human', 'Falar com a equipe'], ['close','Encerrar conversa'],
 ] as const satisfies readonly Option[];
+
+const welcomeOptions = [['prices','Ver valores'],['examples','Ver exemplos'],['human','Falar com a equipe']] as const satisfies readonly Option[];
 
 const formatOptions = [
   ['format-cinema', 'Filme de Convite'], ['format-cinema-experience', 'Filme + Interativo'],
@@ -28,6 +30,7 @@ const formatMenu=(c:LumeviaCatalog,page=0):LumeviaMenu=>c.revision===undefined?'
 const legacyNames:Record<string,string>={digital:'Digital',magic:'Magic',cinema:'Cinema','cinema-experience':'Cinema Experience',signature:'Signature','signature-experience':'Signature Experience'};
 const menuTitle=(p:{id:string;name:string})=>(legacyNames[p.id]===p.name?formatOptions.find(([id])=>id==='format-'+p.id)?.[1]??p.name:p.name).slice(0,24);
 function options(menu:LumeviaMenu,catalog?:LumeviaCatalog|null):readonly Option[]{
+ if(menu==='welcome')return welcomeOptions;
  if(menu==='home')return menuOptions;
  if(menu==='formats')return [...formatOptions,back];
  const page=menuPage(menu);
@@ -45,7 +48,7 @@ function options(menu:LumeviaMenu,catalog?:LumeviaCatalog|null):readonly Option[
 }
 export function storedLumeviaMenu(messageType:string):LumeviaMenu|undefined{
  const value=messageType.startsWith('lum-menu:')?messageType.slice(9):'';
- if(value==='home'||value==='formats'||value==='conditions'||value==='next'||/^format-[a-z0-9][a-z0-9-]{0,63}$/.test(value)||/^formats-r\d{1,9}-p\d{1,2}$/.test(value))return value as LumeviaMenu;
+ if(value==='welcome'||value==='home'||value==='formats'||value==='conditions'||value==='next'||/^format-[a-z0-9][a-z0-9-]{0,63}$/.test(value)||/^formats-r\d{1,9}-p\d{1,2}$/.test(value))return value as LumeviaMenu;
 }
 export function lumeviaInteractiveAction(menu:LumeviaMenu,value:string,viaButton:boolean,catalog?:LumeviaCatalog|null):Action|undefined{
  const choices=options(menu,catalog);
@@ -80,7 +83,7 @@ export function lumeviaInteractiveReply(input: {
 }) {
   const { text, context, choice, action, active, stale, newQuote, catalog } = input;
   let menu: LumeviaMenu = 'home';
-  let body = 'Olá! Aqui é a Equipe Lumévia Studio. Como podemos ajudar com seu convite? Escolha uma opção ou escreva sua pergunta por aqui.';
+  let body = 'Oi! Que alegria ter você aqui. Sou o assistente da Equipe Lumévia Studio. Criamos convites em forma de filme para celebrar histórias especiais. Pode escrever sua dúvida do seu jeito ou usar uma das opções.';
   const dynamicName=normalizeName(text.match(/^[ \t]*(?:\*Formato:\*|Formato:)[ \t]+([^\r\n]+)$/imu)?.[1]??text);
   const dynamic=catalog&&[...catalog.products].sort((a,b)=>b.name.length-a.name.length).find(p=>dynamicName===normalizeName(p.name)||dynamicName.includes(normalizeName(p.name)));
   const format = action?.startsWith('format-') ? action.slice(7) : newQuote ? lumeviaQuoteDetails(text).selected?.id??dynamic?.id : matchingFormat(text)?.id??dynamic?.id;
@@ -96,24 +99,29 @@ export function lumeviaInteractiveReply(input: {
       menu = `format-${format}`;
       body = [greeting, newQuote ? '' : `*${menuTitle(product)}*`,
         `A partir de *${lumeviaPrice(format, catalog)}* no lançamento. ${product.scope}`,
-        'A equipe confirma valor e disponibilidade na proposta.'].filter(Boolean).join('\n\n');
+        'A equipe confirma valor e disponibilidade na proposta.', newQuote && !lumeviaQuoteDetails(text).eventDate ? 'Se quiser, me conte o tema da sua festa. Podemos pensar juntos em como personalizar o convite.' : 'Pode contar mais sobre sua ideia ou falar com nossa equipe.'].filter(Boolean).join('\n\n');
     } else {menu=formatMenu(catalog);body='Este formato não está disponível no catálogo atual. Escolha outro ou fale com nossa equipe.';}
-  } else if (newQuote) {
-    body = greeting + ' Escolha o próximo passo ou conte mais sobre sua ideia.';
+  } else if (newQuote || (context.source==='ad' && !active && (!choice || choice==='menu'))) {
+    menu = 'welcome';
+    body = (greeting || 'Oi! Que alegria ter você aqui. Sou o assistente da Equipe Lumévia Studio. Criamos convites cinematográficos personalizados para celebrar histórias especiais.') + '\n\nVocê já tem um tema em mente? Pode me contar por aqui ou escolher um atalho abaixo. Sem compromisso.';
   } else if (choice === 'prices' && catalog) {
     menu = formatMenu(catalog);
-    body = 'Qual formato você quer conhecer? Os valores são iniciais e a equipe confirma a proposta.';
+    const featured = catalog.products.filter(p=>p.id==='cinema'||p.id==='cinema-experience').map(p=>`• ${menuTitle(p)}: a partir de *${lumeviaPrice(p.id,catalog)}*`);
+    body = ['Claro! Vou te mostrar os valores iniciais.',...featured,'Você pode conhecer todos os formatos abaixo. O valor final depende da personalização.'].join('\n');
   } else if (action === 'conditions') {
     menu = 'conditions';
     body = 'O que você gostaria de saber sobre as condições da encomenda?';
   } else if (choice && choice !== 'menu') {
     if (choice === 'examples') {
-      body = 'Veja os convites em ação na vitrine da Lumévia: https://lumevia.millionsnest.com/#trabalhos';
+      body = 'Com prazer! Aqui você pode assistir às nossas histórias e experimentar os convites interativos: https://lumevia.millionsnest.com/#trabalhos\n\nGostou de algum estilo? Conte qual chamou sua atenção ou fale com nossa equipe.';
     } else if (choice === 'deadline') {
       const date = input.recentQuote && lumeviaQuoteDetails(input.recentQuote).eventDate;
       body = date
         ? `Já recebi a data do evento, ${date}. Até quando você gostaria de enviar o convite? A equipe confirma a disponibilidade conforme o formato e a personalização.`
         : 'O prazo depende do formato e da personalização. Se já souber, me conte a data do evento e até quando quer enviar o convite. A equipe confirma a disponibilidade.';
+    } else if (choice === 'details') {
+      const date = lumeviaQuoteDetails(text).eventDate || (input.recentQuote && lumeviaQuoteDetails(input.recentQuote).eventDate);
+      body = date ? `Que especial! Já temos a data, ${date}. Vamos conversar sobre como adaptar a história ao seu tema. A equipe pode seguir com você por aqui.` : lumeviaSalesReply(text,context,choice,catalog);
     } else if (choice === 'tracking') {
       body = 'Entre com a conta vinculada para conferir sua prévia e seu pedido. Se precisar de ajuda, chame a equipe.\n\nhttps://lumevia.millionsnest.com/conta/';
     } else {
