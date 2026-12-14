@@ -299,7 +299,7 @@ export const Shell: React.FC<ShellProps> = ({
         />
 
         <div className="flex-1 min-h-0 flex">
-          <aside data-compact={compactSidebar} className="connect-desktop-sidebar hidden lg:flex flex-col connect-shell-panel border-r shrink-0">
+          <aside data-compact={compactSidebar} className="hidden lg:flex connect-desktop-sidebar flex-col connect-shell-panel border-r shrink-0">
             <div className="connect-desktop-brand"><BrandLogo layout="mark" surface={theme} size="mobileMark" decorative/><div className="connect-desktop-brand-copy"><span>MillionsNest</span><strong>Connect</strong></div><button type="button" onClick={()=>setCompactSidebar(v=>!v)} className="connect-focus connect-sidebar-toggle" aria-label={compactSidebar?(currentLang==='pt-BR'?'Expandir menu':currentLang==='es-ES'?'Expandir menú':'Expand menu'):(currentLang==='pt-BR'?'Recolher menu':currentLang==='es-ES'?'Contraer menú':'Collapse menu')} aria-expanded={!compactSidebar}>{compactSidebar?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}</button></div>
 
             <div className="connect-desktop-nav-scroll flex-1 overflow-y-auto py-5">
@@ -386,7 +386,7 @@ export const Shell: React.FC<ShellProps> = ({
           </aside>
 
           <section className="flex-1 min-w-0 min-h-0 flex flex-col">
-            <header className="connect-desktop-header hidden lg:flex h-[62px] border-b connect-divider bg-[#15141E]/95 px-5 items-center gap-5 shrink-0">
+            <header className="hidden lg:flex connect-desktop-header h-[62px] border-b connect-divider bg-[#15141E]/95 px-5 items-center gap-5 shrink-0">
               <div className="relative shrink-0">
                 <button
                   type="button"
