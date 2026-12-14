@@ -87,8 +87,8 @@ export const MobileAppHeader: React.FC<MobileAppHeaderProps> = ({
 
   return (
     <div ref={headerRef} className={`flex flex-col border-b border-[#302E40] bg-[#15141E] shrink-0 z-40 ${className}`}>
-      <div className="h-14 px-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+      <div className="h-14 px-2 flex items-center justify-between gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
           <button
             type="button"
             onClick={() => {
@@ -97,19 +97,20 @@ export const MobileAppHeader: React.FC<MobileAppHeaderProps> = ({
                 setIsMobileOrgMenuOpen(false);
               }
             }}
-            className="w-11 h-11 flex items-center justify-center text-gray-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B49AFF]/60 rounded-lg"
+            className="w-11 h-11 shrink-0 flex items-center justify-center text-gray-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B49AFF]/60 rounded-lg"
             aria-expanded={isMobileMenuOpen}
             aria-controls="mobile-navigation-drawer"
             aria-label={isMobileMenuOpen ? t.header.closeMenu : t.header.openMenu}
           >
             <Menu className="w-6 h-6" />
           </button>
-          <div className="flex items-center pl-1">
+          <div className="flex shrink-0 items-center">
             <BrandLogo layout="mark" markColor="color" size="mobileMark" />
           </div>
+          {isLive && <div className="min-w-0 flex-1 pl-0.5" aria-label={`${t.header.activeOrganization}: ${context.activeOrganization.name}`} title={context.activeOrganization.name}><span className="block truncate text-[12px] font-semibold">{context.activeOrganization.name}</span><span className="block truncate text-[10px]" style={{color:"var(--connect-text-secondary)"}}>Connect</span></div>}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0">
           <button
             type="button"
             onClick={() => {
@@ -143,21 +144,7 @@ export const MobileAppHeader: React.FC<MobileAppHeaderProps> = ({
         </div>
       </div>
 
-      <div className="h-12 border-t border-[#223345] flex items-center bg-[#191923]">
-        {isLive ? (
-          <div
-            className="flex items-center w-full h-full px-4 text-left"
-            aria-label={`${t.header.activeOrganization}: ${context.activeOrganization.name}`}
-            title={context.activeOrganization.name}
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <Building2 className="w-4 h-4 text-[#B49AFF] shrink-0" />
-              <span className="font-semibold text-white text-xs truncate">
-                {context.activeOrganization.name}
-              </span>
-            </div>
-          </div>
-        ) : (
+      {!isLive && <div className="h-12 border-t border-[#223345] flex items-center bg-[#191923]">
           <button
             type="button"
             onClick={toggleOrgMenu}
@@ -179,8 +166,7 @@ export const MobileAppHeader: React.FC<MobileAppHeaderProps> = ({
               <ChevronDown className="w-4 h-4 text-gray-400 shrink-0 ml-2" />
             )}
           </button>
-        )}
-      </div>
+      </div>}
 
       {!isLive && isMobileOrgMenuOpen && (
         <div id="mobile-org-menu" className="bg-[#15141E] border-t border-[#302E40] max-h-64 overflow-y-auto shadow-inner">
