@@ -650,8 +650,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const [quickRequest,setQuickRequest]=useState<{scope:string;tool:'followup'|'proposal';sequence:number}|null>(null);
   const toolsRef=useRef<HTMLDetailsElement>(null);
   const [toolsScope,setToolsScope]=useState('');
-  useEffect(()=>{setQuickRequest(null);setToolsScope('')},[selectedId,session.expectedOrganizationId]);
-  const showCustomerContext=(view:ContextView)=>{setContextView(view);if(!window.matchMedia('(min-width: 1280px)').matches)setShowContext(true);};
+  useEffect(()=>{setQuickRequest(null);setToolsScope('');setShowContext(false)},[selectedId,session.expectedOrganizationId]);
+  const showCustomerContext=(view:ContextView)=>{setContextView(view);setShowContext(true);};
   const [contextView, setContextView] = useState<ContextView>('summary');
   const [internalNotes, setInternalNotes] = useState<LiveInboxInternalNote[]>([]);
   const [noteDraft, setNoteDraft] = useState('');
@@ -911,16 +911,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const { containerRef: contextDialogRef } = useInboxDialogA11y(
     showContext && Boolean(selected), () => setShowContext(false),
   );
-  useEffect(() => {
-    if (!showContext) return;
-    // The desktop context is already inline. Never leave an invisible modal
-    // holding focus or body scroll after rotating/resizing a device.
-    const desktop = window.matchMedia('(min-width: 1280px)');
-    const closeWhenInline = () => { if (desktop.matches) setShowContext(false); };
-    closeWhenInline();
-    desktop.addEventListener('change', closeWhenInline);
-    return () => desktop.removeEventListener('change', closeWhenInline);
-  }, [showContext]);
+
 
   const selectedUnread = selectedId ? unreadMarkers[selectedId] : undefined;
   useEffect(() => {
@@ -1342,7 +1333,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
           <button
             type="button"
             onClick={() => setShowContext(false)}
-            className="connect-focus grid h-9 w-9 place-items-center rounded-lg text-[#9895AA] hover:bg-white/[0.04] hover:text-white xl:hidden"
+            className="connect-focus grid h-9 w-9 place-items-center rounded-lg text-[#9895AA] hover:bg-white/[0.04] hover:text-white"
             aria-label={t.close}
           >
             <X size={16} />
@@ -1537,8 +1528,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   ) : null;
 
   return (
-    <div data-chat-open={Boolean(selected&&contentReady)} className="connect-live-inbox mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-2 overflow-hidden md:gap-4 lg:h-[calc(100dvh-7rem)] lg:min-h-[540px] lg:flex-none">
-      <header className={`${selected ? 'hidden md:flex' : 'flex'} shrink-0 items-center justify-between gap-2 px-1 pt-1`}>
+    <div data-chat-open={Boolean(selected&&contentReady)} className="connect-live-inbox mx-auto flex min-h-0 w-full flex-1 flex-col gap-2 overflow-hidden md:gap-3">
+      <header className={`connect-inbox-heading ${selected ? 'hidden md:flex' : 'flex'} shrink-0 items-center justify-between gap-2 px-1 pt-1`}>
         <div>
           <h1 className="connect-page-title">{t.conversations}</h1>
           <p className="connect-inbox-subtitle">{currentLang==='pt-BR'?'Conversas que precisam da sua atenção.':currentLang==='es-ES'?'Conversaciones que necesitan tu atención.':'Conversations that need your attention.'}</p>
@@ -1587,8 +1578,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
           </div>
         </section>
       ) : (
-        <section className={`connect-inbox-workspace grid min-h-0 w-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-[#293748] bg-[#191923] shadow-[0_16px_44px_#05090E55] md:grid-cols-[minmax(248px,30%)_minmax(0,1fr)] ${selected ? 'xl:grid-cols-[minmax(264px,27%)_minmax(0,1fr)_minmax(238px,23%)]' : ''}`}>
-          <aside className={`${selected ? 'hidden md:flex' : 'flex'} min-h-0 min-w-0 w-full overflow-hidden flex-col md:border-r connect-divider`}>
+        <section className={`connect-inbox-workspace grid min-h-0 w-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-[#293748] bg-[#191923] shadow-[0_16px_44px_#05090E55] md:grid-cols-[minmax(248px,30%)_minmax(0,1fr)]`}>
+          <aside className={`connect-inbox-list ${selected ? 'hidden md:flex' : 'flex'} min-h-0 min-w-0 w-full overflow-hidden flex-col md:border-r connect-divider`}>
             <div className="connect-inbox-controls shrink-0 border-b connect-divider px-3 py-2">
               <div className="flex min-w-0 items-center justify-between gap-2 text-xs">
                 <button type="button" aria-haspopup="dialog" onClick={()=>setQueueToolsOpen(true)} className="connect-focus flex min-h-9 min-w-0 items-center gap-1 rounded-md px-1 font-semibold text-[#C4EAF0]"><span className="truncate">{queueFocus==='all'?(currentLang==='pt-BR'?'Todas as filas':currentLang==='es-ES'?'Todas las colas':'All queues'):queueFocus==='general'?(currentLang==='pt-BR'?'Fila geral':currentLang==='es-ES'?'Cola general':'General queue'):SUPPORT_PRODUCTS[queueFocus as keyof typeof SUPPORT_PRODUCTS]??queueFocus}</span><ChevronRight size={13} className="shrink-0"/></button>
@@ -1751,11 +1742,12 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   <div className="connect-chat-header-row flex min-w-0 items-center gap-2">
                     <button type="button" onClick={()=>setSelectedId('')} className="connect-focus connect-chat-icon md:hidden" aria-label={t.back}><ArrowLeft size={21}/></button>
                     <span className="connect-contact-avatar connect-chat-avatar grid size-10 shrink-0 place-items-center rounded-full bg-[#362B4B] font-semibold text-[#DCD0FF]">{contactInitials(selected.contact?.displayName)||<MessageSquareText size={16}/>}</span>
-                    <button type="button" className="connect-focus min-w-0 flex-1 rounded-lg text-left" onClick={()=>showCustomerContext('summary')} aria-label={t.openContext}>
+                    <button type="button" className="connect-focus connect-chat-contact min-w-0 flex-1 rounded-lg text-left" onClick={()=>showCustomerContext('summary')} aria-label={t.openContext}>
                       <strong className="block truncate text-[15px] font-semibold text-[#F3F1FA]">{contactTitle(selected,t.unidentified)}</strong>
                       <span className="block truncate text-xs text-[#A8DEEA]">{selected.supportContext?conversationSource(selected.supportContext,currentLang):t.status[selected.status]}</span>
                     </button>
                     <button type="button" aria-label={msgText.search} aria-pressed={historySearch} title={msgText.search} onClick={()=>{setHistorySearch(x=>!x);setHistoryQuery('')}} className="connect-focus connect-chat-icon"><Search size={19}/></button>
+                    <button type="button" onClick={()=>showCustomerContext('summary')} className="connect-focus connect-context-trigger" aria-haspopup="dialog" aria-expanded={showContext}><UserRound size={17}/><span>{currentLang==='pt-BR'?'Contexto':currentLang==='es-ES'?'Contexto':'Context'}</span></button>
                     <button type="button" onClick={()=>setToolsScope(draftKey)} aria-haspopup="dialog" aria-expanded={toolsScope===draftKey} aria-label={currentLang==='pt-BR'?'Ferramentas do atendimento':currentLang==='es-ES'?'Herramientas de atención':'Conversation tools'} className="connect-focus connect-chat-tools-trigger"><SlidersHorizontal size={17}/><span>{currentLang==='pt-BR'?'Ferramentas':currentLang==='es-ES'?'Herramientas':'Tools'}</span></button>
                   </div>
                   {(historySearch||galleryOnly)&&<div className="connect-chat-search flex min-w-0 items-center gap-2 px-3 pb-2">{historySearch&&<input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder={msgText.search} aria-label={msgText.search} className="min-w-0 flex-1 rounded-lg border border-[#51456A] bg-[#12121B] px-2 py-2 text-base"/>}{galleryOnly&&<span className="min-w-0 flex-1 truncate text-xs">{msgText.gallery}</span>}<button type="button" onClick={()=>{setHistorySearch(false);setHistoryQuery('');setGalleryOnly(false)}} className="connect-focus connect-chat-icon" aria-label={t.close}><X size={18}/></button></div>}
@@ -1825,7 +1817,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                 </div>}
                                 <p className={`flex items-start gap-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-[14px] leading-relaxed ${incomplete ? 'font-semibold text-[#F5DBA5]' : 'text-[#EAF0F6]'}`}>
                                   {incomplete && <CircleAlert size={16} className="mt-1 shrink-0" aria-hidden="true" />}
-                                  <span className="min-w-0"><InboxFormattedText text={inboxMessageLabel(message,currentLang)}/></span>
+                                  <span className="connect-message-text min-w-0"><InboxFormattedText text={inboxMessageLabel(message,currentLang)}/></span>
                                 </p>
                                 {incomplete && (
                                   <div className="mt-1 space-y-1.5 text-xs leading-5 text-[#D3C9B4]">
@@ -1982,11 +1974,6 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
             )}
           </section>
 
-          {selected && (
-            <aside className="hidden min-h-0 overflow-hidden border-l connect-divider bg-[#191923] xl:block">
-              {contextPanel}
-            </aside>
-          )}
         </section>
       )}
 
@@ -2082,9 +2069,9 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       )}
 
       {showContext && selected && (
-        <div ref={contextDialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-end justify-end bg-black/55 p-3 backdrop-blur-[2px] xl:hidden" role="dialog" aria-modal="true" aria-label={t.context}>
+        <div ref={contextDialogRef} tabIndex={-1} className="connect-context-overlay fixed inset-0 z-[85] flex items-end justify-end bg-black/55 p-3" role="dialog" aria-modal="true" aria-label={t.context}>
           <button type="button" tabIndex={-1} className="absolute inset-0 cursor-default" onClick={() => setShowContext(false)} aria-label={t.close} />
-          <aside className="connect-surface-raised relative z-10 h-[min(75dvh,38rem)] w-full overflow-hidden rounded-[20px] sm:max-w-[380px]">
+          <aside className="connect-context-drawer connect-surface-raised relative z-10 h-[min(82dvh,44rem)] w-full overflow-hidden rounded-[20px] sm:max-w-[420px]">
             {contextPanel}
           </aside>
         </div>
