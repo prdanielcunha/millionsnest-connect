@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import './adaptive-home-next.css';
+import { SUPPORT_PRODUCTS, SUPPORT_COPY } from '../../core/routing/supportIntake';
 import {
   ArrowRight,
   BellRing,
@@ -50,6 +52,8 @@ type AttentionItem = {
   timestamp?: string;
   targetId?: string;
   accent: 'cyan' | 'amber' | 'violet' | 'slate';
+  sourceLabel?: string;
+  personLabel?: string;
 };
 
 const copy = {
@@ -328,6 +332,10 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
   const [filter, setFilter] = useState<'all' | 'support' | 'followups'>('all');
   const [selectedId, setSelectedId] = useState('');
   const [homeNotice, setHomeNotice] = useState('');
+  const [homeLoadFailed, setHomeLoadFailed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const contextRef = useRef<HTMLElement>(null);
+  const ui = ({ 'pt-BR': { today:'Seu dia', now:'Para resolver agora', items:'Itens neste painel', next:'A seguir', showAll:'Ver todos', showLess:'Ver menos', details:'Ver contexto', inbox:'Abrir conversas', more:'Mais ações', partial:'Alguns dados não puderam ser carregados.', unknown:'Origem não identificada', ask:'Pergunte ao Connect', loading:'Carregando seu dia', queue:'Conversas', follow:'Oportunidades', other:'Outros', allClear:'Nenhuma pendência encontrada neste painel.' }, 'en-US': {today:'Your day',now:'Needs action now',items:'Items on this screen',next:'Up next',showAll:'Show all',showLess:'Show less',details:'View context',inbox:'Open conversations',more:'More actions',partial:'Some data could not be loaded.',unknown:'Unknown source',ask:'Ask Connect',loading:'Loading your day',queue:'Conversations',follow:'Opportunities',other:'Other',allClear:'No pending items found on this screen.'}, 'es-ES': {today:'Tu día',now:'Para resolver ahora',items:'Elementos en este panel',next:'A continuación',showAll:'Ver todos',showLess:'Ver menos',details:'Ver contexto',inbox:'Abrir conversaciones',more:'Más acciones',partial:'No se pudieron cargar algunos datos.',unknown:'Origen no identificado',ask:'Pregunta a Connect',loading:'Cargando tu día',queue:'Conversaciones',follow:'Oportunidades',other:'Otros',allClear:'No hay pendientes en este panel.'} } as const)[currentLang];
 
   const syntheticPreview = Boolean(previewConfig && (
     previewConfig.organizationId !== session.context.activeOrganization.id ||
@@ -342,22 +350,23 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
     let cancelled = false;
     setHomeLoading(true);
     setHomeNotice('');
+    setHomeLoadFailed(false);
 
     const load = async () => {
       const inboxPromise = inboxClient.listConversations(20)
         .then((items) => { if (!cancelled) setConversations(items); })
-        .catch(() => { if (!cancelled) setConversations([]); });
+        .catch(() => { if (!cancelled) { setConversations([]); setHomeLoadFailed(true); } });
 
       const radarPromise = showRadar
         ? radarClient.getRadar()
             .then((result) => { if (!cancelled) setRadarPeople(result.people); })
-            .catch(() => { if (!cancelled) setRadarPeople([]); })
+            .catch(() => { if (!cancelled) { setRadarPeople([]); setHomeLoadFailed(true); } })
         : Promise.resolve();
 
       const operationsPromise = ['ceo', 'organization_admin'].includes(profile)
         ? operationsClient.getReadiness()
             .then((result) => { if (!cancelled) setOperationalReadiness(result); })
-            .catch(() => { if (!cancelled) setOperationalReadiness(null); })
+            .catch(() => { if (!cancelled) { setOperationalReadiness(null); setHomeLoadFailed(true); } })
         : Promise.resolve();
 
       await Promise.all([inboxPromise, radarPromise, operationsPromise]);
@@ -381,6 +390,8 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
           kind: 'conversation',
           title: conversationTitle(conversation, t),
           meta: [conversation.contact?.displayName, conversation.contact?.phone].filter(Boolean).join(' · ') || t.whatsapp,
+          personLabel: conversation.contact?.displayName || conversation.contact?.phone,
+          sourceLabel: conversation.supportContext ? `${SUPPORT_PRODUCTS[conversation.supportContext.product]} · ${SUPPORT_COPY[currentLang].sources[conversation.supportContext.source]}` : undefined,
           targetId: conversation.conversationId,
           badge: t.support,
           route: 'inbox',
@@ -472,7 +483,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
     }
 
     return items;
-  }, [conversations, radarPeople, operationalReadiness, profile, showRadar, t]);
+  }, [conversations, radarPeople, operationalReadiness, profile, showRadar, t, currentLang]);
 
   const filteredItems = attentionItems.filter((item) => {
     if (filter === 'support') return item.kind === 'conversation';
@@ -514,200 +525,98 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
     onNavigate(route, targetId);
   };
 
-  const accentClasses: Record<AttentionItem['accent'], string> = {
-    cyan: 'text-[#B49AFF] bg-[#B49AFF]/10 border-[#B49AFF]/18',
-    amber: 'text-[#F1C77A] bg-[#F1C77A]/10 border-[#F1C77A]/18',
-    violet: 'text-[#B6A8FF] bg-[#A998FF]/10 border-[#A998FF]/18',
-    slate: 'text-[#B4B2C4] bg-white/[0.04] border-white/[0.08]',
-  };
+  const counts = { all: attentionItems.length, support: attentionItems.filter(i => i.kind === 'conversation').length, followups: attentionItems.filter(i => i.kind === 'commercial').length };
+  const spotlight = filteredItems[0];
+  const remaining = filteredItems.slice(1);
+  const visibleItems = expanded ? remaining : remaining.slice(0, 3);
+  const chooseFilter = (id: typeof filter) => { setFilter(id); setExpanded(false); };
+  const viewContext = (item: AttentionItem) => { setSelectedId(item.id); contextRef.current?.scrollIntoView({ block: 'nearest' }); };
+  const itemIcon = (item: AttentionItem) => item.kind === 'conversation' ? MessageSquareText : item.kind === 'commercial' ? Briefcase : item.kind === 'operation' ? Workflow : Sparkles;
+  const itemName = (item: AttentionItem) => item.personLabel || item.meta || item.title;
+  const itemSource = (item: AttentionItem) => item.kind === 'conversation' ? item.sourceLabel || ui.unknown : item.badge;
 
   return (
-    <main className="mx-auto w-full max-w-[1500px] space-y-5 pb-28 lg:pb-8">
-      <header className="connect-home-hero flex flex-col gap-4 px-1 pt-1 sm:flex-row sm:items-end sm:justify-between">
+    <main className="cn-day mx-auto w-full max-w-[1280px] pb-8">
+      <header className="cn-day-header">
         <div>
-          <div className="connect-eyebrow">{t.dayEyebrow}</div>
-          <h1 className="connect-page-title mt-2">{pageGreeting}</h1>
-          <p className="connect-page-subtitle mt-1.5">{t.subtitle}</p>
+          <p className="cn-day-date">{formatDate(currentLang, now)}</p>
+          <h1>{pageGreeting}</h1>
         </div>
-        <div className="text-left sm:text-right">
-          <div className="text-xs font-medium capitalize text-[#B7C5D3]">{formatDate(currentLang, now)}</div>
-          <div className="mt-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#9692A8]">
-            {t.profile[profile]} · {organizationName}
-          </div>
-        </div>
+        <span className="cn-day-profile" title={organizationName}>{t.profile[profile]}</span>
       </header>
 
-      {syntheticPreview && (
-        <section className="flex items-start gap-3 rounded-xl border border-[#B49AFF]/15 bg-[#302447]/35 px-4 py-3">
-          <Sparkles size={15} className="mt-0.5 shrink-0 text-[#B49AFF]" />
-          <div>
-            <div className="text-xs font-semibold text-[#DFFAFF]">{t.simulated}</div>
-            <p className="mt-1 text-[11px] leading-5 text-[#8CAAB6]">{t.simulatedDesc}</p>
-          </div>
-        </section>
-      )}
+      {syntheticPreview && <section className="cn-day-notice"><Sparkles size={18}/><div><strong>{t.simulated}</strong><p>{t.simulatedDesc}</p></div></section>}
+      {homeNotice && <div role="status" className="cn-day-notice">{homeNotice}</div>}
+      {homeLoadFailed && <div role="status" className="cn-day-notice"><CircleAlert size={18}/>{ui.partial}</div>}
 
-      {homeNotice && (
-        <div className="rounded-xl border border-[#F1C77A]/20 bg-[#F1C77A]/[0.06] px-4 py-3 text-xs text-[#F6DDA9]">
-          {homeNotice}
+      <section className="cn-overview" aria-label={ui.today}>
+        <div className="cn-summary">
+          <span>{ui.items}</span>
+          <strong>{homeLoading ? '—' : counts.all}</strong>
+          <p>{t.attention}</p>
         </div>
-      )}
-
-      <section className="grid gap-4 xl:grid-cols-[minmax(0,1.95fr)_minmax(310px,.92fr)]">
-        <article className="connect-surface overflow-hidden rounded-[20px]">
-          <div className="flex flex-col gap-3 border-b connect-divider px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-center gap-2.5">
-              <BellRing size={17} className="text-[#B49AFF]" />
-              <h2 className="text-sm font-semibold text-[#F4F3FA]">{t.attention}</h2>
-              {!homeLoading && (
-                <span className="rounded-md border border-[#373346] bg-[#15141E] px-2 py-0.5 text-[9px] font-semibold text-[#73869A]">
-                  {attentionItems.length}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1 overflow-x-auto">
-              {([
-                ['all', t.all],
-                ['support', t.support],
-                ['followups', t.followups],
-              ] as const).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setFilter(id)}
-                  className={`connect-focus min-h-8 whitespace-nowrap rounded-lg border px-3 text-[10px] font-semibold transition ${filter === id
-                    ? 'border-[#B49AFF]/25 bg-[#302447]/70 text-[#B9F3FB]'
-                    : 'border-[#302E40] bg-transparent text-[#76899E] hover:text-[#AAB9C8]'}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="min-h-[310px]">
-            {homeLoading ? (
-              <div className="space-y-0 divide-y divide-[#302E40]/55">
-                {[0, 1, 2, 3].map((item) => (
-                  <div key={item} className="flex animate-pulse items-center gap-3 px-4 py-4 sm:px-5">
-                    <div className="h-9 w-9 rounded-xl bg-white/[0.04]" />
-                    <div className="flex-1">
-                      <div className="h-3 w-40 rounded bg-white/[0.05]" />
-                      <div className="mt-2 h-2.5 w-60 max-w-[70%] rounded bg-white/[0.03]" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : filteredItems.length === 0 ? (
-              <div className="grid min-h-[310px] place-items-center px-6 py-12 text-center">
-                <div className="max-w-md">
-                  <CheckCircle2 size={24} className="mx-auto text-[#5D7388]" />
-                  <div className="mt-3 text-sm font-semibold text-[#DCE5ED]">{t.empty}</div>
-                  <p className="mt-2 text-xs leading-5 text-[#9895AA]">{t.emptyDesc}</p>
-                </div>
-              </div>
-            ) : (
-              <div className="divide-y divide-[#302E40]/65">
-                {filteredItems.map((item) => {
-                  const isSelected = selectedId === item.id;
-                  const Icon = item.kind === 'conversation'
-                    ? MessageSquareText
-                    : item.kind === 'commercial'
-                      ? Briefcase
-                      : item.kind === 'operation'
-                        ? Workflow
-                        : Sparkles;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {setSelectedId(item.id);performNavigate(item.route,item.targetId);}}
-                      className={`connect-row connect-focus flex w-full items-center gap-3 px-4 py-4 text-left sm:px-5 ${isSelected ? 'connect-row-selected' : ''}`}
-                    >
-                      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl border ${accentClasses[item.accent]}`}>
-                        <Icon size={16} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-[13px] font-semibold text-[#F3F1FA]">{item.title}</span>
-                          <span className="rounded-md border border-[#324659] bg-[#111B28] px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-[.08em] text-[#7F94A8]">
-                            {item.badge}
-                          </span>
-                        </span>
-                        <span className="mt-1 block truncate text-[11px] text-[#75889C]">{item.meta}</span>
-                      </span>
-                      {item.timestamp && <span className="hidden shrink-0 text-[9px] text-[#918DA4] sm:block">{formatTime(currentLang, item.timestamp)}</span>}
-                      <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-[#C9B4FF]">
-                        <span className="hidden md:inline">{item.actionLabel}</span> <ChevronRight size={16} />
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </article>
-
-        <aside className="connect-surface flex min-h-[390px] flex-col rounded-[14px]">
-          <div className="border-b connect-divider px-4 py-4 sm:px-5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#F4F3FA]">
-              <CircleAlert size={16} className="text-[#91A8BC]" />
-              {t.context}
-            </div>
-          </div>
-
-          {!selected ? (
-            <div className="grid flex-1 place-items-center px-6 py-10 text-center">
-              <p className="max-w-xs text-xs leading-5 text-[#9895AA]">{t.noSelection}</p>
-            </div>
-          ) : (
-            <div className="flex flex-1 flex-col">
-              <div className="px-4 py-5 sm:px-5">
-                <div className="flex items-start gap-3">
-                  <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${accentClasses[selected.accent]}`}>
-                    {selected.kind === 'conversation' ? <MessageSquareText size={18} /> : selected.kind === 'commercial' ? <Briefcase size={18} /> : <Sparkles size={18} />}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-semibold leading-5 text-[#F4F3FA]">{selected.title}</div>
-                    <div className="mt-1 text-[11px] text-[#7E91A6]">{selected.meta}</div>
-                  </div>
-                </div>
-
-                <dl className="mt-5 divide-y divide-[#302E40]/65 border-y border-[#302E40]/65 text-[11px]">
-                  <div className="flex items-center justify-between gap-3 py-2.5">
-                    <dt className="text-[#9692A8]">{t.organization}</dt>
-                    <dd className="truncate font-medium text-[#C9D4DE]">{organizationName}</dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 py-2.5">
-                    <dt className="text-[#9692A8]">{t.source}</dt>
-                    <dd className="font-medium text-[#C9D4DE]">{selected.kind === 'conversation' ? t.whatsapp : selected.kind === 'commercial' ? t.radar : 'Connect'}</dd>
-                  </div>
-                </dl>
-
-                <div className="mt-5">
-                  <div className="text-[10px] font-semibold uppercase tracking-[.13em] text-[#71859A]">{t.evidence}</div>
-                  <p className="mt-2 text-xs leading-5 text-[#A4B3C1]">{selected.reason}</p>
-                </div>
-
-                <div className="mt-5">
-                  <div className="text-[10px] font-semibold uppercase tracking-[.13em] text-[#71859A]">{t.next}</div>
-                  <p className="mt-2 text-xs leading-5 text-[#A4B3C1]">{selected.nextStep}</p>
-                </div>
-              </div>
-
-              <div className="mt-auto border-t connect-divider p-4 sm:p-5">
-                <button
-                  type="button"
-                  onClick={() => performNavigate(selected.route,selected.targetId)}
-                  className="connect-accent-button connect-focus flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] px-4 text-xs font-bold"
-                >
-                  {selected.actionLabel} <ArrowRight size={14} />
-                </button>
-              </div>
-            </div>
-          )}
-        </aside>
+        <div className="cn-metrics">
+          {([['support', ui.queue, MessageSquareText], ['followups', ui.follow, Briefcase]] as const).map(([id, label, Icon]) => (
+            <button key={id} type="button" onClick={() => chooseFilter(id)} aria-pressed={filter === id} className="cn-metric connect-focus">
+              <Icon size={18}/><strong>{homeLoading ? '—' : counts[id]}</strong><span>{label}</span>
+            </button>
+          ))}
+        </div>
       </section>
+
+      <div className="cn-workspace">
+        <section className="cn-work">
+          <div className="cn-section-heading"><h2>{t.attention}</h2><span>{homeLoading ? '—' : filteredItems.length}</span></div>
+          <div className="cn-filters" role="group" aria-label={t.attention}>
+            {([['all', t.all], ['support', t.support], ['followups', t.followups]] as const).map(([id,label]) => (
+              <button key={id} type="button" className="connect-focus" aria-pressed={filter === id} onClick={() => chooseFilter(id)}>{label}</button>
+            ))}
+          </div>
+          {homeLoading ? <div role="status" className="cn-skeleton"><span/><span/><span/><span className="sr-only">{ui.loading}</span></div>
+          : !spotlight ? <div className="cn-empty"><CheckCircle2 size={28}/><strong>{homeLoadFailed ? ui.partial : t.empty}</strong><p>{homeLoadFailed ? '' : ui.allClear}</p></div>
+          : <>
+            <article className="cn-spotlight" data-accent={spotlight.accent}>
+              <div className="cn-spotlight-label"><span className="cn-dot"/>{ui.now}<span>{itemSource(spotlight)}</span></div>
+              <div className="cn-person">
+                <span className="cn-person-avatar">{spotlight.personLabel ? spotlight.personLabel.replace(/^\+/, '').slice(0, 2).toUpperCase() : React.createElement(itemIcon(spotlight), {size:24})}</span>
+                <div><h3>{itemName(spotlight)}</h3><p>{spotlight.title}</p></div>
+              </div>
+              <p className="cn-spotlight-reason">{spotlight.nextStep}</p>
+              <div className="cn-spotlight-actions">
+                <button type="button" className="cn-primary connect-focus" onClick={() => {setSelectedId(spotlight.id);performNavigate(spotlight.route, spotlight.targetId);}}>{spotlight.actionLabel} <ArrowRight size={18}/></button>
+                <button type="button" className="cn-secondary connect-focus" onClick={() => viewContext(spotlight)}>{ui.details}</button>
+              </div>
+            </article>
+            {remaining.length > 0 && <div className="cn-next-list">
+              <div className="cn-section-heading"><h3>{ui.next}</h3><span>{remaining.length}</span></div>
+              {visibleItems.map(item => {
+                const Icon = itemIcon(item);
+                return <div className="cn-task" key={item.id}>
+                  <button type="button" className="cn-task-main connect-focus" onClick={() => {setSelectedId(item.id);performNavigate(item.route,item.targetId);}}>
+                    <span className="cn-task-avatar" data-accent={item.accent}><Icon size={20}/></span>
+                    <span className="cn-task-copy"><strong>{itemName(item)}</strong><span>{item.title} · {itemSource(item)}</span></span>
+                    {item.timestamp && <time>{formatTime(currentLang,item.timestamp)}</time>}
+                    <ChevronRight size={16}/>
+                  </button>
+                  <button type="button" className="cn-task-detail connect-focus" aria-label={ui.details + ': ' + itemName(item)} onClick={() => viewContext(item)}><CircleAlert size={17}/></button>
+                </div>;
+              })}
+              {remaining.length > 3 && <button type="button" aria-expanded={expanded} className="cn-more connect-focus" onClick={() => setExpanded(v => !v)}>{expanded ? ui.showLess : ui.showAll + ' (' + remaining.length + ')'} <ChevronRight size={16}/></button>}
+            </div>}
+          </>}
+        </section>
+
+        <aside className="cn-context" ref={contextRef} aria-label={t.context}>
+          <div className="cn-context-head"><CircleAlert size={17}/><h2>{t.context}</h2></div>
+          {!selected ? <p>{t.noSelection}</p> : <>
+            <h3>{selected.title}</h3><p>{selected.meta}</p>
+            <dl><div><dt>{t.organization}</dt><dd>{organizationName}</dd></div><div><dt>{t.source}</dt><dd>{itemSource(selected)}</dd></div></dl>
+            <div className="cn-context-copy"><strong>{t.evidence}</strong><p>{selected.reason}</p></div>
+            <div className="cn-context-copy"><strong>{t.next}</strong><p>{selected.nextStep}</p></div>
+            <button type="button" className="cn-primary connect-focus" onClick={() => performNavigate(selected.route, selected.targetId)}>{selected.actionLabel}<ArrowRight size={16}/></button>
+          </>}
+        </aside>
+      </div>
 
       <section className="connect-surface rounded-[14px] p-4 sm:p-5">
         <div className="flex items-center justify-between gap-3">
