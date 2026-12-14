@@ -548,7 +548,7 @@ export const Shell: React.FC<ShellProps> = ({
         </nav>
       )}
 
-      {canOpenNotifications && notificationSession && notificationScope === scope && <NotificationCenter key={scope!} session={notificationSession} language={currentLang} onClose={() => setNotificationScope(null)} />}
+      {canOpenNotifications && notificationSession && notificationScope === scope && <NotificationCenter session={notificationSession} language={currentLang} onClose={() => setNotificationScope(null)} />}
 
       {!isLive && (
         <CommandPalette
