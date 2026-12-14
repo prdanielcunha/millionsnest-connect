@@ -3,7 +3,7 @@ import {BookOpen,Search} from 'lucide-react';
 import {lumeviaGuide,lumeviaGuideMatches,readLumeviaGuideCatalog} from '../../core/knowledge/lumeviaOperatorGuide';
 import type {LumeviaCatalog} from '../../core/routing/lumeviaPricing';
 
-export function LumeviaOperatorHelp({contextText,disabled,onInsert}:{contextText:string;disabled:boolean;onInsert:(answer:string)=>void}){
+export function LumeviaOperatorHelp({contextText,disabled,onInsert}:{contextText:string;disabled:boolean;onInsert:(answer:string)=>boolean}){
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState(''),[catalog,setCatalog]=useState<LumeviaCatalog|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState(''),[refresh,setRefresh]=useState(0);
  useEffect(()=>{if(disabled)setOpen(false)},[disabled]);
  useEffect(()=>{if(!open)return;let active=true;setLoading(true);setCatalog(null);setError('');void readLumeviaGuideCatalog().then(result=>{if(active)setCatalog(result)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[open,refresh]);
@@ -14,7 +14,8 @@ export function LumeviaOperatorHelp({contextText,disabled,onInsert}:{contextText
  const insert=async()=>{if(!entry||disabled||busy)return;setBusy(true);setError('');try{
    let answer=entry.answer;
    if(entry.live){const fresh=await readLumeviaGuideCatalog();setCatalog(fresh);const current=lumeviaGuide(fresh).find(e=>e.id===entry.id);if(!current){setError('Catálogo indisponível ou item removido. Consulte a equipe antes de informar valores.');return;}answer=current.answer;}
-   onInsert(answer);setOpen(false);setSelected('');
+   if(!onInsert(answer)){setError('Não foi possível inserir a resposta. Confira o rascunho e o limite de 4096 caracteres.');return;}
+   setOpen(false);setSelected('');
  }finally{setBusy(false)}};
  return <div className="mb-2">
  <button type="button" disabled={disabled} aria-expanded={open} onClick={()=>{setOpen(v=>!v);setQuery('');setCategory('');setSelected('')}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg border border-[#315064] bg-[#142534] px-3 text-left text-xs font-semibold text-[#B6F1F9] disabled:opacity-40"><BookOpen size={16}/> Guia de atendimento Lumévia <span className="ml-auto text-[10px] font-normal text-[#A9BAC9]">{open?'Fechar':'Respostas e dicas'}</span></button>
