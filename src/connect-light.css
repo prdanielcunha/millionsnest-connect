@@ -317,9 +317,12 @@
 [data-connect-theme="light"] {--color-slate-50:#242332;--color-slate-100:#302E40;--color-slate-200:#403C50;--color-slate-300:#514D61;--color-slate-400:#605C70;--color-slate-500:#6A667A;--color-slate-600:#878397;--color-slate-700:#BBB7CB;--color-slate-800:#DAD7E4;--color-slate-900:#F2F0F6;--color-slate-950:#FAF9FC;}
 [data-connect-theme="light"] {--color-gray-50:#242332;--color-gray-100:#302E40;--color-gray-200:#403C50;--color-gray-300:#514D61;--color-gray-400:#605C70;--color-gray-500:#6A667A;--color-gray-600:#878397;--color-gray-700:#BBB7CB;--color-gray-800:#DAD7E4;--color-gray-900:#F2F0F6;--color-gray-950:#FAF9FC;}
 [data-connect-theme="light"] {--color-zinc-50:#242332;--color-zinc-100:#302E40;--color-zinc-200:#403C50;--color-zinc-300:#514D61;--color-zinc-400:#605C70;--color-zinc-500:#6A667A;--color-zinc-600:#878397;--color-zinc-700:#BBB7CB;--color-zinc-800:#DAD7E4;--color-zinc-900:#F2F0F6;--color-zinc-950:#FAF9FC;}
-[data-connect-theme="light"] .text-white:not(.connect-accent-button), [data-connect-theme="light"] .hover\\:text-white:hover {color:#252332;}
-[data-connect-theme="light"] .bg-white\\/5, [data-connect-theme="light"] .hover\\:bg-white\\/5:hover {background-color:rgb(49 38 75 / .05);}
-[data-connect-theme="light"] .bg-white\\/10, [data-connect-theme="light"] .hover\\:bg-white\\/10:hover {background-color:rgb(49 38 75 / .10);}
-[data-connect-theme="light"] .border-white\\/10 {border-color:rgb(49 38 75 / .12);}
+[data-connect-theme="light"] .text-white:not(.connect-accent-button), [data-connect-theme="light"] [class~="hover:text-white"]:hover {color:#252332;}
+[data-connect-theme="light"] [class~="bg-white/5"], [data-connect-theme="light"] [class~="hover:bg-white/5"]:hover {background-color:rgb(49 38 75 / .05);}
+[data-connect-theme="light"] [class~="bg-white/10"], [data-connect-theme="light"] [class~="hover:bg-white/10"]:hover {background-color:rgb(49 38 75 / .10);}
+[data-connect-theme="light"] [class~="border-white/10"] {border-color:rgb(49 38 75 / .12);}
 [data-connect-theme="light"] .connect-accent-button {color:#FFFFFF;}
 [data-connect-theme="light"] [class*="bg-indigo-600"].text-white, [data-connect-theme="light"] [class*="bg-violet-600"].text-white, [data-connect-theme="light"] [class*="bg-blue-600"].text-white, [data-connect-theme="light"] [class*="bg-emerald-600"].text-white {color:#FFFFFF;}
+
+[data-connect-theme="light"] [class~="bg-white/[0.04]"], [data-connect-theme="light"] [class~="bg-white/[0.05]"] {background-color:rgb(49 38 75 / .05);}
+[data-connect-theme="light"] [class~="hover:bg-white/[0.04]"]:hover,[data-connect-theme="light"] [class~="hover:bg-white/[0.06]"]:hover,[data-connect-theme="light"] [class~="hover:bg-white/[0.035]"]:hover {background-color:rgb(49 38 75 / .06);}
