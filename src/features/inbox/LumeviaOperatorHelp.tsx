@@ -1,9 +1,10 @@
 import {useEffect,useState} from 'react';
 import {BookOpen,Search} from 'lucide-react';
+import {LumeviaCommercialTools} from './LumeviaCommercialTools';
 import {lumeviaGuide,lumeviaGuideMatches,readLumeviaGuideCatalog} from '../../core/knowledge/lumeviaOperatorGuide';
 import type {LumeviaCatalog} from '../../core/routing/lumeviaPricing';
 
-export function LumeviaOperatorHelp({contextText,disabled,onInsert} :{key?:string;contextText:string;disabled:boolean;onInsert:(answer:string)=>boolean}){
+export function LumeviaOperatorHelp({contextText,disabled,onInsert,onAttach} :{key?:string;contextText:string;disabled:boolean;onInsert:(answer:string)=>boolean;onAttach:(file:File)=>boolean}){
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState(''),[catalog,setCatalog]=useState<LumeviaCatalog|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState(''),[refresh,setRefresh]=useState(0);
  useEffect(()=>{if(disabled)setOpen(false)},[disabled]);
  useEffect(()=>{if(!open)return;let active=true;setLoading(true);setCatalog(null);setError('');void readLumeviaGuideCatalog().then(result=>{if(active)setCatalog(result)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[open,refresh]);
@@ -22,6 +23,7 @@ export function LumeviaOperatorHelp({contextText,disabled,onInsert} :{key?:strin
  {open&&<section className="mt-1 space-y-2 rounded-xl border border-[#315064] bg-[#142534] p-3 text-xs text-[#E8EFF5]" aria-label="Guia comercial Lumévia">
  <p className="leading-5 text-[#B8CFDC]">Encontre a resposta, veja a orientação interna e insira no rascunho. Revise antes de enviar. Não é envio automático.</p>
  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#B8CFDC]"><span role="status">{loading?'Consultando catálogo…':catalog?'Catálogo consultado · '+catalog.version:'Catálogo indisponível: use respostas sem valores.'}</span><button type="button" disabled={loading||busy} onClick={()=>setRefresh(v=>v+1)} className="connect-focus min-h-9 rounded border border-[#315064] px-2 disabled:opacity-40">Atualizar valores</button></div>
+ <LumeviaCommercialTools catalog={catalog} disabled={disabled||busy} onInsert={onInsert} onAttach={onAttach}/>
  <label className="flex items-center gap-2 rounded-lg border border-[#315064] bg-[#0C141E] px-2"><Search size={15}/><input aria-label="Buscar pergunta ou assunto" value={query} onChange={e=>{setQuery(e.target.value);setSelected('')}} placeholder="Ex.: safári, Pix, vídeo, prazo" className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none"/></label>
  <label className="block">Assunto<select aria-label="Assunto" value={category} onChange={e=>{setCategory(e.target.value);setSelected('')}} className="mt-1 block w-full rounded border border-[#315064] bg-[#0C141E] p-2 text-sm"><option value="">Todos os assuntos</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
  {suggested.length>0&&<div className="space-y-1"><p className="font-semibold text-[#B6F1F9]">Relacionadas à última mensagem</p>{suggested.map(e=><button type="button" key={e.id} onClick={()=>setSelected(e.id)} className="block min-h-9 w-full rounded border border-[#315064] p-2 text-left">{e.question}</button>)}</div>}
