@@ -3,7 +3,7 @@ import {BookOpen,Search} from 'lucide-react';
 import {lumeviaGuide,lumeviaGuideMatches,readLumeviaGuideCatalog} from '../../core/knowledge/lumeviaOperatorGuide';
 import type {LumeviaCatalog} from '../../core/routing/lumeviaPricing';
 
-export function LumeviaOperatorHelp({contextText,disabled,onInsert}:{contextText:string;disabled:boolean;onInsert:(answer:string)=>boolean}){
+export function LumeviaOperatorHelp({contextText,disabled,onInsert} :{key?:string;contextText:string;disabled:boolean;onInsert:(answer:string)=>boolean}){
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState(''),[catalog,setCatalog]=useState<LumeviaCatalog|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState(''),[refresh,setRefresh]=useState(0);
  useEffect(()=>{if(disabled)setOpen(false)},[disabled]);
  useEffect(()=>{if(!open)return;let active=true;setLoading(true);setCatalog(null);setError('');void readLumeviaGuideCatalog().then(result=>{if(active)setCatalog(result)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[open,refresh]);
