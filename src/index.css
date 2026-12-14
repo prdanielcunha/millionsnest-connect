@@ -401,3 +401,5 @@ select {
  .connect-inbox-controls{padding-inline:5px}
 }
 @media(max-width:360px){.connect-inbox-filter{font-size:.67rem;gap:2px}.connect-filter-count{padding-inline:3px}.connect-mobile-header-row{padding-inline:3px}.connect-mobile-header-actions button{width:40px}}
+
+.connect-filter-row .connect-mine-filter{margin:0;min-height:39px;justify-content:center;padding-inline:4px;background:transparent}.connect-filter-row .connect-mine-filter[aria-pressed=true]{background:rgb(155 118 229 / .15)}
