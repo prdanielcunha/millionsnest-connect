@@ -88,6 +88,10 @@ export function lumeviaInteractiveReply(input: {
   const dynamic=catalog&&[...catalog.products].sort((a,b)=>b.name.length-a.name.length).find(p=>dynamicName===normalizeName(p.name)||dynamicName.includes(normalizeName(p.name)));
   const format = action?.startsWith('format-') ? action.slice(7) : newQuote ? lumeviaQuoteDetails(text).selected?.id??dynamic?.id : matchingFormat(text)?.id??dynamic?.id;
   const greeting = newQuote ? lumeviaQuoteGreeting(text) : '';
+  const quoteDetails = newQuote ? lumeviaQuoteDetails(text) : undefined;
+  const nextQuoteQuestion = quoteDetails?.hasTheme
+    ? (quoteDetails.eventDate ? 'Pode contar mais sobre sua ideia ou falar com nossa equipe.' : 'Se já souber, qual é a data da festa? A equipe confirma as possibilidades com você.')
+    : 'Você já tem um tema em mente? Pode me contar por aqui ou escolher um atalho abaixo. Sem compromisso.';
   if (stale) {
     menu = active && (active==='formats'||menuPage(active)) ? (catalog?formatMenu(catalog):'home') : active ?? 'home';
     body = 'Essa opção ficou em um menu anterior. Pode escolher novamente aqui embaixo ou escrever o que precisa.';
@@ -99,11 +103,11 @@ export function lumeviaInteractiveReply(input: {
       menu = `format-${format}`;
       body = [greeting, newQuote ? '' : `*${menuTitle(product)}*`,
         `A partir de *${lumeviaPrice(format, catalog)}* no lançamento. ${product.scope}`,
-        'A equipe confirma valor e disponibilidade na proposta.', newQuote && !lumeviaQuoteDetails(text).eventDate && !/^[ \t]*(?:\*Tema:\*|Tema:)[ \t]+\S/imu.test(text) ? 'Se quiser, me conte o tema da sua festa. Podemos pensar juntos em como personalizar o convite.' : 'Pode contar mais sobre sua ideia ou falar com nossa equipe.'].filter(Boolean).join('\n\n');
+        'A equipe confirma valor e disponibilidade na proposta.', newQuote ? nextQuoteQuestion : 'Pode contar mais sobre sua ideia ou falar com nossa equipe.'].filter(Boolean).join('\n\n');
     } else {menu=formatMenu(catalog);body='Este formato não está disponível no catálogo atual. Escolha outro ou fale com nossa equipe.';}
   } else if (newQuote || (context.source==='ad' && !active && (!choice || choice==='menu'))) {
     menu = 'welcome';
-    body = (greeting || 'Oi! Que alegria ter você aqui. Sou o assistente da Equipe Lumévia Studio. Criamos convites cinematográficos personalizados para celebrar histórias especiais.') + '\n\nVocê já tem um tema em mente? Pode me contar por aqui ou escolher um atalho abaixo. Sem compromisso.';
+    body = (greeting || 'Oi! Que alegria ter você aqui. Sou o assistente da Equipe Lumévia Studio. Criamos convites cinematográficos personalizados para celebrar histórias especiais.') + '\n\n' + nextQuoteQuestion;
   } else if (choice === 'prices' && catalog) {
     menu = formatMenu(catalog);
     const featured = catalog.products.filter(p=>p.id==='cinema'||p.id==='cinema-experience').map(p=>`• ${menuTitle(p)}: a partir de *${lumeviaPrice(p.id,catalog)}*`);

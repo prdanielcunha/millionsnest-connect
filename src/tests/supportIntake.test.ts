@@ -278,6 +278,17 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   await send('Quero uma girafinha',undefined,'welcome-customer');
   assert.equal(menuReplies.length,beforeWelcomeHuman,'human handoff does not repeat menus');
 
+  await send(LUMEVIA_WEBSITE_QUOTE_GREETING+'\n\n*Tema:* Safári',undefined,'theme-customer');
+  assert.equal(currentMenu()?.menuId,'welcome');
+  assert.match(currentMenu()!.body,/tema Safári/);
+  assert.match(currentMenu()!.body,/qual é a data da festa/);
+  assert.doesNotMatch(currentMenu()!.body,/Você já tem um tema em mente/);
+  await send(LUMEVIA_WEBSITE_QUOTE_GREETING+'\n\n*Tema:* Dinossauros\n*Data do evento:* 19/12/2026',undefined,'theme-date-customer');
+  assert.match(currentMenu()!.body,/Dinossauros[\s\S]*19\/12\/2026/);
+  assert.doesNotMatch(currentMenu()!.body,/qual é a data da festa|Você já tem um tema em mente/);
+  await send(LUMEVIA_WEBSITE_QUOTE_GREETING+'\n\n*Tema:* Texto privado de teste',undefined,'custom-theme-customer');
+  assert.doesNotMatch(currentMenu()!.body,/Texto privado de teste|Você já tem um tema em mente/);
+
   await send(fullQuote);
   assert.equal(currentMenu()?.menuId, 'format-cinema');
   assert.match(currentMenu()!.body, /Daniel[\s\S]+19\/12\/2026[\s\S]+R\$ 59,90/);
@@ -416,4 +427,28 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   const {composerMacros}=await import('../core/client/inboxComposerCommands');
   assert.ok(composerMacros('lumevia','pt-BR',[],[]).some(e=>e.id==='product:lumevia:theme'));
   assert.ok(!composerMacros('musicscale','pt-BR',[],[]).some(e=>e.id.startsWith('product:lumevia:')));
+}
+
+{
+ const {buildLumeviaProposal,loadLumeviaPublicVideo,LUMEVIA_VIDEO_LIMIT}=await import('../core/knowledge/lumeviaCommercialTools');
+ const {LUMEVIA_CATALOG}=await import('../core/routing/lumeviaPricing');
+ const input={productId:'cinema',price:'79,90',theme:'Safári',delivery:'Até 20/12/2026',referenceId:'casal'};
+ const proposal=buildLumeviaProposal(LUMEVIA_CATALOG,input);
+ assert.match(proposal,/R\$ 79,90/);
+ assert.match(proposal,/50% na encomenda e 50% após aprovação/);
+ assert.match(proposal,/demonstração/);
+ assert.throws(()=>buildLumeviaProposal(null,input));
+ assert.throws(()=>buildLumeviaProposal(LUMEVIA_CATALOG,{...input,price:'1,00'}));
+ assert.throws(()=>buildLumeviaProposal(LUMEVIA_CATALOG,{...input,delivery:''}));
+ assert.throws(()=>buildLumeviaProposal(LUMEVIA_CATALOG,{...input,referenceId:'https://example.invalid'}));
+ const video=await loadLumeviaPublicVideo('casal',async(url,opts)=>{
+   assert.equal(url,'https://lumevia.millionsnest.com/assets/vitrine/helena-e-tomas.mp4');
+   assert.equal(opts?.credentials,'omit');
+   return new Response(new Uint8Array([0,0,0,4]),{headers:{'content-type':'video/mp4'}});
+ });
+ assert.equal(video.name,'helena-e-tomas.mp4');assert.equal(video.type,'video/mp4');
+ await assert.rejects(()=>loadLumeviaPublicVideo('unknown',async()=>{throw Error('unexpected fetch')}));
+ await assert.rejects(()=>loadLumeviaPublicVideo('casal',async()=>new Response('not a video',{headers:{'content-type':'text/html'}})));
+ await assert.rejects(()=>loadLumeviaPublicVideo('casal',async()=>new Response(new Uint8Array([1]),{headers:{'content-type':'video/mp4','content-length':String(LUMEVIA_VIDEO_LIMIT+1)}})));
+ console.log('Lumévia commercial draft and bounded public video passed.');
 }
