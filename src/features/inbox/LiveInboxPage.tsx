@@ -465,9 +465,9 @@ const copy = {
 } satisfies Record<LanguageCode, any>;
 
 const attachmentCopy = {
-  'pt-BR': { attach: 'Anexar arquivo', remove: 'Remover anexo', invalid: 'Formato não reconhecido. Vídeos MP4, MOV, 3GP, WebM e MKV até 25 MB são preparados automaticamente; fotos até 5 MB, outros arquivos até 16 MB.', pending: 'Envie ou remova o anexo para continuar escrevendo.' },
-  'en-US': { attach: 'Attach file', remove: 'Remove attachment', invalid: 'Unsupported file format. MP4, MOV, 3GP, WebM and MKV videos up to 25 MB are prepared automatically; images up to 5 MB, other files up to 16 MB.', pending: 'Send or remove the attachment to continue writing.' },
-  'es-ES': { attach: 'Adjuntar archivo', remove: 'Quitar adjunto', invalid: 'Formato no compatible. Vídeos MP4, MOV, 3GP, WebM y MKV hasta 25 MB se preparan automáticamente; imágenes hasta 5 MB, otros archivos hasta 16 MB.', pending: 'Envía o quita el archivo para seguir escribiendo.' },
+  'pt-BR': { attach: 'Anexar arquivo', remove: 'Remover anexo', invalid: 'Formato não reconhecido. Fotos, áudios, vídeos e documentos compatíveis até 25 MB. Mídias são preparadas automaticamente quando necessário.', pending: 'Envie ou remova o anexo para continuar escrevendo.' },
+  'en-US': { attach: 'Attach file', remove: 'Remove attachment', invalid: 'Unsupported file format. Supported photos, audio, videos and documents up to 25 MB; media is prepared when needed.', pending: 'Send or remove the attachment to continue writing.' },
+  'es-ES': { attach: 'Adjuntar archivo', remove: 'Quitar adjunto', invalid: 'Formato no compatible. Fotos, audio, vídeos y documentos compatibles hasta 25 MB; preparación automática cuando sea necesaria.', pending: 'Envía o quita el archivo para seguir escribiendo.' },
 };
 
 function contactTitle(conversation:LiveInboxConversation, fallback:string) {
@@ -1165,7 +1165,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       // can reconcile a retry without sending the same text a second time.
       if (selectedScopeRef.current === draftKey) {
         const code=e instanceof Error?e.message:'HUMAN_REPLY_UNAVAILABLE';
-        setError(currentLang==='pt-BR'&&code.startsWith('WHATSAPP_VIDEO_')?({WHATSAPP_VIDEO_PROCESSING_BUSY:'Outro vídeo está sendo preparado. Tente novamente.',WHATSAPP_VIDEO_INVALID:'Não foi possível ler este vídeo. Exporte uma cópia em MP4 ou MOV.',WHATSAPP_VIDEO_SOURCE_TOO_LARGE:'O vídeo excede 25 MB.',WHATSAPP_VIDEO_DURATION_LIMIT:'Este vídeo precisa de uma versão mais curta para conversão automática (até 3 minutos).',WHATSAPP_VIDEO_COMPRESSION_LIMIT:'Não foi possível reduzir o vídeo ao limite do WhatsApp sem truncar o conteúdo.',WHATSAPP_VIDEO_PROCESSING_FAILED:'Não foi possível preparar o vídeo. O anexo foi mantido; tente novamente.'} as Record<string,string>)[code]??code:code);
+        setError(currentLang==='pt-BR'&&/^(WHATSAPP_VIDEO_|WHATSAPP_MEDIA_)/.test(code)?({WHATSAPP_MEDIA_PROCESSING_BUSY:'Outro arquivo está sendo preparado. Tente novamente.',WHATSAPP_MEDIA_FORMAT_UNSUPPORTED:'Não foi possível ler este formato de arquivo.',WHATSAPP_MEDIA_TOO_LARGE:'O arquivo ultrapassa o limite permitido.',WHATSAPP_MEDIA_DURATION_LIMIT:'O áudio é longo demais para converter automaticamente.',WHATSAPP_MEDIA_COMPRESSION_LIMIT:'Não foi possível reduzir o arquivo sem comprometer seu conteúdo.',WHATSAPP_MEDIA_PROCESSING_FAILED:'Não foi possível preparar o arquivo. O anexo foi mantido.',WHATSAPP_VIDEO_PROCESSING_BUSY:'Outro vídeo está sendo preparado. Tente novamente.',WHATSAPP_VIDEO_INVALID:'Não foi possível ler este vídeo. Exporte uma cópia em MP4 ou MOV.',WHATSAPP_VIDEO_SOURCE_TOO_LARGE:'O vídeo excede 25 MB.',WHATSAPP_VIDEO_DURATION_LIMIT:'Este vídeo precisa de uma versão mais curta para conversão automática (até 3 minutos).',WHATSAPP_VIDEO_COMPRESSION_LIMIT:'Não foi possível reduzir o vídeo ao limite do WhatsApp sem truncar o conteúdo.',WHATSAPP_VIDEO_PROCESSING_FAILED:'Não foi possível preparar o vídeo. O anexo foi mantido; tente novamente.'} as Record<string,string>)[code]??code:code);
       }
     } finally {
       setReplySending(false);
@@ -1907,7 +1907,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                         {selectedAttachment && <InboxAttachmentPreview file={selectedAttachment.file} mime={selectedAttachment.mime} />}
                         {selectedAttachment && (
                           <div className="flex items-center gap-2 px-2 py-1 text-sm">
-                            <Paperclip size={15} /><span className="min-w-0 flex-1"><span className="block truncate">{selectedAttachment.file.name}</span>{selectedAttachment.mime.startsWith('video/')&&<span className="block text-xs opacity-75">{replySending?(currentLang==='pt-BR'?'Preparando e enviando vídeo…':currentLang==='es-ES'?'Preparando y enviando vídeo…':'Preparing and sending video…'):(currentLang==='pt-BR'?'Conversão automática se necessária':currentLang==='es-ES'?'Conversión automática si es necesaria':'Automatic conversion if needed')}</span>}</span>
+                            <Paperclip size={15} /><span className="min-w-0 flex-1"><span className="block truncate">{selectedAttachment.file.name}</span>{/^(video|audio|image)\//.test(selectedAttachment.mime)&&<span className="block text-xs opacity-75">{replySending?(currentLang==='pt-BR'?'Preparando e enviando arquivo…':currentLang==='es-ES'?'Preparando y enviando archivo…':'Preparing and sending file…'):(currentLang==='pt-BR'?'Conversão automática se necessária':currentLang==='es-ES'?'Conversión automática si es necesaria':'Automatic conversion if needed')}</span>}</span>
                             <button type="button" aria-label={mediaCopy.remove} disabled={replySending}
                               className="connect-focus grid h-9 w-9 shrink-0 place-items-center rounded-lg"
                               onClick={() => setAttachment(null)}><X size={16} /></button>

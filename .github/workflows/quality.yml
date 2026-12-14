@@ -47,6 +47,8 @@ jobs:
         run: |
           command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           npx tsx src/tests/whatsappVideoNormalization.test.ts
+          sudo apt-get update && sudo apt-get install -y imagemagick libheif1 libheif-plugin-libde265 libheif-plugin-x265
+          npx tsx src/tests/whatsappAttachmentNormalization.test.ts
       - run: npm run test:inbox-mobile
       - run: npm run build
       - run: npm run build:core

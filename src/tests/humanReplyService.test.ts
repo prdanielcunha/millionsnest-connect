@@ -240,6 +240,7 @@ const service = new HumanReplyService({
   let uploads = 0;
   let sends = 0;
   const fileService = new HumanReplyService({
+    normalizeAttachment:async file=>file,
     registry: new WhatsAppConnectionRegistry([{ organizationId: 'org-1', phoneNumberId: 'phone-1', connectionRef: 'primary', enabled: true }]),
     messageStore,
     dispatchStore,
