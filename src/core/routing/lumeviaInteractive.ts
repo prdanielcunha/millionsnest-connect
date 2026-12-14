@@ -99,7 +99,7 @@ export function lumeviaInteractiveReply(input: {
       menu = `format-${format}`;
       body = [greeting, newQuote ? '' : `*${menuTitle(product)}*`,
         `A partir de *${lumeviaPrice(format, catalog)}* no lançamento. ${product.scope}`,
-        'A equipe confirma valor e disponibilidade na proposta.', newQuote && !lumeviaQuoteDetails(text).eventDate ? 'Se quiser, me conte o tema da sua festa. Podemos pensar juntos em como personalizar o convite.' : 'Pode contar mais sobre sua ideia ou falar com nossa equipe.'].filter(Boolean).join('\n\n');
+        'A equipe confirma valor e disponibilidade na proposta.', newQuote && !lumeviaQuoteDetails(text).eventDate && !/^[ \t]*(?:\*Tema:\*|Tema:)[ \t]+\S/imu.test(text) ? 'Se quiser, me conte o tema da sua festa. Podemos pensar juntos em como personalizar o convite.' : 'Pode contar mais sobre sua ideia ou falar com nossa equipe.'].filter(Boolean).join('\n\n');
     } else {menu=formatMenu(catalog);body='Este formato não está disponível no catálogo atual. Escolha outro ou fale com nossa equipe.';}
   } else if (newQuote || (context.source==='ad' && !active && (!choice || choice==='menu'))) {
     menu = 'welcome';
