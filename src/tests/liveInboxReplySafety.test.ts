@@ -299,3 +299,7 @@ assert.equal(whatsappAttachmentSource('application/x-msdownload','arquivo.exe'),
 assert.equal(whatsappAttachmentSource('image/heic','foto.HEIC')?.kind,'image');
 assert.equal(whatsappAttachmentSource('audio/webm','voice.webm')?.kind,'audio');
 assert.equal(whatsappAttachmentSource('audio/wav','voice.wav')?.maxBytes,25*1024*1024);
+
+import {inboxWhatsAppContactLink} from '../core/client/inboxWhatsAppContactLink';
+assert.equal(inboxWhatsAppContactLink('+55 (43) 99999-0000'),'https://wa.me/5543999990000');
+for(const value of [null,'','+0 123456789','javascript:alert(1)','https://example.com/123456789','1234','1234567890123456'])assert.equal(inboxWhatsAppContactLink(value),null);
