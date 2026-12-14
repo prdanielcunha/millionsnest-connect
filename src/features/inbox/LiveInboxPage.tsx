@@ -1308,7 +1308,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     }
   };
 
-  const secondaryFilter = filter === 'open' ? t.open : filter === 'read' ? ui.read : filter === 'resolved' ? t.resolved : null;
+  const secondaryFilter = filter === 'waiting_team' ? ui.pending : filter === 'open' ? t.open : filter === 'read' ? ui.read : filter === 'resolved' ? t.resolved : null;
   const headerAction = selected?.status === 'resolved' ? 'reopen' : selected?.assignedTo ? 'resolve' : 'assign';
   const HeaderActionIcon = headerAction === 'reopen' ? RotateCcw : headerAction === 'assign' ? UserPlus : CheckCircle2;
   const contextTabs = [
@@ -1523,15 +1523,15 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     <div className="connect-live-inbox mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-2 overflow-hidden md:gap-4 lg:h-[calc(100dvh-7rem)] lg:min-h-[540px] lg:flex-none">
       <header className={`${selected ? 'hidden md:flex' : 'flex'} shrink-0 items-center justify-between gap-2 px-1 pt-1`}>
         <div>
-          <h1 className="connect-page-title">{currentLang==='pt-BR'?'Inbox':t.conversations}</h1>
+          <h1 className="connect-page-title">{t.conversations}</h1>
           <p className="connect-inbox-subtitle">{currentLang==='pt-BR'?'Conversas que precisam da sua atenção.':currentLang==='es-ES'?'Conversaciones que necesitan tu atención.':'Conversations that need your attention.'}</p>
         </div>
-        <div className="flex shrink-0 items-center gap-2"><button type="button" aria-haspopup="dialog" aria-expanded={queueToolsOpen} onClick={()=>setQueueToolsOpen(true)} className="connect-focus flex min-h-10 items-center gap-1.5 rounded-lg border border-[#51456A] bg-[#191923] px-2.5 text-xs font-semibold text-[#DCD0FF]"><SlidersHorizontal size={15}/>{currentLang==='pt-BR'?'Gestão':currentLang==='es-ES'?'Gestión':'Manage'}</button>
+        <div className="connect-inbox-header-actions flex shrink-0 items-center gap-2"><button type="button" aria-haspopup="dialog" aria-expanded={queueToolsOpen} onClick={()=>setQueueToolsOpen(true)} className="connect-inbox-manage connect-focus flex min-h-10 items-center gap-1.5 rounded-lg border border-[#51456A] bg-[#191923] px-2.5 text-xs font-semibold text-[#DCD0FF]"><SlidersHorizontal size={15}/>{currentLang==='pt-BR'?'Gestão':currentLang==='es-ES'?'Gestión':'Manage'}</button>
           <button
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="connect-focus grid h-9 w-9 place-items-center rounded-[9px] border border-[#373346] bg-[#191923] text-[#8194A8] hover:text-white disabled:opacity-40"
+            className="connect-inbox-refresh connect-focus grid h-9 w-9 place-items-center rounded-[9px] border border-[#373346] bg-[#191923] text-[#8194A8] hover:text-white disabled:opacity-40"
             aria-label={t.refresh}
           >
             {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
@@ -1572,14 +1572,14 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
       ) : (
         <section className={`connect-inbox-workspace grid min-h-0 w-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-[#293748] bg-[#191923] shadow-[0_16px_44px_#05090E55] md:grid-cols-[minmax(248px,30%)_minmax(0,1fr)] ${selected ? 'xl:grid-cols-[minmax(264px,27%)_minmax(0,1fr)_minmax(238px,23%)]' : ''}`}>
           <aside className={`${selected ? 'hidden md:flex' : 'flex'} min-h-0 min-w-0 w-full overflow-hidden flex-col md:border-r connect-divider`}>
-            <div className="shrink-0 border-b connect-divider px-3 py-2">
+            <div className="connect-inbox-controls shrink-0 border-b connect-divider px-3 py-2">
               <div className="flex min-w-0 items-center justify-between gap-2 text-xs">
                 <button type="button" aria-haspopup="dialog" onClick={()=>setQueueToolsOpen(true)} className="connect-focus flex min-h-9 min-w-0 items-center gap-1 rounded-md px-1 font-semibold text-[#C4EAF0]"><span className="truncate">{queueFocus==='all'?(currentLang==='pt-BR'?'Todas as filas':currentLang==='es-ES'?'Todas las colas':'All queues'):queueFocus==='general'?(currentLang==='pt-BR'?'Fila geral':currentLang==='es-ES'?'Cola general':'General queue'):SUPPORT_PRODUCTS[queueFocus as keyof typeof SUPPORT_PRODUCTS]??queueFocus}</span><ChevronRight size={13} className="shrink-0"/></button>
                 <button type="button" onClick={()=>{setFilter('open');setFollowUpOnly(false);setSalesFilter('');}} className="connect-focus min-h-9 shrink-0 rounded-md px-1 font-medium text-[#DCD0FF]">{loadedOpen.length} {currentLang==='pt-BR'?'abertas':currentLang==='es-ES'?'abiertas':'open'}</button>
                 {loadedDue>0&&<button type="button" aria-pressed={followUpOnly} onClick={()=>{setFollowUpOnly(x=>!x);setFilter('all');setSalesFilter('');setOwnershipFilter('all');}} className="connect-focus min-h-9 shrink-0 rounded-md px-1 text-[#F3D799]">{loadedDue} {currentLang==='pt-BR'?'retornos':currentLang==='es-ES'?'retornos':'due'}</button>}
               </div>
               {(ownershipFilter!=='all'||salesFilter||followUpOnly)&&<button type="button" onClick={()=>{setOwnershipFilter('all');setSalesFilter('');setFollowUpOnly(false);setFilter('all');}} className="connect-focus min-h-8 text-[11px] text-[#DCD0FF]">{currentLang==='pt-BR'?'Limpar filtros ativos':currentLang==='es-ES'?'Limpiar filtros activos':'Clear active filters'}</button>}
-              <div className="mt-1 flex h-10 items-center gap-2 rounded-xl border border-[#373346] bg-[#12121B] px-3 focus-within:border-[#B49AFF]/45">
+              <div className="connect-inbox-search mt-1 flex h-10 items-center gap-2 rounded-xl border border-[#373346] bg-[#12121B] px-3 focus-within:border-[#B49AFF]/45">
                 <Search size={15} className="shrink-0 text-[#9AAEBF]" aria-hidden="true" />
                 <input
                   value={query}
@@ -1591,31 +1591,31 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                 {query && <button type="button" onClick={() => setQuery('')} aria-label={ui.clear} className="connect-focus grid size-8 shrink-0 place-items-center rounded-lg text-[#A9BACA] hover:bg-white/[.06]"><X size={14} /></button>}
               </div>
 
-              <div className="mt-1 flex min-w-0 items-center gap-1" role="group" aria-label={ui.filter}>
+              <div className="connect-filter-row mt-1 flex min-w-0 items-center gap-1" role="group" aria-label={ui.filter}>
                 {([
                   ['all', t.all],
-                  ['waiting_team', ui.pending],
                   ['unread', ui.unread],
                 ] as const).map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => {setFilter(id);setOwnershipFilter('all');}}
-                    aria-pressed={filter === id}
+                    aria-pressed={filter === id && ownershipFilter !== 'mine'}
                     disabled={id === 'unread' && !readStatusReady}
-                    className={`connect-inbox-filter connect-focus min-h-10 min-w-0 flex-1 whitespace-nowrap rounded-lg px-1 text-xs font-semibold transition disabled:opacity-40 ${filter === id
+                    className={`connect-inbox-filter connect-focus min-h-10 min-w-0 flex-1 whitespace-nowrap rounded-lg px-1 text-xs font-semibold transition disabled:opacity-40 ${filter === id && ownershipFilter !== 'mine'
                       ? 'bg-[#1D3846] text-[#C2F5FC]'
                       : 'text-[#A1B0C1] hover:bg-white/[0.06] hover:text-[#F4F3FA]'}`}
                   >
                     {label}{(id==='all'||id==='unread'&&readStatusReady)?<span className="connect-filter-count" title={currentLang==='pt-BR'?'Conversas carregadas':currentLang==='es-ES'?'Conversaciones cargadas':'Loaded conversations'}>{id==='all'?loadedQueue.length:loadedUnread}</span>:null}
                   </button>
                 ))}
+                <button type="button" aria-pressed={ownershipFilter==='mine'} onClick={()=>{setOwnershipFilter(x=>x==='mine'?'all':'mine');setFilter('all');setFollowUpOnly(false);setSalesFilter('');}} aria-label={currentLang==='pt-BR'?'Atribuídas a mim':currentLang==='es-ES'?'Asignadas a mí':'Assigned to me'} className="connect-focus connect-mine-filter connect-inbox-filter min-w-0 flex-1"><span>{currentLang==='pt-BR'?'Comigo':currentLang==='es-ES'?'Conmigo':'Mine'}</span><span className="connect-filter-count">{loadedQueue.filter(item=>item.assignedTo?.type==='user'&&item.assignedTo.ref===session.context.user.uid).length}</span></button>
                 <label className={`relative grid h-10 min-w-9 shrink-0 place-items-center rounded-lg focus-within:ring-2 focus-within:ring-[#B49AFF] ${secondaryFilter ? 'bg-[#1D3846] text-[#C2F5FC]' : 'text-[#A1B0C1] hover:bg-white/[0.06]'}`} title={ui.filter}>
                   <ListFilter size={16} aria-hidden="true" />
                   <select
                     aria-label={ui.filter}
                     value={filter}
-                    onChange={event => setFilter(event.target.value as ConversationFilter)}
+                    onChange={event => {setFilter(event.target.value as ConversationFilter);setOwnershipFilter('all');}}
                     className="absolute inset-0 size-full cursor-pointer opacity-0"
                   >
                     <option value="all">{t.all}</option>
@@ -1627,7 +1627,6 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   </select>
                 </label>
               </div>
-              <button type="button" aria-pressed={ownershipFilter==='mine'} onClick={()=>{setOwnershipFilter(x=>x==='mine'?'all':'mine');setFilter('all');setFollowUpOnly(false);setSalesFilter('');}} className="connect-focus connect-mine-filter"><UserRound size={14}/>{currentLang==='pt-BR'?'Atribuídas a mim':currentLang==='es-ES'?'Asignadas a mí':'Assigned to me'}<span className="connect-filter-count">{loadedQueue.filter(item=>item.assignedTo?.type==='user'&&item.assignedTo.ref===session.context.user.uid).length}</span></button>
               {secondaryFilter && <p className="mt-2 text-xs font-medium text-[#B9E9F0]">{secondaryFilter}</p>}
               {!readStatusReady && conversations.length > 0 && <p className="mt-2 text-[11px] text-[#93A5B8]">{currentLang === 'pt-BR' ? 'Status de leitura indisponível.' : currentLang === 'es-ES' ? 'Estado de lectura no disponible.' : 'Read status unavailable.'}</p>}
               {query.trim().length >= 2 && (
@@ -1655,7 +1654,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                   <p className="mt-2 text-[10px] leading-5 text-[#9692A8]">{t.noConversationDesc}</p>
                 </div>
               ) : (
-                <div className="space-y-1 p-2">
+                <div className="connect-thread-list space-y-1 p-2">
                   {visibleConversations.map((conversation) => {
                     const active = selectedId === conversation.conversationId;
                     const unread = Boolean(unreadMarkers[conversation.conversationId]);
@@ -1697,7 +1696,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </span>
                         </div>
                       </button>
-                      <button type="button" aria-label={currentLang==='pt-BR'?'Ações da conversa':currentLang==='es-ES'?'Acciones de conversación':'Conversation actions'} aria-expanded={threadMenu?.conversationId===conversation.conversationId} onClick={()=>openThreadActions(conversation)} className="connect-focus grid h-10 w-9 shrink-0 place-items-center rounded-lg text-[#B5C5D4] hover:bg-white/10"><MoreHorizontal size={20}/></button>
+                      <button type="button" aria-label={currentLang==='pt-BR'?'Ações da conversa':currentLang==='es-ES'?'Acciones de conversación':'Conversation actions'} aria-expanded={threadMenu?.conversationId===conversation.conversationId} onClick={()=>openThreadActions(conversation)} className="connect-thread-menu connect-focus grid h-10 w-9 shrink-0 place-items-center rounded-lg text-[#B5C5D4] hover:bg-white/10"><MoreHorizontal size={20}/></button>
                       </div>
                     );
                   })}
@@ -1717,7 +1716,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                 </div>
               )}
             </div>
-            <button type="button" onClick={()=>setQueueToolsOpen(true)} className="connect-inbox-intelligence connect-focus mx-2 mb-2 shrink-0 text-left"><span className="connect-intelligence-icon"><Sparkles size={19}/></span><span className="min-w-0 flex-1"><strong className="block text-sm">Connect Intelligence</strong><span className="block text-xs">{currentLang==='pt-BR'?'Organize filas, retornos e oportunidades.':currentLang==='es-ES'?'Organiza colas y seguimientos.':'Manage queues and follow-ups.'}</span></span><ChevronRight size={16}/></button>
+            <button type="button" onClick={()=>setQueueToolsOpen(true)} className="connect-inbox-intelligence connect-focus mx-2 mb-2 shrink-0 text-left"><span className="connect-intelligence-icon"><Sparkles size={19}/></span><span className="min-w-0 flex-1"><strong className="block text-sm">Connect Intelligence</strong><span className="block text-xs">{currentLang==='pt-BR'?'Filas, retornos e oportunidades':currentLang==='es-ES'?'Organiza colas y seguimientos.':'Manage queues and follow-ups.'}</span></span><ChevronRight size={16}/></button>
           </aside>
 
           <section className={`${selected ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-col bg-[#12121B]`}>

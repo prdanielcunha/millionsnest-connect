@@ -142,7 +142,7 @@ const previewLabels: Record<LanguageCode, { label: string; safe: string; exit: s
 
 const routeLabels: Record<string, Record<LanguageCode, string>> = {
   overview: { 'pt-BR': 'Seu dia', 'en-US': 'Your day', 'es-ES': 'Tu día' },
-  inbox: { 'pt-BR': 'Atendimento', 'en-US': 'Support', 'es-ES': 'Atención' },
+  inbox: { 'pt-BR': 'Conversas', 'en-US': 'Conversations', 'es-ES': 'Conversaciones' },
   contacts: { 'pt-BR': 'Pessoas', 'en-US': 'People', 'es-ES': 'Personas' },
   assist: { 'pt-BR': 'Assist', 'en-US': 'Assist', 'es-ES': 'Assist' },
   radar: { 'pt-BR': 'Radar', 'en-US': 'Radar', 'es-ES': 'Radar' },
@@ -529,16 +529,18 @@ export const Shell: React.FC<ShellProps> = ({
       </div>
 
       {isLive && (
-        <nav className="connect-bottom-nav connect-native-dock relative z-30 grid w-full shrink-0 grid-cols-4 lg:hidden" aria-label="Navegação rápida">
+        <nav className="connect-bottom-nav connect-native-dock relative z-30 grid w-full shrink-0 lg:hidden" aria-label={currentLang==='pt-BR'?'Navegação rápida':currentLang==='es-ES'?'Navegación rápida':'Quick navigation'}>
           {[
             { id: 'overview', label: mobileLabels[currentLang].home, icon: LayoutDashboard, action: () => onNavigate('overview') },
             { id: 'inbox', label: mobileLabels[currentLang].conversations, icon: MessageSquare, action: () => onNavigate('inbox') },
-            { id: 'assist', label: mobileLabels[currentLang].assist, icon: MessageSquareText, action: () => onNavigate('assist') },
+            { id: 'radar', label: radarLabels[currentLang], icon: Radar, action: () => onNavigate('radar') },
+            { id: 'contacts', label: routeLabels.contacts[currentLang], icon: Users, action: () => onNavigate('contacts') },
+            ...(!visibleLiveRouteIds.has('radar')||!visibleLiveRouteIds.has('contacts')?[{ id: 'assist', label: mobileLabels[currentLang].assist, icon: MessageSquareText, action: () => onNavigate('assist') }]:[]),
             { id: 'more', label: mobileLabels[currentLang].more, icon: MoreHorizontal, action: () => setIsMobileMenuOpen(true) },
-          ].map((item) => {
+          ].filter(item=>item.id==='more'||visibleLiveRouteIds.has(item.id)).map((item) => {
             const Icon = item.icon;
             const isActive = item.id === 'more'
-              ? false
+              ? isMobileMenuOpen
               : item.id === 'inbox'
                 ? activeRoute === 'inbox'
                 : item.id === 'overview'
