@@ -28,6 +28,8 @@ import {
   Code2,
   Briefcase,
   MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { EffectiveEcosystemContext, LanguageCode } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
@@ -193,6 +195,8 @@ export const Shell: React.FC<ShellProps> = ({
   const themeLabel = currentLang === 'pt-BR' ? (theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro') : currentLang === 'es-ES' ? (theme === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro') : (theme === 'dark' ? 'Use light theme' : 'Use dark theme');
   const [notificationScope, setNotificationScope] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [compactSidebar,setCompactSidebar]=useState(false);
+  const sidebarToggleLabel=compactSidebar?(currentLang==='pt-BR'?'Expandir menu':currentLang==='es-ES'?'Expandir menú':'Expand menu'):(currentLang==='pt-BR'?'Recolher menu':currentLang==='es-ES'?'Contraer menú':'Collapse menu');
   const [isDesktopOrgMenuOpen, setIsDesktopOrgMenuOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const t = getUxText(currentLang);
@@ -259,7 +263,7 @@ export const Shell: React.FC<ShellProps> = ({
   };
 
   return (
-    <div data-connect-theme={theme} data-live={isLive} data-inbox={isLive&&activeRoute==='inbox'} className="min-h-[100dvh] flex flex-col bg-[#101017] overflow-x-hidden data-[live=true]:h-[100dvh] lg:data-[live=true]:h-auto">
+    <div data-connect-theme={theme} data-live={isLive} data-inbox={isLive&&activeRoute==='inbox'} data-sidebar-compact={compactSidebar} className="min-h-[100dvh] flex flex-col bg-[#101017] overflow-x-hidden data-[live=true]:h-[100dvh] lg:data-[live=true]:h-auto">
       {!isLive && <DemoBanner currentLang={currentLang} />}
 
       <div className="flex-1 min-h-0 flex flex-col">
@@ -296,13 +300,14 @@ export const Shell: React.FC<ShellProps> = ({
         />
 
         <div className="flex-1 min-h-0 flex">
-          <aside className="hidden lg:flex w-[224px] flex-col connect-shell-panel border-r shrink-0">
-            <div className="flex h-[62px] items-center px-4 border-b connect-divider">
-              <BrandLogo layout="horizontal" surface={theme} size="desktopWordmark" />
+          <aside className="hidden lg:flex connect-desktop-sidebar flex-col connect-shell-panel border-r shrink-0">
+            <div className="connect-desktop-brand">
+              <div className="connect-desktop-brand-lockup"><BrandLogo layout="mark" markColor="color" className="connect-desktop-mark" decorative/><div className="connect-sidebar-label"><strong>Connect</strong><small>MillionsNest</small></div></div>
+              <button type="button" onClick={()=>setCompactSidebar(x=>!x)} aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-expanded={!compactSidebar} className="connect-focus connect-sidebar-toggle">{compactSidebar?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}</button>
             </div>
 
-            <div className="flex-1 overflow-y-auto py-5">
-              <nav className="px-3">
+            <div className="connect-desktop-nav-scroll flex-1 min-h-0 overflow-y-auto py-3">
+              <nav className="px-2">
                 {isLive ? liveSections.map((section) => {
                   const items = liveNavItems.filter(
                     (item) => item.section === section && visibleLiveRouteIds.has(item.id),
@@ -310,8 +315,8 @@ export const Shell: React.FC<ShellProps> = ({
                   if (!items.length) return null;
 
                   return (
-                    <div key={section} className="mb-5">
-                      <div className="px-2.5 pb-2 text-[9px] font-semibold uppercase tracking-[0.17em] text-[#9692A8]">
+                    <div key={section} className="connect-desktop-nav-group mb-3">
+                      <div className="connect-sidebar-label connect-desktop-section-title px-2.5 pb-2">
                         {sectionLabels[section][currentLang]}
                       </div>
                       <div className="space-y-0.5">
@@ -323,17 +328,19 @@ export const Shell: React.FC<ShellProps> = ({
                               key={item.id}
                               type="button"
                               onClick={() => onNavigate(item.id)}
-                              className={`connect-focus group relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition ${isActive
+                              title={item.label}
+                              aria-label={item.label}
+                              className={`connect-desktop-nav-item connect-focus group relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition ${isActive
                                 ? 'bg-[#302447]/70 text-[#EAFBFF]'
                                 : 'text-[#9FB0C2] hover:bg-white/[0.035] hover:text-[#F4F3FA]'}`}
                               aria-current={isActive ? 'page' : undefined}
                             >
                               {isActive && <span className="absolute inset-y-2 left-0 w-[2px] rounded-r-full bg-[#B49AFF] shadow-[0_0_14px_rgba(102,217,239,.38)]" />}
                               <Icon className={`h-[16px] w-[16px] shrink-0 ${isActive ? 'text-[#B49AFF]' : 'text-[#A29EB5] group-hover:text-[#B7C7D7]'}`} />
-                              <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
+                              <span className="connect-sidebar-label min-w-0 flex-1 truncate text-left">{item.label}</span>
                               {item.status !== 'ready' && (
                                 <span
-                                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${item.status === 'controlled' ? 'bg-[#F1C77A]/75' : 'bg-[#506277]'}`}
+                                  className={`connect-sidebar-label h-1.5 w-1.5 shrink-0 rounded-full ${item.status === 'controlled' ? 'bg-[#F1C77A]/75' : 'bg-[#506277]'}`}
                                   title={item.status === 'controlled' ? 'Ativação controlada' : 'Próxima fase'}
                                 />
                               )}
@@ -352,12 +359,14 @@ export const Shell: React.FC<ShellProps> = ({
                         <button
                           key={item.id}
                           onClick={() => onNavigate(item.id)}
-                          className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition ${isActive
+                          title={item.label}
+                          aria-label={item.label}
+                          className={`connect-desktop-nav-item w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition ${isActive
                             ? 'bg-[#302447] text-[#EAFBFF] border border-[#B49AFF]/20'
                             : 'text-gray-300 hover:bg-white/5'}`}
                         >
                           <Icon className="w-4 h-4" />
-                          <span>{item.label}</span>
+                          <span className="connect-sidebar-label">{item.label}</span>
                         </button>
                       );
                     })}
@@ -367,23 +376,25 @@ export const Shell: React.FC<ShellProps> = ({
             </div>
 
             {isLive && (
-              <div className="border-t connect-divider px-4 py-3.5">
+              <div className="connect-desktop-sidebar-footer border-t connect-divider px-3 py-2">
                 <button
                   type="button"
                   onClick={() => onNavigate('knowledge')}
-                  className="connect-focus flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left text-[10px] text-[#9895AA] hover:text-[#AFC0D1]"
+                  aria-label={liveFooterLabels[currentLang]}
+                  title={liveFooterLabels[currentLang]}
+                  className="connect-desktop-nav-item connect-focus flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-xs text-[#9895AA] hover:text-[#AFC0D1]"
                 >
                   <BookOpen className="h-3.5 w-3.5" />
-                  <span>{liveFooterLabels[currentLang]}</span>
+                  <span className="connect-sidebar-label">{liveFooterLabels[currentLang]}</span>
                 </button>
-                <a href="https://www.millionsnest.com" aria-label="MillionsNest" className="connect-focus mt-3 inline-flex rounded px-1 py-2"><img src={`/brand/millionsnest/v1/logo-on-${theme}.png`} alt="MillionsNest" width={1400} height={282} style={{height:22,width:"auto",maxWidth:150,objectFit:"contain"}} /></a>
-                <div className="mt-1 truncate px-1 text-[9px] text-[#9692A8]">{context.activeOrganization.name}</div>
+                <a href="https://www.millionsnest.com" aria-label="MillionsNest" className="connect-sidebar-label connect-focus mt-2 inline-flex rounded px-1 py-1"><img src={`/brand/millionsnest/v1/logo-on-${theme}.png`} alt="MillionsNest" width={1400} height={282} style={{height:22,width:"auto",maxWidth:150,objectFit:"contain"}} /></a>
+                <div className="connect-sidebar-label mt-1 truncate px-1 text-xs text-[#9692A8]">{context.activeOrganization.name}</div>
               </div>
             )}
           </aside>
 
           <section className="flex-1 min-w-0 min-h-0 flex flex-col">
-            <header className="hidden lg:flex h-[62px] border-b connect-divider bg-[#15141E]/95 px-5 items-center gap-5 shrink-0">
+            <header className="hidden lg:flex connect-desktop-header h-[62px] border-b connect-divider bg-[#15141E]/95 px-5 items-center gap-5 shrink-0">
               <div className="relative shrink-0">
                 <button
                   type="button"
