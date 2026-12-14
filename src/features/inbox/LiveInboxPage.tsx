@@ -1,3 +1,4 @@
+import {inboxWhatsAppContactLink} from '../../core/client/inboxWhatsAppContactLink';
 import {LumeviaOperatorHelp} from './LumeviaOperatorHelp';
 import {lumeviaGuideReferences,readLumeviaGuideCatalog} from '../../core/knowledge/lumeviaOperatorGuide';
 import { useInboxLongPress } from './useInboxLongPress';
@@ -1366,6 +1367,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
             <span className="select-text font-medium">{selected.contact.phone}</span>
             <button type="button" className="connect-focus min-h-9 rounded border border-[#51456A] px-2" onClick={() => void navigator.clipboard.writeText(selected.contact!.phone!).then(()=>setNotice(currentLang==='pt-BR'?'Número copiado.':currentLang==='es-ES'?'Número copiado.':'Number copied.')).catch(()=>setError(currentLang==='pt-BR'?'Não foi possível copiar.':currentLang==='es-ES'?'No se pudo copiar.':'Could not copy.'))}>{currentLang==='pt-BR'?'Copiar número':currentLang==='es-ES'?'Copiar número':'Copy number'}</button>
           </div>}
+          {messages[0]?.channel==='whatsapp'&&<div className="mt-3 rounded-lg border border-current/15 p-3 text-xs leading-relaxed"><p className="opacity-80">{currentLang==='pt-BR'?'A API oficial não disponibiliza a foto de perfil do cliente. Você pode consultá-la no WhatsApp, conforme a privacidade do contato.':currentLang==='es-ES'?'La API oficial no ofrece la foto de perfil del contacto. Puedes consultarla en WhatsApp según su privacidad.':'The official API does not provide the contact’s profile picture. You may view it in WhatsApp depending on their privacy settings.'}</p>{inboxWhatsAppContactLink(selected.contact?.phone)&&<a href={inboxWhatsAppContactLink(selected.contact?.phone)!} target="_blank" rel="noopener noreferrer" className="connect-focus mt-2 inline-flex min-h-10 items-center gap-2 rounded-lg border border-current/20 px-3 font-semibold"><MessageSquareText size={15}/>{currentLang==='pt-BR'?'Abrir no WhatsApp':currentLang==='es-ES'?'Abrir en WhatsApp':'Open in WhatsApp'}</a>}</div>}
           {selected.supportContext && <p className="mt-4 rounded-xl border border-[#B49AFF]/20 bg-[#302447] p-3 text-xs leading-relaxed text-[#A8DEEA]">{supportDescription(selected.supportContext, currentLang)}</p>}
           <dl className="mt-5 divide-y divide-[#302E40] border-y border-[#302E40] text-[11px]">
             <div className="flex items-center justify-between gap-3 py-2.5">
@@ -1737,7 +1739,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                 <header className="connect-chat-header shrink-0 border-b connect-divider bg-[#191923]">
                   <div className="connect-chat-header-row flex min-w-0 items-center gap-2">
                     <button type="button" onClick={()=>setSelectedId('')} className="connect-focus connect-chat-icon md:hidden" aria-label={t.back}><ArrowLeft size={21}/></button>
-                    <span className="connect-contact-avatar connect-chat-avatar grid size-10 shrink-0 place-items-center rounded-full bg-[#362B4B] font-semibold text-[#DCD0FF]">{contactInitials(selected.contact?.displayName)||<MessageSquareText size={16}/>}</span>
+                    <button type="button" onClick={()=>showCustomerContext('summary')} aria-label={t.openContext} className="connect-focus connect-contact-avatar connect-chat-avatar grid size-10 shrink-0 place-items-center rounded-full bg-[#362B4B] font-semibold text-[#DCD0FF]">{contactInitials(selected.contact?.displayName)||<MessageSquareText size={16}/>}</button>
                     <button type="button" className="connect-focus min-w-0 flex-1 rounded-lg text-left" onClick={()=>showCustomerContext('summary')} aria-label={t.openContext}>
                       <strong className="block truncate text-[15px] font-semibold text-[#F3F1FA]">{contactTitle(selected,t.unidentified)}</strong>
                       <span className="block truncate text-xs text-[#A8DEEA]">{selected.supportContext?conversationSource(selected.supportContext,currentLang):t.status[selected.status]}</span>
