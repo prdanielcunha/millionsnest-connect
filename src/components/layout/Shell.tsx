@@ -246,7 +246,7 @@ export const Shell: React.FC<ShellProps> = ({
   };
 
   return (
-    <div data-live={isLive} data-inbox={isLive&&activeRoute==='inbox'} className="min-h-[100dvh] flex flex-col bg-[#0B1018] overflow-x-hidden data-[live=true]:h-[100dvh] lg:data-[live=true]:h-auto">
+    <div data-live={isLive} data-inbox={isLive&&activeRoute==='inbox'} className="min-h-[100dvh] flex flex-col bg-[#101017] overflow-x-hidden data-[live=true]:h-[100dvh] lg:data-[live=true]:h-auto">
       {!isLive && <DemoBanner currentLang={currentLang} />}
 
       <div className="flex-1 min-h-0 flex flex-col">
@@ -293,7 +293,7 @@ export const Shell: React.FC<ShellProps> = ({
 
                   return (
                     <div key={section} className="mb-5">
-                      <div className="px-2.5 pb-2 text-[9px] font-semibold uppercase tracking-[0.17em] text-[#6E8297]">
+                      <div className="px-2.5 pb-2 text-[9px] font-semibold uppercase tracking-[0.17em] text-[#9692A8]">
                         {sectionLabels[section][currentLang]}
                       </div>
                       <div className="space-y-0.5">
@@ -305,13 +305,13 @@ export const Shell: React.FC<ShellProps> = ({
                               key={item.id}
                               type="button"
                               onClick={() => onNavigate(item.id)}
-                              className={`connect-focus group relative flex min-h-10 w-full items-center gap-3 rounded-[10px] px-2.5 text-[13px] font-medium transition ${isActive
-                                ? 'bg-[#163442]/70 text-[#EAFBFF]'
-                                : 'text-[#9FB0C2] hover:bg-white/[0.035] hover:text-[#F2F5FA]'}`}
+                              className={`connect-focus group relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition ${isActive
+                                ? 'bg-[#302447]/70 text-[#EAFBFF]'
+                                : 'text-[#9FB0C2] hover:bg-white/[0.035] hover:text-[#F4F3FA]'}`}
                               aria-current={isActive ? 'page' : undefined}
                             >
-                              {isActive && <span className="absolute inset-y-2 left-0 w-[2px] rounded-r-full bg-[#66D9EF] shadow-[0_0_14px_rgba(102,217,239,.38)]" />}
-                              <Icon className={`h-[16px] w-[16px] shrink-0 ${isActive ? 'text-[#66D9EF]' : 'text-[#7890A7] group-hover:text-[#B7C7D7]'}`} />
+                              {isActive && <span className="absolute inset-y-2 left-0 w-[2px] rounded-r-full bg-[#B49AFF] shadow-[0_0_14px_rgba(102,217,239,.38)]" />}
+                              <Icon className={`h-[16px] w-[16px] shrink-0 ${isActive ? 'text-[#B49AFF]' : 'text-[#A29EB5] group-hover:text-[#B7C7D7]'}`} />
                               <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
                               {item.status !== 'ready' && (
                                 <span
@@ -335,7 +335,7 @@ export const Shell: React.FC<ShellProps> = ({
                           key={item.id}
                           onClick={() => onNavigate(item.id)}
                           className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition ${isActive
-                            ? 'bg-[#163442] text-[#EAFBFF] border border-[#66D9EF]/20'
+                            ? 'bg-[#302447] text-[#EAFBFF] border border-[#B49AFF]/20'
                             : 'text-gray-300 hover:bg-white/5'}`}
                         >
                           <Icon className="w-4 h-4" />
@@ -353,35 +353,35 @@ export const Shell: React.FC<ShellProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('knowledge')}
-                  className="connect-focus flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left text-[10px] text-[#71849A] hover:text-[#AFC0D1]"
+                  className="connect-focus flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left text-[10px] text-[#9895AA] hover:text-[#AFC0D1]"
                 >
                   <BookOpen className="h-3.5 w-3.5" />
                   <span>{liveFooterLabels[currentLang]}</span>
                 </button>
                 <a href="https://www.millionsnest.com" aria-label="MillionsNest" className="connect-focus mt-3 inline-flex rounded px-1 py-2"><img src="/brand/millionsnest/v1/logo-on-dark.png" alt="MillionsNest" width={1400} height={282} style={{height:22,width:"auto",maxWidth:150,objectFit:"contain"}} /></a>
-                <div className="mt-1 truncate px-1 text-[9px] text-[#4F6073]">{context.activeOrganization.name}</div>
+                <div className="mt-1 truncate px-1 text-[9px] text-[#9692A8]">{context.activeOrganization.name}</div>
               </div>
             )}
           </aside>
 
           <section className="flex-1 min-w-0 min-h-0 flex flex-col">
-            <header className="hidden lg:flex h-[62px] border-b connect-divider bg-[#0D151F]/95 px-5 items-center gap-5 shrink-0">
+            <header className="hidden lg:flex h-[62px] border-b connect-divider bg-[#15141E]/95 px-5 items-center gap-5 shrink-0">
               <div className="relative shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsDesktopOrgMenuOpen((open) => !open)}
-                  className="connect-focus flex min-h-9 min-w-[190px] max-w-[250px] items-center gap-2.5 rounded-[9px] border border-[#2B3A4D] bg-[#111A27] px-3 text-xs text-[#D5DEE8] transition hover:border-[#3D5369] hover:bg-[#162131]"
+                  className="connect-focus flex min-h-9 min-w-[190px] max-w-[250px] items-center gap-2.5 rounded-[9px] border border-[#373346] bg-[#191923] px-3 text-xs text-[#D5DEE8] transition hover:border-[#3D5369] hover:bg-[#162131]"
                   aria-expanded={isDesktopOrgMenuOpen}
                   aria-label={t.header.activeOrganization}
                 >
                   <Building2 className="h-4 w-4 shrink-0 text-[#8FA6BB]" />
-                  <span className="min-w-0 flex-1 truncate text-left font-semibold text-[#EEF4F8]">{context.activeOrganization.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-left font-semibold text-[#F3F1FA]">{context.activeOrganization.name}</span>
                   {isDesktopOrgMenuOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                 </button>
 
                 {isDesktopOrgMenuOpen && (
-                  <div className="absolute left-0 top-[calc(100%+.5rem)] z-50 w-[280px] overflow-hidden rounded-xl border border-[#304256] bg-[#111A27]/98 p-1.5 shadow-[0_24px_70px_rgba(0,0,0,.48)] backdrop-blur-xl">
-                    <div className="px-2.5 py-2 text-[9px] font-semibold uppercase tracking-[0.15em] text-[#6F8194]">
+                  <div className="absolute left-0 top-[calc(100%+.5rem)] z-50 w-[280px] overflow-hidden rounded-xl border border-[#3B364D] bg-[#191923]/98 p-1.5 shadow-[0_24px_70px_rgba(0,0,0,.48)] backdrop-blur-xl">
+                    <div className="px-2.5 py-2 text-[9px] font-semibold uppercase tracking-[0.15em] text-[#9692A8]">
                       {isLive ? t.header.activeOrganization : t.header.organizations}
                     </div>
                     {context.availableOrganizations.map((org) => {
@@ -391,9 +391,9 @@ export const Shell: React.FC<ShellProps> = ({
                           key={org.id}
                           type="button"
                           onClick={() => selectOrganization(org.id)}
-                          className={`connect-focus flex min-h-10 w-full items-center gap-3 rounded-lg px-2.5 text-left text-xs transition ${isActive ? 'bg-[#163442]/70 text-white' : 'text-[#AAB8C9] hover:bg-white/[0.04]'}`}
+                          className={`connect-focus flex min-h-10 w-full items-center gap-3 rounded-lg px-2.5 text-left text-xs transition ${isActive ? 'bg-[#302447]/70 text-white' : 'text-[#B4B2C4] hover:bg-white/[0.04]'}`}
                         >
-                          <span className={`h-2 w-2 rounded-full ${isActive ? 'bg-[#66D9EF]' : 'bg-[#45586B]'}`} />
+                          <span className={`h-2 w-2 rounded-full ${isActive ? 'bg-[#B49AFF]' : 'bg-[#45586B]'}`} />
                           <span className="min-w-0 flex-1 truncate font-medium">{org.name}</span>
                           {isActive && <span className="text-[9px] uppercase tracking-[.1em] text-[#76D9EC]">{org.plan}</span>}
                         </button>
@@ -407,19 +407,19 @@ export const Shell: React.FC<ShellProps> = ({
                 <button
                   type="button"
                   onClick={() => isLive ? onNavigate('assist') : setIsCommandPaletteOpen(true)}
-                  className="connect-focus flex h-9 w-full max-w-[500px] items-center gap-2 rounded-[9px] border border-[#26384A] bg-[#111A27] px-3 text-left text-xs text-[#7F92A7] transition hover:border-[#3A5168] hover:text-[#AFC1D3]"
+                  className="connect-focus flex h-9 w-full max-w-[500px] items-center gap-2 rounded-[9px] border border-[#26384A] bg-[#191923] px-3 text-left text-xs text-[#A09BB2] transition hover:border-[#3A5168] hover:text-[#AFC1D3]"
                   aria-label={isLive ? liveSearchLabels[currentLang] : t.header.openSearch}
                 >
                   <Search className="h-4 w-4 shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{isLive ? liveSearchLabels[currentLang] : t.header.openSearch}</span>
-                  <kbd className="rounded border border-[#2C3D4F] bg-[#0B1018] px-1.5 py-0.5 font-mono text-[9px] text-[#627589]">⌘K</kbd>
+                  <kbd className="rounded border border-[#2C3D4F] bg-[#101017] px-1.5 py-0.5 font-mono text-[9px] text-[#627589]">⌘K</kbd>
                 </button>
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
                 {isLive && canPreviewExperience && onExperienceViewChange && (
-                  <label className="connect-focus hidden min-h-9 items-center gap-2 rounded-[9px] border border-[#2B3A4D] bg-[#111A27] px-2.5 xl:flex">
-                    <Eye className="h-3.5 w-3.5 text-[#66D9EF]" />
+                  <label className="connect-focus hidden min-h-9 items-center gap-2 rounded-[9px] border border-[#373346] bg-[#191923] px-2.5 xl:flex">
+                    <Eye className="h-3.5 w-3.5 text-[#B49AFF]" />
                     <select
                       value={experienceView}
                       onChange={(event) => onExperienceViewChange(event.target.value as ExperienceView)}
@@ -427,7 +427,7 @@ export const Shell: React.FC<ShellProps> = ({
                       aria-label={previewLabels[currentLang].label}
                     >
                       {EXPERIENCE_PREVIEW_OPTIONS.map((view) => (
-                        <option key={view} value={view} className="bg-[#111A27] text-slate-200">
+                        <option key={view} value={view} className="bg-[#191923] text-slate-200">
                           {profileLabels[view][currentLang]}
                         </option>
                       ))}
@@ -435,14 +435,14 @@ export const Shell: React.FC<ShellProps> = ({
                   </label>
                 )}
 
-                <div className="flex h-9 items-center rounded-[9px] border border-[#2B3A4D] bg-[#111A27] px-1">
+                <div className="flex h-9 items-center rounded-[9px] border border-[#373346] bg-[#191923] px-1">
                   <Globe className="ml-1 h-3.5 w-3.5 text-[#71859A]" />
                   {(['pt-BR', 'en-US', 'es-ES'] as LanguageCode[]).map((lang) => (
                     <button
                       key={lang}
                       type="button"
                       onClick={() => onChangeLang(lang)}
-                      className={`connect-focus rounded-md px-1.5 py-1 text-[9px] font-semibold transition ${currentLang === lang ? 'bg-[#163442] text-[#A9F0FB]' : 'text-[#708398] hover:text-[#AFBECD]'}`}
+                      className={`connect-focus rounded-md px-1.5 py-1 text-[9px] font-semibold transition ${currentLang === lang ? 'bg-[#302447] text-[#D9CCFF]' : 'text-[#9895AA] hover:text-[#AFBECD]'}`}
                       aria-pressed={currentLang === lang}
                     >
                       {lang.split('-')[0].toUpperCase()}
@@ -453,7 +453,7 @@ export const Shell: React.FC<ShellProps> = ({
                 <button
                   type="button"
                   disabled
-                  className="grid h-9 w-9 place-items-center rounded-[9px] border border-[#2B3A4D] bg-[#111A27] text-[#526579]"
+                  className="grid h-9 w-9 place-items-center rounded-[9px] border border-[#373346] bg-[#191923] text-[#9692A8]"
                   aria-label={t.header.notificationsPlanned}
                   title={t.header.notificationsPlanned}
                   aria-disabled="true"
@@ -466,15 +466,15 @@ export const Shell: React.FC<ShellProps> = ({
                     <img
                       src={context.user.avatarUrl}
                       alt={context.user.name}
-                      className="h-8 w-8 rounded-full border border-[#66D9EF]/25 object-cover"
+                      className="h-8 w-8 rounded-full border border-[#B49AFF]/25 object-cover"
                     />
                   ) : (
-                    <div className="grid h-8 w-8 place-items-center rounded-full border border-[#66D9EF]/25 bg-[#163442] text-[10px] font-bold text-[#A7EEF9]">
+                    <div className="grid h-8 w-8 place-items-center rounded-full border border-[#B49AFF]/25 bg-[#302447] text-[10px] font-bold text-[#A7EEF9]">
                       {context.user.name.slice(0, 2).toUpperCase()}
                     </div>
                   )}
                   <div className="hidden max-w-[126px] flex-col xl:flex">
-                    <span className="truncate text-[11px] font-semibold leading-tight text-[#EEF4F8]">{context.user.name}</span>
+                    <span className="truncate text-[11px] font-semibold leading-tight text-[#F3F1FA]">{context.user.name}</span>
                     <span className="mt-0.5 truncate text-[9px] text-[#6F8298]">
                       {isLive ? profileLabels[experienceProfile][currentLang] : (context.user.systemRole || t.drawer.noSystemRole)}
                     </span>
@@ -484,9 +484,9 @@ export const Shell: React.FC<ShellProps> = ({
             </header>
 
             {isLive && canPreviewExperience && experienceView !== 'real' && (
-              <div className="flex min-h-9 items-center justify-between gap-3 border-b border-[#66D9EF]/10 bg-[#163442]/35 px-4 text-[10px] text-[#B7EFF7] lg:px-6">
+              <div className="flex min-h-9 items-center justify-between gap-3 border-b border-[#B49AFF]/10 bg-[#302447]/35 px-4 text-[10px] text-[#B7EFF7] lg:px-6">
                 <span className="flex min-w-0 items-center gap-2">
-                  <Eye className="h-3.5 w-3.5 shrink-0 text-[#66D9EF]" />
+                  <Eye className="h-3.5 w-3.5 shrink-0 text-[#B49AFF]" />
                   <strong className="truncate">{profileLabels[experienceView][currentLang]}</strong>
                   <span className="hidden text-[#7EA4B1] sm:inline">· {previewLabels[currentLang].safe}</span>
                 </span>
@@ -508,7 +508,7 @@ export const Shell: React.FC<ShellProps> = ({
       </div>
 
       {isLive && (
-        <nav className="relative z-30 mx-auto mb-[max(.75rem,env(safe-area-inset-bottom))] grid w-[calc(100%-1.5rem)] max-w-md shrink-0 grid-cols-4 rounded-[18px] border border-[#304256] bg-[#0D151F]/95 p-1.5 shadow-[0_24px_70px_rgba(0,0,0,.5)] backdrop-blur-2xl lg:hidden" aria-label="Navegação rápida">
+        <nav className="connect-bottom-nav relative z-30 mx-auto mb-[max(.75rem,env(safe-area-inset-bottom))] grid w-[calc(100%-1.5rem)] max-w-md shrink-0 grid-cols-4 rounded-[18px] border border-[#3B364D] bg-[#15141E]/95 p-1.5 shadow-[0_24px_70px_rgba(0,0,0,.5)] backdrop-blur-2xl lg:hidden" aria-label="Navegação rápida">
           {[
             { id: 'overview', label: mobileLabels[currentLang].home, icon: LayoutDashboard, action: () => onNavigate('overview') },
             { id: 'inbox', label: mobileLabels[currentLang].conversations, icon: MessageSquare, action: () => onNavigate('inbox') },
@@ -529,9 +529,9 @@ export const Shell: React.FC<ShellProps> = ({
                 type="button"
                 onClick={item.action}
                 aria-current={isActive ? 'page' : undefined}
-                className={`connect-focus flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-[13px] px-1 text-[9px] font-medium transition ${isActive ? 'bg-[#163442]/80 text-white' : 'text-[#71849A]'}`}
+                className={`connect-focus flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-[13px] px-1 text-[11px] font-medium transition ${isActive ? 'bg-[#302447]/80 text-white' : 'text-[#9895AA]'}`}
               >
-                <Icon className={`h-4 w-4 ${isActive ? 'text-[#66D9EF]' : ''}`} />
+                <Icon className={`h-4 w-4 ${isActive ? 'text-[#B49AFF]' : ''}`} />
                 <span className="max-w-full truncate">{item.label}</span>
               </button>
             );
