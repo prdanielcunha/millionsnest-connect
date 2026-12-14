@@ -1939,7 +1939,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </div>
                         </div>
                       )}
-                      {canManage&&selected.supportContext?.product==='lumevia'&&currentLang==='pt-BR'&&<LumeviaOperatorHelp key={draftKey} contextText={timelineReady&&latestInbound?.messageType==='text'?latestInbound.body??'':''} disabled={replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onInsert={answer=>{
+                      {canManage&&selected.supportContext?.product==='lumevia'&&currentLang==='pt-BR'&&<LumeviaOperatorHelp key={draftKey} contextText={timelineReady&&latestInbound?.messageType==='text'?latestInbound.body??'':''} disabled={replySending||Boolean(selectedAttachment)||recordingScope===draftKey} onAttach={file=>{
+                        if(selectedScopeRef.current!==draftKey||!replyInputRef.current||replyInputRef.current.disabled)return false;
+                        chooseAttachment(file);return true;
+                      }} onInsert={answer=>{
                         if(selectedScopeRef.current!==draftKey||!replyInputRef.current||replyInputRef.current.disabled)return false;
                         const previous=replyInputRef.current.value;
                         const next=previous.trim()?previous+'\n\n'+answer:answer;
