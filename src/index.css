@@ -596,3 +596,22 @@ select {
  .connect-drawer-shortcut{min-height:72px}
  .connect-drawer-shortcut-icon{width:40px;height:40px;border-radius:13px}
 }
+
+/* At short desktop heights, prioritize the timeline rather than decorative chrome. */
+@media(min-width:1024px) and (max-height:740px){
+ [data-inbox=true] .connect-desktop-header{height:50px;min-height:50px}
+ [data-inbox-main=true]{padding-block:8px!important}
+ .connect-live-inbox{gap:6px}
+ .connect-inbox-page-header{min-height:34px}
+ .connect-inbox-page-header .connect-page-title{font-size:23px}
+ .connect-chat-header-row{min-height:54px;padding-block:4px}
+ .connect-live-inbox .connect-composer-area{padding-block:4px 6px}
+ .connect-chat-composer textarea{min-height:34px}
+ .connect-chat-format-row button{min-height:32px}
+ .connect-chat-send-row button{min-height:36px}
+}
+/* Preserve stable labeled controls; don't auto-hide tools while someone reads. */
+@media(max-width:767px){
+ .connect-chat-tools-trigger{min-height:44px}
+ .connect-chat-format-row button{min-height:38px}
+}
