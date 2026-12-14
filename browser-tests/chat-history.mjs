@@ -65,7 +65,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    await page.getByRole('button',{name:/Contato de teste/}).first().click();
    const timeline=page.locator('[data-inbox-scroll="timeline"]');
    await timeline.getByText(/Mensagem de teste 40 ·/).waitFor();
-   const geometry=await page.evaluate(()=>{const t=document.querySelector('[data-inbox-scroll="timeline"]'),chat=document.querySelector('.connect-active-chat'),message=document.querySelector('.connect-chat-message-text');return {history:t.clientHeight,width:chat.clientWidth,font:parseFloat(getComputedStyle(message).fontSize),documentWidth:document.documentElement.scrollWidth,documentHeight:document.documentElement.scrollHeight}});
+   const geometry=await page.evaluate(()=>{const t=document.querySelector('[data-inbox-scroll="timeline"]'),chat=document.querySelector('.connect-active-chat'),message=document.querySelector('.connect-chat-message-text');return {history:t.clientHeight,width:chat.clientWidth,timelineWidth:t.clientWidth,font:parseFloat(getComputedStyle(message).fontSize),documentWidth:document.documentElement.scrollWidth,documentHeight:document.documentElement.scrollHeight}});
    console.log('desktop',name,width,height,geometry);
    assert.ok(geometry.history>=height*.40,'desktop history must occupy at least 40% of viewport');
    assert.ok(geometry.width>=500,'conversation needs a useful reading width');
@@ -78,9 +78,12 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    await context.waitFor();
    await context.getByRole('button',{name:'Fechar',exact:true}).last().click();
    await context.waitFor({state:'detached'});
-   assert.equal(await timeline.evaluate(e=>e.clientWidth),geometry.width);
+   // Compare the same elements before and after closing the panel: WebKit's
+   // native scrollbar can make the timeline narrower than its chat container.
+   assert.equal(await page.locator('.connect-active-chat').evaluate(e=>e.clientWidth),geometry.width);
+   assert.equal(await timeline.evaluate(e=>e.clientWidth),geometry.timelineWidth);
    await page.getByRole('button',{name:'Recolher menu',exact:true}).click();
-   assert.ok(await timeline.evaluate(e=>e.clientWidth)>geometry.width+100);
+   assert.ok(await timeline.evaluate(e=>e.clientWidth)>geometry.timelineWidth+100);
    await page.getByRole('button',{name:'Expandir menu',exact:true}).click();
    assert.deepEqual(errors,[]);
    await page.close();
