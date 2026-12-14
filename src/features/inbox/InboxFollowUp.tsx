@@ -8,7 +8,7 @@ const localInput=(date:Date)=>new Date(+date-date.getTimezoneOffset()*60000).toI
 export function InboxFollowUp({thread,lang,canEdit,onSave,onSuggest,suggestBusy=false,requestedOpen}:{key?:string;thread:LiveInboxConversation;lang:LanguageCode;canEdit:boolean;onSave:(date:string|null)=>Promise<void>;onSuggest?:()=>void;suggestBusy?:boolean;requestedOpen?:number}){
  const pt=lang==='pt-BR',es=lang==='es-ES';
  const [open,setOpen]=useState(false),[value,setValue]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- useEffect(()=>{if(requestedOpen&&canEdit){setOpen(true);setValue(localInput(new Date(Math.max(Date.now()+3600000,Date.parse(thread.followUpAt??'')||0))));setError('');}},[requestedOpen,canEdit,thread.followUpAt]);
+ useEffect(()=>{if(requestedOpen&&canEdit){setOpen(true);setValue(localInput(new Date(Math.max(Date.now()+3600000,Date.parse(thread.followUpAt??'')||0))));setError('');}},[requestedOpen]);
  const due=followUpDue(thread),label=pt?'Retorno':es?'Seguimiento':'Follow-up';
  if(!canEdit&&!thread.followUpAt)return null;
  const submit=async(clear=false)=>{if(busy)return;const date=new Date(value);if(!clear&&(!Number.isFinite(+date)||+date<=Date.now())){setError(pt?'Escolha uma data futura.':es?'Elige una fecha futura.':'Choose a future date.');return;}setBusy(true);setError('');try{await onSave(clear?null:date.toISOString());setOpen(false);}catch{setError(pt?'Não foi possível salvar. Atualize a conversa e tente novamente.':es?'No se pudo guardar. Actualiza la conversación.':'Unable to save. Refresh the conversation and retry.');}finally{setBusy(false);}};
