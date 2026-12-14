@@ -57,5 +57,37 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    assert.deepEqual(errors,[]);
    await page.close();
   }
+
+  for(const [width,height] of [[1024,640],[1353,580],[1440,900],[1920,1080]]){
+   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+   await page.route('**/*',route=>route.request().url().startsWith(origin+'/')&&!route.request().url().includes('/api/')?route.continue():route.abort());
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.goto(origin+'/browser-tests/chat-history.html');
+   await page.getByRole('button',{name:/Contato de teste/}).first().click();
+   const timeline=page.locator('[data-inbox-scroll="timeline"]');
+   await timeline.getByText(/Mensagem de teste 40 ·/).waitFor();
+   const dimensions=()=>page.evaluate(()=>{const el=document.querySelector('[data-inbox-scroll="timeline"]'),shell=document.querySelector('[data-inbox=true]'),sidebar=document.querySelector('.connect-desktop-sidebar'),chat=document.querySelector('.connect-active-chat');return {history:el.clientHeight,chatWidth:chat.clientWidth,sidebarWidth:sidebar.clientWidth,top:sidebar.getBoundingClientRect().top,scroll:shell.scrollHeight,viewport:innerHeight,font:parseFloat(getComputedStyle(document.querySelector('.connect-message-content')).fontSize),context:document.querySelectorAll('.connect-context-panel').length}});
+   const initial=await dimensions();console.log('desktop',name,width,height,initial);
+   assert.equal(initial.context,0,'context must not occupy a fixed column');
+   assert.ok(initial.history>=height*.45,'desktop history must remain the main region');
+   assert.ok(initial.font>=16,'message font is at least 16px');
+   assert.ok(initial.top>=-1,'sidebar brand is not clipped');
+   assert.ok(initial.scroll<=height+2,'outer workspace cannot scroll off screen');
+   await page.getByRole('button',{name:'Recolher menu',exact:true}).click();
+   const compact=await dimensions();
+   assert.ok(compact.chatWidth>initial.chatWidth+50,'collapsing sidebar frees message space');
+   await page.getByRole('button',{name:'Expandir menu',exact:true}).click();
+   await page.locator('.connect-chat-context-trigger').click();
+   const drawer=page.locator('.connect-context-overlay');
+   await drawer.waitFor();
+   assert.equal((await dimensions()).chatWidth,initial.chatWidth,'context overlay cannot shrink conversation');
+   await drawer.locator('.connect-context-panel').getByRole('button',{name:'Fechar',exact:true}).click();
+   await drawer.waitFor({state:'detached'});
+   await timeline.evaluate(el=>el.scrollTop=0);
+   await timeline.getByRole('button',{name:/mensagens anteriores/i}).click();
+   await timeline.getByText(/Mensagem de teste -2 ·/).waitFor();
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
  }finally{await browser.close()}
 }
