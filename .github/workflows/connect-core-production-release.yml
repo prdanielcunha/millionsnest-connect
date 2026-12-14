@@ -71,6 +71,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Install verified Firebase CLI before any serving mutation
+        run: bash scripts/install-connect-firebase-cli.sh
+
       - name: Guard live activation intent
         shell: bash
         run: |
@@ -409,7 +412,7 @@ jobs:
       - name: Deploy Connect Firebase Hosting with API rewrite
         run: |
           echo CONNECT_HOSTING_RELEASE_STARTED=true >> "$GITHUB_ENV"
-          npx -y firebase-tools@15.26.0 deploy --only hosting:connect --project "$PROJECT_ID" --non-interactive
+          firebase deploy --only hosting:connect --project "$PROJECT_ID" --non-interactive
 
       - name: Production smoke through canonical Connect domain
         shell: bash

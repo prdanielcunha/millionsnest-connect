@@ -490,7 +490,7 @@ assert(release.indexOf('echo CONNECT_HOSTING_RELEASE_STARTED=true') < release.in
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'connect-hosting-recovery-'));
 try {
   const argsFile = path.join(temp, 'args');
-  fs.writeFileSync(path.join(temp, 'npx'), '#!/usr/bin/env bash\nset -euo pipefail\nprintf "%s\\n" "$@" > "$RECOVERY_TEST_ARGS"\nexit "${RECOVERY_TEST_EXIT:-0}"\n', { mode: 0o700 });
+  fs.writeFileSync(path.join(temp, 'firebase'), '#!/usr/bin/env bash\nset -euo pipefail\nprintf "%s\\n" "$@" > "$RECOVERY_TEST_ARGS"\nexit "${RECOVERY_TEST_EXIT:-0}"\n', { mode: 0o700 });
   const run = (overrides: Record<string, string> = {}) => spawnSync('bash', ['scripts/restore-connect-hosting.sh'], {
     encoding: 'utf8', env: { PATH: `${temp}:${process.env.PATH}`, PROJECT_ID: 'synthetic-project', RECOVERY_TEST_ARGS: argsFile,
       CONNECT_HOSTING_RELEASE_STARTED: 'false', PREVIOUS_HOSTING_VERSION: 'sites/mn-connect-555464791734/versions/synthetic-version', ...overrides },
@@ -504,7 +504,7 @@ try {
   const restored = run({ CONNECT_HOSTING_RELEASE_STARTED: 'true' });
   assert.equal(restored.status, 0);
   assert.match(restored.stdout, /CONNECT_FAILURE_HOSTING_VERSION_RESTORED/);
-  assert.deepEqual(fs.readFileSync(argsFile, 'utf8').trim().split('\n'), ['-y', 'firebase-tools@15.26.0', 'hosting:clone',
+  assert.deepEqual(fs.readFileSync(argsFile, 'utf8').trim().split('\n'), ['hosting:clone',
     'mn-connect-555464791734@synthetic-version', 'mn-connect-555464791734:live', '--project', 'synthetic-project', '--non-interactive']);
   const failed = run({ CONNECT_HOSTING_RELEASE_STARTED: 'true', RECOVERY_TEST_EXIT: '7' });
   assert.equal(failed.status, 7);
@@ -526,3 +526,5 @@ assert.match(release, /node scripts\/verify-internal-automation-storage\.mjs/);
 assert.match(release, /echo CONNECT_INTERNAL_AUTOMATION_QUEUE_AUTHORITY_OK/);
 
 assert.match(release, /--revision-suffix "\$REVISION_SUFFIX"\s+\\\s+--no-traffic/, "Candidate must not receive general traffic before exact revision gate");
+
+assert(release.indexOf('Install verified Firebase CLI before any serving mutation')<release.indexOf('name: Deploy Connect Core revision'));

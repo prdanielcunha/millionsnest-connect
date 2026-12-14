@@ -15,7 +15,7 @@ fi
 
 # Firebase CLI supports exact same-site source versions via site@version.
 # The existing live channel is the only target; no preview channel is created.
-npx -y firebase-tools@15.26.0 hosting:clone \
+firebase hosting:clone \
   "mn-connect-555464791734@${PREVIOUS_HOSTING_VERSION##*/}" \
   'mn-connect-555464791734:live' --project "$PROJECT_ID" --non-interactive
 echo CONNECT_FAILURE_HOSTING_VERSION_RESTORED
