@@ -220,17 +220,17 @@ export const LiveChannelsPage: React.FC<LiveChannelsPageProps> = ({
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-4 pb-28 lg:pb-8">
       <OperationWorkspaceHeader currentLang={currentLang} activeRoute="channels" onNavigate={onNavigate} />
-      <section className="connect-surface flex flex-col gap-3 rounded-[12px] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <section className="connect-surface flex flex-col gap-3 rounded-[18px] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div>
           <div className="flex items-center gap-2 connect-eyebrow"><Radio size={13} /> {t.eyebrow}</div>
-          <div className="mt-1.5 text-sm font-semibold text-[#E7EEF4]">{t.title}</div>
-          <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#72869A]">{t.subtitle}</p>
+          <div className="mt-1.5 text-sm font-semibold text-[#F0EEF7]">{t.title}</div>
+          <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#9B97AE]">{t.subtitle}</p>
         </div>
         <button
           type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="connect-focus inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-[9px] border border-[#2B3A4D] bg-[#111A27] px-3.5 text-xs font-semibold text-[#C8D4DE] hover:bg-[#172332] disabled:opacity-50"
+          className="connect-focus inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-[9px] border border-[#373346] bg-[#191923] px-3.5 text-xs font-semibold text-[#C9C5D8] hover:bg-[#242230] disabled:opacity-50"
         >
           {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
           {t.refresh}

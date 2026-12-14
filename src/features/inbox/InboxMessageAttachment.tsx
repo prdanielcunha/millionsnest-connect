@@ -55,7 +55,7 @@ export function InboxMessageAttachment({ client, conversationId, message, lang }
 
   if (!asset) {
     return <button ref={trigger} type="button" disabled={!error && Boolean(attempt)} onClick={() => setAttempt(value => value + 1)}
-      className="connect-focus mb-2 flex min-h-9 items-center gap-2 rounded px-2 text-left text-xs text-[#B8EEF7]">
+      className="connect-focus mb-2 flex min-h-9 items-center gap-2 rounded px-2 text-left text-xs text-[#D8CCFA]">
       <Paperclip size={14} />{error ? retry : attempt ? loading : message.attachment?.filename ?? open}
     </button>;
   }
@@ -72,7 +72,7 @@ export function InboxMessageAttachment({ client, conversationId, message, lang }
     {message.messageType === 'video' && asset.mime.startsWith('video/') && (
       <video controls playsInline preload="metadata" src={asset.url} className="max-h-80 w-full rounded-lg" />
     )}
-    <a href={asset.url} download={filename} className="connect-focus inline-flex min-h-9 items-center gap-2 rounded px-2 text-xs text-[#B8EEF7]">
+    <a href={asset.url} download={filename} className="connect-focus inline-flex min-h-9 items-center gap-2 rounded px-2 text-xs text-[#D8CCFA]">
       <Download size={14} />{save}
     </a>
   </div>;

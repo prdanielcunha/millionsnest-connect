@@ -250,12 +250,12 @@ export const PersonalSourcesPage: React.FC<Props> = ({ session, currentLang, onN
           <div className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[#7CDEB3]/18 bg-[#7CDEB3]/[0.05] px-2 py-1 text-[8px] font-semibold text-[#8FCBAA]"><ShieldCheck size={10} /> {t.privacy}</div>
         </div>
 
-        <div className="connect-surface rounded-[12px] p-3.5">
-          <div className="flex items-center justify-between gap-3"><div><div className="text-xs font-semibold text-[#E7EEF4]">{t.importTitle}</div><div className="mt-1 text-[10px] leading-4 text-[#667A90]">{t.importHint}</div></div><RefreshCw size={16} className="text-[#66D9EF]" /></div>
-          <label className="mt-3 block text-[9px] font-semibold uppercase tracking-[.1em] text-[#64788D]">{t.yourName}<input value={selfName} onChange={e => setSelfName(e.target.value)} className="mt-2 min-h-10 w-full rounded-[9px] border border-[#2B3A4D] bg-[#0C141E] px-3 text-xs text-[#E5EDF3] outline-none focus:border-[#66D9EF]/35" /></label>
+        <div className="connect-surface rounded-[18px] p-3.5">
+          <div className="flex items-center justify-between gap-3"><div><div className="text-xs font-semibold text-[#F0EEF7]">{t.importTitle}</div><div className="mt-1 text-[10px] leading-4 text-[#9B97AE]">{t.importHint}</div></div><RefreshCw size={16} className="text-[#B49AFF]" /></div>
+          <label className="mt-3 block text-[9px] font-semibold uppercase tracking-[.1em] text-[#9B97AE]">{t.yourName}<input value={selfName} onChange={e => setSelfName(e.target.value)} className="mt-2 min-h-10 w-full rounded-[9px] border border-[#373346] bg-[#12121B] px-3 text-xs text-[#EEEBF6] outline-none focus:border-[#B49AFF]/35" /></label>
           <input ref={fileRef} type="file" accept=".txt,.zip,text/plain,application/zip" className="hidden" onChange={e => setFile(e.target.files?.[0] || null)} />
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button onClick={() => fileRef.current?.click()} className="connect-focus inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#2B3A4D] bg-[#111A27] px-3 text-[10px] font-semibold text-[#B7C5D3]"><Upload size={13} /> <span className="truncate">{file?.name || t.choose}</span></button>
+            <button onClick={() => fileRef.current?.click()} className="connect-focus inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#373346] bg-[#191923] px-3 text-[10px] font-semibold text-[#C0BCD0]"><Upload size={13} /> <span className="truncate">{file?.name || t.choose}</span></button>
             <button onClick={() => void importFile()} disabled={!file || importing} className="connect-accent-button connect-focus inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] px-3 text-[10px] font-bold disabled:opacity-35">{importing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}{importing ? t.importing : t.importAction}</button>
           </div>
         </div>

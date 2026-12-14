@@ -165,10 +165,10 @@ export const CommercialOpportunitiesPage: React.FC<BaseProps> = ({ session, curr
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-4 pb-28 lg:pb-8">
       <CommercialWorkspaceHeader currentLang={currentLang} activeRoute="opportunities" onNavigate={onNavigate} />
-      <section className="connect-surface rounded-[12px] px-4 py-3.5 sm:px-5">
+      <section className="connect-surface rounded-[18px] px-4 py-3.5 sm:px-5">
         <div className="connect-eyebrow">{t.eyebrow}</div>
-        <div className="mt-1.5 text-sm font-semibold text-[#E7EEF4]">{t.title}</div>
-        <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#72869A]">{t.subtitle}</p>
+        <div className="mt-1.5 text-sm font-semibold text-[#F0EEF7]">{t.title}</div>
+        <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#9B97AE]">{t.subtitle}</p>
       </section>
 
       {error && <div className="rounded-2xl border border-rose-400/20 bg-rose-400/[0.06] px-4 py-3 text-sm text-rose-100">{error}</div>}
@@ -290,10 +290,10 @@ export const CommercialPlaybooksPage: React.FC<BaseProps> = ({ currentLang, onNa
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-4 pb-28 lg:pb-8">
       <CommercialWorkspaceHeader currentLang={currentLang} activeRoute="playbooks" onNavigate={onNavigate} />
-      <section className="connect-surface rounded-[12px] px-4 py-3.5 sm:px-5">
+      <section className="connect-surface rounded-[18px] px-4 py-3.5 sm:px-5">
         <div className="flex items-center gap-2 connect-eyebrow"><BookOpen size={13} /> {t.eyebrow}</div>
-        <div className="mt-1.5 text-sm font-semibold text-[#E7EEF4]">{t.title}</div>
-        <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#72869A]">{t.subtitle}</p>
+        <div className="mt-1.5 text-sm font-semibold text-[#F0EEF7]">{t.title}</div>
+        <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#9B97AE]">{t.subtitle}</p>
       </section>
 
       <section className="rounded-[12px] border border-cyan-400/15 bg-cyan-400/[0.045] p-4 sm:p-5">
@@ -442,10 +442,10 @@ export const CommercialComposerPage: React.FC<BaseProps> = ({ session, currentLa
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-4 pb-28 lg:pb-8">
       <CommercialWorkspaceHeader currentLang={currentLang} activeRoute="composer" onNavigate={onNavigate} />
-      <section className="connect-surface rounded-[12px] px-4 py-3.5 sm:px-5">
+      <section className="connect-surface rounded-[18px] px-4 py-3.5 sm:px-5">
         <div className="flex items-center gap-2 connect-eyebrow"><MessageSquareText size={13} /> {t.eyebrow}</div>
-        <div className="mt-1.5 text-sm font-semibold text-[#E7EEF4]">{t.title}</div>
-        <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#72869A]">{t.subtitle}</p>
+        <div className="mt-1.5 text-sm font-semibold text-[#F0EEF7]">{t.title}</div>
+        <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#9B97AE]">{t.subtitle}</p>
       </section>
 
       {(error || notice) && (
@@ -464,13 +464,13 @@ export const CommercialComposerPage: React.FC<BaseProps> = ({ session, currentLa
             <div className="grid grid-cols-2 gap-2">
               <label>
                 <span className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-600">{t.objective}</span>
-                <select value={objective} onChange={(e) => setObjective(e.target.value as ComposerObjective)} className="mt-2 min-h-11 w-full rounded-xl border border-white/10 bg-[#101622] px-3 text-xs text-slate-200 outline-none">
+                <select value={objective} onChange={(e) => setObjective(e.target.value as ComposerObjective)} className="mt-2 min-h-11 w-full rounded-xl border border-white/10 bg-[#191923] px-3 text-xs text-slate-200 outline-none">
                   {objectiveOrder.map((value) => <option key={value} value={value}>{objectiveLabels[value][currentLang]}</option>)}
                 </select>
               </label>
               <label>
                 <span className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-600">{t.tone}</span>
-                <select value={tone} onChange={(e) => setTone(e.target.value as Tone)} className="mt-2 min-h-11 w-full rounded-xl border border-white/10 bg-[#101622] px-3 text-xs text-slate-200 outline-none">
+                <select value={tone} onChange={(e) => setTone(e.target.value as Tone)} className="mt-2 min-h-11 w-full rounded-xl border border-white/10 bg-[#191923] px-3 text-xs text-slate-200 outline-none">
                   {(Object.keys(toneLabels) as Tone[]).map((value) => <option key={value} value={value}>{toneLabels[value][currentLang]}</option>)}
                 </select>
               </label>

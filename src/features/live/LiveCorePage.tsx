@@ -148,7 +148,7 @@ function LiveStructuredResult({
           <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200">
             <ListMusic size={14} /> {t.repertoire}
           </span>
-          <span className="text-[10px] text-[#667A90]">{result.songs.length}</span>
+          <span className="text-[10px] text-[#9B97AE]">{result.songs.length}</span>
         </div>
         <div className="divide-y divide-white/[0.06]">
           {result.songs.map((song) => (
@@ -158,7 +158,7 @@ function LiveStructuredResult({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-slate-100">{song.title}</p>
-                {song.artist && <p className="mt-0.5 truncate text-[10px] text-[#667A90]">{song.artist}</p>}
+                {song.artist && <p className="mt-0.5 truncate text-[10px] text-[#9B97AE]">{song.artist}</p>}
               </div>
               <div className="shrink-0 text-right text-[10px] text-slate-400">
                 {song.scheduledKey && <div>{t.scheduledKey}: <span className="text-slate-200">{song.scheduledKey}</span></div>}
@@ -207,7 +207,7 @@ function LiveStructuredResult({
               <FileMusic size={14} /> {t.chart}
             </span>
             {chart?.title && <p className="mt-1 truncate text-sm font-medium text-white">{chart.title}</p>}
-            {chart?.artist && <p className="truncate text-[10px] text-[#667A90]">{chart.artist}</p>}
+            {chart?.artist && <p className="truncate text-[10px] text-[#9B97AE]">{chart.artist}</p>}
           </div>
           {chart && (
             <div className="shrink-0 text-right text-[10px] text-slate-400">
@@ -298,11 +298,11 @@ export const LiveCorePage: React.FC<LiveCorePageProps> = ({ session, currentLang
               <div className="max-w-[160px] truncate text-[10px] font-semibold text-[#D7E9DF]">{session.context.user.name}</div>
             </div>
           </div>
-          <div className="flex min-h-9 items-center gap-2 rounded-[9px] border border-[#2B3A4D] bg-[#111A27] px-3">
-            <ShieldCheck size={13} className="text-[#86A1B8]" />
+          <div className="flex min-h-9 items-center gap-2 rounded-[9px] border border-[#373346] bg-[#191923] px-3">
+            <ShieldCheck size={13} className="text-[#A7A2BA]" />
             <div className="min-w-0">
-              <div className="text-[8px] font-semibold uppercase tracking-[.1em] text-[#607489]">{t.tenant}</div>
-              <div className="max-w-[180px] truncate text-[10px] font-semibold text-[#D7E0E8]">{session.context.activeOrganization.name}</div>
+              <div className="text-[8px] font-semibold uppercase tracking-[.1em] text-[#9B97AE]">{t.tenant}</div>
+              <div className="max-w-[180px] truncate text-[10px] font-semibold text-[#DDD9E8]">{session.context.activeOrganization.name}</div>
             </div>
           </div>
         </div>
@@ -318,8 +318,8 @@ export const LiveCorePage: React.FC<LiveCorePageProps> = ({ session, currentLang
                 <div className={`max-w-[88%] sm:max-w-[72%] ${message.sender === 'user' ? 'text-right' : ''}`}>
                   <div
                     className={message.sender === 'user'
-                      ? 'rounded-[14px] rounded-br-md border border-[#66D9EF]/18 bg-[#163442]/70 px-4 py-3 text-left text-[13px] leading-5 text-[#EAFBFF]'
-                      : 'rounded-[14px] rounded-bl-md border border-[#2B3A4D] bg-[#111A27] px-4 py-3 text-[13px] leading-5 text-[#E3EBF1]'}
+                      ? 'rounded-[14px] rounded-br-md border border-[#B49AFF]/18 bg-[#302447]/70 px-4 py-3 text-left text-[13px] leading-5 text-[#F4EFFF]'
+                      : 'rounded-[14px] rounded-bl-md border border-[#373346] bg-[#191923] px-4 py-3 text-[13px] leading-5 text-[#E7E3F1]'}
                   >
                     {message.content}
                   </div>
@@ -331,13 +331,13 @@ export const LiveCorePage: React.FC<LiveCorePageProps> = ({ session, currentLang
                       href={musicScaleUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-[#66D9EF]/18 bg-[#163442]/45 px-3 py-2 text-xs font-medium text-[#B9F2FA] transition hover:bg-[#163442]/65"
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-[#B49AFF]/18 bg-[#302447]/45 px-3 py-2 text-xs font-medium text-[#DCD0FF] transition hover:bg-[#302447]/65"
                     >
                       {t.openInMusicScale} <ExternalLink size={12} />
                     </a>
                   )}
                   {message.auditId && (
-                    <div className="mt-2 flex items-center gap-1.5 px-1 text-[10px] text-[#667A90]">
+                    <div className="mt-2 flex items-center gap-1.5 px-1 text-[10px] text-[#9B97AE]">
                       <LockKeyhole size={11} />
                       {t.audit}: {message.auditId}
                     </div>
@@ -357,7 +357,7 @@ export const LiveCorePage: React.FC<LiveCorePageProps> = ({ session, currentLang
           )}
         </div>
 
-        <div className="border-t connect-divider bg-[#0B121B]/75 p-4 sm:p-5">
+        <div className="border-t connect-divider bg-[#12121B]/75 p-4 sm:p-5">
           {messages.length === 1 && (
             <div className="mb-3 flex flex-wrap gap-2">
               {t.suggestions.map((suggestion) => (
@@ -366,7 +366,7 @@ export const LiveCorePage: React.FC<LiveCorePageProps> = ({ session, currentLang
                   type="button"
                   onClick={() => submit(suggestion)}
                   disabled={busy}
-                  className="inline-flex items-center gap-2 rounded-full border border-[#66D9EF]/18 bg-[#163442]/45 px-3.5 py-2 text-xs font-medium text-[#B9F2FA] transition hover:bg-[#163442]/65 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#B49AFF]/18 bg-[#302447]/45 px-3.5 py-2 text-xs font-medium text-[#DCD0FF] transition hover:bg-[#302447]/65 disabled:opacity-50"
                 >
                   <MessageSquareText size={14} /> {suggestion}
                 </button>
@@ -378,7 +378,7 @@ export const LiveCorePage: React.FC<LiveCorePageProps> = ({ session, currentLang
               event.preventDefault();
               void submit(input);
             }}
-            className="flex items-end gap-2 rounded-[12px] border border-[#31465A] bg-[#101A27] p-2 focus-within:border-[#66D9EF]/35"
+            className="flex items-end gap-2 rounded-[12px] border border-[#413A52] bg-[#191923] p-2 focus-within:border-[#B49AFF]/35"
           >
             <textarea
               value={input}
@@ -394,7 +394,7 @@ export const LiveCorePage: React.FC<LiveCorePageProps> = ({ session, currentLang
               maxLength={2000}
               placeholder={t.placeholder}
               aria-label={t.placeholder}
-              className="max-h-32 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base text-[#EEF4F8] outline-none placeholder:text-[#5C7085] md:text-sm"
+              className="max-h-32 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base text-[#F3F1FA] outline-none placeholder:text-[#9692A8] md:text-sm"
             />
             <button
               type="submit"
@@ -405,7 +405,7 @@ export const LiveCorePage: React.FC<LiveCorePageProps> = ({ session, currentLang
               {busy ? <Loader2 size={17} className="animate-spin" /> : <ArrowUp size={17} />}
             </button>
           </form>
-          <p className="mt-3 flex items-start gap-2 px-1 text-[11px] leading-4 text-[#667A90]">
+          <p className="mt-3 flex items-start gap-2 px-1 text-[11px] leading-4 text-[#9B97AE]">
             <LockKeyhole size={12} className="mt-0.5 shrink-0" /> {t.footer}
           </p>
         </div>

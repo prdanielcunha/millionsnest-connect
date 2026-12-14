@@ -185,10 +185,13 @@ test('21. Textos traduzidos usando currentLang', () => {
   checkMatch(shell, /getUxText\(currentLang\)/);
 });
 
-test('22. Notificações sem dot engenhado', () => {
+test('22. Notificações reais sem indicador fictício', () => {
   const header = readSrc('components/layout/MobileAppHeader.tsx');
+  const shell = readSrc('components/layout/Shell.tsx');
   checkNotMatch(header, /bg-cyan-400/);
-  checkMatch(header, /aria-disabled="true"/);
+  checkMatch(header, /onClick=\{onOpenNotifications\}/);
+  checkMatch(shell, /visibleLiveRouteIds\.has\('inbox'\)/);
+  checkMatch(shell, /notificationScope === scope/);
 });
 
 test('23. MobileAppHeader implementa Escape e clique fora para seletor de org', () => {
@@ -210,10 +213,15 @@ test('25. Nome ativo possui aria-label e title com nome completo', () => {
   checkMatch(header, /title=\{context\.activeOrganization\.name\}/);
 });
 
-test('26. Notificação possui disabled verdadeiro', () => {
+test('26. Central de avisos usa sessão real e diálogo acessível', () => {
   const header = readSrc('components/layout/MobileAppHeader.tsx');
-  checkMatch(header, /disabled\s*$/m);
-  checkNotMatch(header, /aria-disabled="true"\s*onClick/);
+  const shell = readSrc('components/layout/Shell.tsx');
+  const center = readSrc('components/common/NotificationCenter.tsx');
+  checkMatch(header, /disabled=\{!onOpenNotifications\}/);
+  checkMatch(shell, /disabled=\{!openNotifications\}/);
+  checkMatch(center, /element\.showModal\(\)/);
+  checkMatch(center, /onCancel=/);
+  checkMatch(center, /<InboxPushControls session=\{session\} language=\{language\} expanded/);
 });
 
 test('27. Overview não contém textos hardcoded (Criar Inscrição, Há 1h, Seg/Ter/Qua)', () => {
@@ -241,6 +249,21 @@ test('30. Gráfico possui aria-label e role="img"', () => {
   const overview = readSrc('features/overview/OverviewPage.tsx');
   checkMatch(overview, /role="img"/);
   checkMatch(overview, /aria-label=\{t\.chartValueLabel/);
+});
+
+test('31. Tema do workspace persistido e acessível no desktop e mobile', () => {
+  const shell = readSrc('components/layout/Shell.tsx');
+  const header = readSrc('components/layout/MobileAppHeader.tsx');
+  const css = readSrc('connect-light.css');
+  const main = readSrc('main.tsx');
+  checkMatch(shell, /data-connect-theme=\{theme\}/);
+  checkMatch(shell, /localStorage\.getItem\('connect:theme'\)/);
+  checkMatch(shell, /localStorage\.setItem\('connect:theme', next\)/);
+  checkMatch(shell, /onClick=\{toggleTheme\}/);
+  checkMatch(header, /onClick=\{onToggleTheme\}/);
+  checkMatch(header, /aria-label=\{themeLabel\}/);
+  checkMatch(css, /\[data-connect-theme="light"\]/);
+  checkMatch(main, /import '\.\/connect-light\.css'/);
 });
 
 console.log(`\nTests completed: ${passed} passed, ${failed} failed. Assertions: ${assertionCount}`);

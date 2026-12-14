@@ -515,15 +515,15 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
   };
 
   const accentClasses: Record<AttentionItem['accent'], string> = {
-    cyan: 'text-[#66D9EF] bg-[#66D9EF]/10 border-[#66D9EF]/18',
+    cyan: 'text-[#B49AFF] bg-[#B49AFF]/10 border-[#B49AFF]/18',
     amber: 'text-[#F1C77A] bg-[#F1C77A]/10 border-[#F1C77A]/18',
     violet: 'text-[#B6A8FF] bg-[#A998FF]/10 border-[#A998FF]/18',
-    slate: 'text-[#AAB8C9] bg-white/[0.04] border-white/[0.08]',
+    slate: 'text-[#B4B2C4] bg-white/[0.04] border-white/[0.08]',
   };
 
   return (
-    <main className="mx-auto w-full max-w-[1500px] space-y-4 pb-28 lg:pb-8">
-      <header className="flex flex-col gap-4 px-1 pt-1 sm:flex-row sm:items-end sm:justify-between">
+    <main className="mx-auto w-full max-w-[1500px] space-y-5 pb-28 lg:pb-8">
+      <header className="connect-home-hero flex flex-col gap-4 px-1 pt-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="connect-eyebrow">{t.dayEyebrow}</div>
           <h1 className="connect-page-title mt-2">{pageGreeting}</h1>
@@ -531,15 +531,15 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
         </div>
         <div className="text-left sm:text-right">
           <div className="text-xs font-medium capitalize text-[#B7C5D3]">{formatDate(currentLang, now)}</div>
-          <div className="mt-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#61758A]">
+          <div className="mt-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#9692A8]">
             {t.profile[profile]} · {organizationName}
           </div>
         </div>
       </header>
 
       {syntheticPreview && (
-        <section className="flex items-start gap-3 rounded-xl border border-[#66D9EF]/15 bg-[#163442]/35 px-4 py-3">
-          <Sparkles size={15} className="mt-0.5 shrink-0 text-[#66D9EF]" />
+        <section className="flex items-start gap-3 rounded-xl border border-[#B49AFF]/15 bg-[#302447]/35 px-4 py-3">
+          <Sparkles size={15} className="mt-0.5 shrink-0 text-[#B49AFF]" />
           <div>
             <div className="text-xs font-semibold text-[#DFFAFF]">{t.simulated}</div>
             <p className="mt-1 text-[11px] leading-5 text-[#8CAAB6]">{t.simulatedDesc}</p>
@@ -554,13 +554,13 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
       )}
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.95fr)_minmax(310px,.92fr)]">
-        <article className="connect-surface overflow-hidden rounded-[14px]">
+        <article className="connect-surface overflow-hidden rounded-[20px]">
           <div className="flex flex-col gap-3 border-b connect-divider px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-2.5">
-              <BellRing size={17} className="text-[#66D9EF]" />
-              <h2 className="text-sm font-semibold text-[#F2F5FA]">{t.attention}</h2>
+              <BellRing size={17} className="text-[#B49AFF]" />
+              <h2 className="text-sm font-semibold text-[#F4F3FA]">{t.attention}</h2>
               {!homeLoading && (
-                <span className="rounded-md border border-[#2B3A4D] bg-[#0D151F] px-2 py-0.5 text-[9px] font-semibold text-[#73869A]">
+                <span className="rounded-md border border-[#373346] bg-[#15141E] px-2 py-0.5 text-[9px] font-semibold text-[#73869A]">
                   {attentionItems.length}
                 </span>
               )}
@@ -576,8 +576,8 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
                   type="button"
                   onClick={() => setFilter(id)}
                   className={`connect-focus min-h-8 whitespace-nowrap rounded-lg border px-3 text-[10px] font-semibold transition ${filter === id
-                    ? 'border-[#66D9EF]/25 bg-[#163442]/70 text-[#B9F3FB]'
-                    : 'border-[#263648] bg-transparent text-[#76899E] hover:text-[#AAB9C8]'}`}
+                    ? 'border-[#B49AFF]/25 bg-[#302447]/70 text-[#B9F3FB]'
+                    : 'border-[#302E40] bg-transparent text-[#76899E] hover:text-[#AAB9C8]'}`}
                 >
                   {label}
                 </button>
@@ -587,7 +587,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
 
           <div className="min-h-[310px]">
             {homeLoading ? (
-              <div className="space-y-0 divide-y divide-[#263648]/55">
+              <div className="space-y-0 divide-y divide-[#302E40]/55">
                 {[0, 1, 2, 3].map((item) => (
                   <div key={item} className="flex animate-pulse items-center gap-3 px-4 py-4 sm:px-5">
                     <div className="h-9 w-9 rounded-xl bg-white/[0.04]" />
@@ -603,11 +603,11 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
                 <div className="max-w-md">
                   <CheckCircle2 size={24} className="mx-auto text-[#5D7388]" />
                   <div className="mt-3 text-sm font-semibold text-[#DCE5ED]">{t.empty}</div>
-                  <p className="mt-2 text-xs leading-5 text-[#708398]">{t.emptyDesc}</p>
+                  <p className="mt-2 text-xs leading-5 text-[#9895AA]">{t.emptyDesc}</p>
                 </div>
               </div>
             ) : (
-              <div className="divide-y divide-[#263648]/65">
+              <div className="divide-y divide-[#302E40]/65">
                 {filteredItems.map((item) => {
                   const isSelected = selectedId === item.id;
                   const Icon = item.kind === 'conversation'
@@ -629,15 +629,15 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-[13px] font-semibold text-[#EEF4F8]">{item.title}</span>
+                          <span className="text-[13px] font-semibold text-[#F3F1FA]">{item.title}</span>
                           <span className="rounded-md border border-[#324659] bg-[#111B28] px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-[.08em] text-[#7F94A8]">
                             {item.badge}
                           </span>
                         </span>
                         <span className="mt-1 block truncate text-[11px] text-[#75889C]">{item.meta}</span>
                       </span>
-                      {item.timestamp && <span className="hidden shrink-0 text-[9px] text-[#5E7185] sm:block">{formatTime(currentLang, item.timestamp)}</span>}
-                      <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-[#9EEBF6]">
+                      {item.timestamp && <span className="hidden shrink-0 text-[9px] text-[#918DA4] sm:block">{formatTime(currentLang, item.timestamp)}</span>}
+                      <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-[#C9B4FF]">
                         <span className="hidden md:inline">{item.actionLabel}</span> <ChevronRight size={16} />
                       </span>
                     </button>
@@ -650,7 +650,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
 
         <aside className="connect-surface flex min-h-[390px] flex-col rounded-[14px]">
           <div className="border-b connect-divider px-4 py-4 sm:px-5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#F2F5FA]">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#F4F3FA]">
               <CircleAlert size={16} className="text-[#91A8BC]" />
               {t.context}
             </div>
@@ -658,7 +658,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
 
           {!selected ? (
             <div className="grid flex-1 place-items-center px-6 py-10 text-center">
-              <p className="max-w-xs text-xs leading-5 text-[#708398]">{t.noSelection}</p>
+              <p className="max-w-xs text-xs leading-5 text-[#9895AA]">{t.noSelection}</p>
             </div>
           ) : (
             <div className="flex flex-1 flex-col">
@@ -668,18 +668,18 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
                     {selected.kind === 'conversation' ? <MessageSquareText size={18} /> : selected.kind === 'commercial' ? <Briefcase size={18} /> : <Sparkles size={18} />}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-[15px] font-semibold leading-5 text-[#F2F5FA]">{selected.title}</div>
+                    <div className="text-[15px] font-semibold leading-5 text-[#F4F3FA]">{selected.title}</div>
                     <div className="mt-1 text-[11px] text-[#7E91A6]">{selected.meta}</div>
                   </div>
                 </div>
 
-                <dl className="mt-5 divide-y divide-[#263648]/65 border-y border-[#263648]/65 text-[11px]">
+                <dl className="mt-5 divide-y divide-[#302E40]/65 border-y border-[#302E40]/65 text-[11px]">
                   <div className="flex items-center justify-between gap-3 py-2.5">
-                    <dt className="text-[#667A90]">{t.organization}</dt>
+                    <dt className="text-[#9692A8]">{t.organization}</dt>
                     <dd className="truncate font-medium text-[#C9D4DE]">{organizationName}</dd>
                   </div>
                   <div className="flex items-center justify-between gap-3 py-2.5">
-                    <dt className="text-[#667A90]">{t.source}</dt>
+                    <dt className="text-[#9692A8]">{t.source}</dt>
                     <dd className="font-medium text-[#C9D4DE]">{selected.kind === 'conversation' ? t.whatsapp : selected.kind === 'commercial' ? t.radar : 'Connect'}</dd>
                   </div>
                 </dl>
@@ -711,8 +711,8 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
 
       <section className="connect-surface rounded-[14px] p-4 sm:p-5">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-[#F2F5FA]">{t.apps}</h2>
-          <span className="text-[9px] uppercase tracking-[.12em] text-[#61758A]">{t.realData}</span>
+          <h2 className="text-sm font-semibold text-[#F4F3FA]">{t.apps}</h2>
+          <span className="text-[9px] uppercase tracking-[.12em] text-[#9692A8]">{t.realData}</span>
         </div>
 
         {shownApps.length > 0 ? (
@@ -727,9 +727,9 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
                 disabled={!isAvailable}
                 onClick={() => performNavigate('assist')}
                 title={!isAvailable ? t.appUnavailable : undefined}
-                className="connect-focus flex min-h-[62px] items-center gap-3 rounded-[10px] border border-[#2B3A4D] bg-[#0D151F]/55 px-3.5 text-left transition hover:border-[#3D566D] hover:bg-[#111C2A] disabled:cursor-not-allowed disabled:opacity-45"
+                className="connect-focus flex min-h-[62px] items-center gap-3 rounded-[10px] border border-[#373346] bg-[#15141E]/55 px-3.5 text-left transition hover:border-[#3D566D] hover:bg-[#111C2A] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-[#66D9EF]/18 bg-[#163442] text-[#66D9EF]">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-[#B49AFF]/18 bg-[#302447] text-[#B49AFF]">
                   <Icon size={16} />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -742,7 +742,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
           })}
           </div>
         ) : (
-          <div className="mt-3 rounded-[10px] border border-dashed border-[#2B3A4D] px-4 py-6 text-center text-[11px] text-[#667A90]">
+          <div className="mt-3 rounded-[10px] border border-dashed border-[#373346] px-4 py-6 text-center text-[11px] text-[#9692A8]">
             {t.appUnavailable}
           </div>
         )}
@@ -750,9 +750,9 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
         <button
           type="button"
           onClick={() => performNavigate('assist')}
-          className="connect-focus mt-3 flex min-h-11 w-full items-center gap-3 rounded-[10px] border border-[#2B3A4D] bg-[#0A121C] px-3.5 text-left text-xs text-[#708398] transition hover:border-[#3C5369] hover:text-[#AAB9C8]"
+          className="connect-focus mt-3 flex min-h-11 w-full items-center gap-3 rounded-[10px] border border-[#373346] bg-[#0A121C] px-3.5 text-left text-xs text-[#9895AA] transition hover:border-[#3C5369] hover:text-[#AAB9C8]"
         >
-          <Sparkles size={15} className="shrink-0 text-[#66D9EF]" />
+          <Sparkles size={15} className="shrink-0 text-[#B49AFF]" />
           <span className="flex-1">{t.askPlaceholder}</span>
           <ArrowRight size={14} />
         </button>
@@ -781,7 +781,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
                     key={item.route}
                     type="button"
                     onClick={() => performNavigate(item.route)}
-                    className="connect-focus flex min-h-10 items-center gap-2 rounded-[9px] border border-[#2B3A4D] bg-[#0D151F]/55 px-3 text-left transition hover:bg-[#13202E]"
+                    className="connect-focus flex min-h-10 items-center gap-2 rounded-[9px] border border-[#373346] bg-[#15141E]/55 px-3 text-left transition hover:bg-[#13202E]"
                   >
                     <Icon size={14} className="text-[#85A0B7]" />
                     <span className="flex-1 text-[11px] font-medium text-[#C6D1DB]">{item.label}</span>
