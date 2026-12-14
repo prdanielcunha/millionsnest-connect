@@ -137,7 +137,7 @@ export const LiveOperationsPage: React.FC<Props> = ({ session, currentLang }) =>
           <h1 className="connect-page-title mt-2">{t.title}</h1>
           <p className="connect-page-subtitle mt-1.5">{t.subtitle}</p>
         </div>
-        <button type="button" onClick={() => void load()} disabled={loading} className="connect-focus inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#2B3A4D] bg-[#111A27] px-3.5 text-xs font-semibold text-[#C8D4DE] hover:bg-[#172332] disabled:opacity-50">
+        <button type="button" onClick={() => void load()} disabled={loading} className="connect-focus inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#373346] bg-[#191923] px-3.5 text-xs font-semibold text-[#C9C5D8] hover:bg-[#242230] disabled:opacity-50">
           {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {t.refresh}
         </button>
       </header>
