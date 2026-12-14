@@ -8,7 +8,7 @@ const copy = {
   'en-US': { title: 'Mobile alerts', enable: 'Enable on this device', disable: 'Disable on this device', devices: 'Devices', revoke: 'Remove', start: 'Quiet from', end: 'Resume at', hint: 'Alerts hide message content. Device silence and Do Not Disturb may block alerts.', install: 'On iPhone/iPad, add Connect to your Home Screen in Safari and open the installed app.', unsupported: 'This browser does not support background notifications.', denied: 'Permission denied. Review notifications in device settings.', failure: 'Could not update alerts. Your Inbox still works.', success: 'Device enabled. Delivery depends on connectivity and device settings.' },
   'es-ES': { title: 'Avisos en el celular', enable: 'Activar en este dispositivo', disable: 'Desactivar en este dispositivo', devices: 'Dispositivos', revoke: 'Eliminar', start: 'Silenciar desde', end: 'Volver a avisar a las', hint: 'El aviso oculta el contenido. Silencio y No molestar pueden impedir avisos.', install: 'En iPhone/iPad, agrega Connect a la pantalla de inicio desde Safari y abre la aplicación instalada.', unsupported: 'Este navegador no permite notificaciones en segundo plano.', denied: 'Permiso denegado. Revisa las notificaciones en la configuración del dispositivo.', failure: 'No se pudieron actualizar los avisos. Tu Inbox sigue funcionando.', success: 'Dispositivo activado. La entrega depende de la conexión y del dispositivo.' },
 };
-export function InboxPushControls({ session, language }: { session: LiveConnectSession; language: LanguageCode }) {
+export function InboxPushControls({ session, language, expanded = false }: { session: LiveConnectSession; language: LanguageCode; expanded?: boolean }) {
   const client = useMemo(() => new ConnectPushClient(session), [session]);
   const t = copy[language];
   const [status, setStatus] = useState<PushDeviceStatus | null>(null);
@@ -85,7 +85,7 @@ export function InboxPushControls({ session, language }: { session: LiveConnectS
     }
   };
 
-  return <details className="connect-surface rounded-xl border border-[#373346] p-3 text-xs text-[#C9C5D8]">
+  return <details open={expanded || undefined} className="connect-surface rounded-xl border border-[#373346] p-3 text-xs text-[#C9C5D8]">
     <summary className="connect-focus cursor-pointer font-semibold">{t.title}</summary>
     <p className="mt-3 leading-5 text-[#B4B2C4]">{install ? t.install : !supported ? t.unsupported : permissionDenied ? t.denied : t.hint}</p>
     {statusError && <p className="mt-2 text-[#F1C77A]" role="status">{statusError === 'PUSH_ACCESS_DENIED' ? diagnostic.denied : diagnostic.unavailable}</p>}
