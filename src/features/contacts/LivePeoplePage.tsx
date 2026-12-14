@@ -246,9 +246,9 @@ export const LivePeoplePage: React.FC<{ session: LiveConnectSession; currentLang
         <h1 className="connect-page-title mt-2">{text.title}</h1>
         <p className="connect-page-subtitle mt-1.5 max-w-3xl">{text.subtitle}</p>
       </div>
-      <div className="rounded-[9px] border border-[#2B3A4D] bg-[#111A27] px-3 py-2 text-right">
-        <div className="text-sm font-semibold text-[#E8EFF5]">{people.length}</div>
-        <div className="text-[8px] uppercase tracking-[.1em] text-[#62768A]">{text.title}</div>
+      <div className="rounded-[9px] border border-[#373346] bg-[#191923] px-3 py-2 text-right">
+        <div className="text-sm font-semibold text-[#F0EEF7]">{people.length}</div>
+        <div className="text-[8px] uppercase tracking-[.1em] text-[#9B97AE]">{text.title}</div>
       </div>
     </header>
 
