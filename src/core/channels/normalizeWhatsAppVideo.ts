@@ -52,7 +52,7 @@ export async function normalizeWhatsAppVideo(file:WhatsAppMediaUpload):Promise<W
     }
     const bitrate=Math.min(5_000_000,Math.floor(TARGET_BYTES*8*0.87/duration)-96_000);
     if(bitrate<180_000)throw Error('WHATSAPP_VIDEO_DURATION_LIMIT');
-    await run([...base,'-vf','scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2','-filter_threads','1','-threads','2','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-b:v',String(bitrate),'-maxrate',String(bitrate),'-bufsize',String(bitrate*2),'-fpsmax','30','-c:a','aac','-b:a','96k','-ac','2',...finish]);
+    await run([...base,'-vf',"scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",'-filter_threads','1','-threads','2','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-b:v',String(bitrate),'-maxrate',String(bitrate),'-bufsize',String(bitrate*2),'-fpsmax','30','-c:a','aac','-b:a','96k','-ac','2',...finish]);
     const size=(await stat(output)).size;
     if(size<=0||size>TARGET_BYTES)throw Error('WHATSAPP_VIDEO_COMPRESSION_LIMIT');
     const result=await probe(output,Math.min(remaining(),3000));
