@@ -529,6 +529,7 @@ export default function App() {
       onSelectOrg={handleSelectOrg}
       onChangeLang={setCurrentLang}
       isLive={isLive}
+      notificationSession={liveSession ?? undefined}
       showRadar={showRadar}
       experienceProfile={effectiveExperienceProfile}
       experienceView={previewConfig.view}

@@ -8,7 +8,7 @@ const copy = {
   'en-US': { title: 'Mobile alerts', enable: 'Enable on this device', disable: 'Disable on this device', devices: 'Devices', revoke: 'Remove', start: 'Quiet from', end: 'Resume at', hint: 'Alerts hide message content. Device silence and Do Not Disturb may block alerts.', install: 'On iPhone/iPad, add Connect to your Home Screen in Safari and open the installed app.', unsupported: 'This browser does not support background notifications.', denied: 'Permission denied. Review notifications in device settings.', failure: 'Could not update alerts. Your Inbox still works.', success: 'Device enabled. Delivery depends on connectivity and device settings.' },
   'es-ES': { title: 'Avisos en el celular', enable: 'Activar en este dispositivo', disable: 'Desactivar en este dispositivo', devices: 'Dispositivos', revoke: 'Eliminar', start: 'Silenciar desde', end: 'Volver a avisar a las', hint: 'El aviso oculta el contenido. Silencio y No molestar pueden impedir avisos.', install: 'En iPhone/iPad, agrega Connect a la pantalla de inicio desde Safari y abre la aplicación instalada.', unsupported: 'Este navegador no permite notificaciones en segundo plano.', denied: 'Permiso denegado. Revisa las notificaciones en la configuración del dispositivo.', failure: 'No se pudieron actualizar los avisos. Tu Inbox sigue funcionando.', success: 'Dispositivo activado. La entrega depende de la conexión y del dispositivo.' },
 };
-export function InboxPushControls({ session, language }: { session: LiveConnectSession; language: LanguageCode }) {
+export function InboxPushControls({ session, language, expanded = false }: { session: LiveConnectSession; language: LanguageCode; expanded?: boolean }) {
   const client = useMemo(() => new ConnectPushClient(session), [session]);
   const t = copy[language];
   const [status, setStatus] = useState<PushDeviceStatus | null>(null);
@@ -85,29 +85,29 @@ export function InboxPushControls({ session, language }: { session: LiveConnectS
     }
   };
 
-  return <details className="connect-surface rounded-xl border border-[#2B3A4D] p-3 text-xs text-[#C4D2DF]">
+  return <details open={expanded || undefined} className="connect-surface rounded-xl border border-[#373346] p-3 text-xs text-[#C9C5D8]">
     <summary className="connect-focus cursor-pointer font-semibold">{t.title}</summary>
-    <p className="mt-3 leading-5 text-[#AABCCA]">{install ? t.install : !supported ? t.unsupported : permissionDenied ? t.denied : t.hint}</p>
+    <p className="mt-3 leading-5 text-[#B4B2C4]">{install ? t.install : !supported ? t.unsupported : permissionDenied ? t.denied : t.hint}</p>
     {statusError && <p className="mt-2 text-[#F1C77A]" role="status">{statusError === 'PUSH_ACCESS_DENIED' ? diagnostic.denied : diagnostic.unavailable}</p>}
     {status?.operatorEligible === false && <p className="mt-2 text-[#F1C77A]" role="status">{diagnostic.denied}</p>}
     {status?.deliveryMode === 'test' && <p className="mt-2">{diagnostic.mode}</p>}
     {status?.publicKey && supported && !install && <>
       <p className="mt-3 font-semibold">{local && !needsRepair && !permissionDenied ? diagnostic.active : diagnostic.inactive}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button" disabled={busy || permissionDenied || Boolean(local && !needsRepair && !scheduleChanged)} className="connect-focus min-h-10 rounded-lg bg-[#1C3846] px-3 font-semibold text-[#C1F0F8] disabled:opacity-50"
+        <button type="button" disabled={busy || permissionDenied || Boolean(local && !needsRepair && !scheduleChanged)} className="connect-focus min-h-10 rounded-lg bg-[#362B4B] px-3 font-semibold text-[#DCD0FF] disabled:opacity-50"
           onClick={() => void run(() => client.enable(status.publicKey, start, end, needsRepair), t.success, true)}>
           {needsRepair ? diagnostic.repair : local ? diagnostic.save : t.enable}
         </button>
-        {local && !needsRepair && <button type="button" disabled={busy || permissionDenied} className="connect-focus min-h-10 rounded-lg border border-[#315064] px-3 disabled:opacity-50"
+        {local && !needsRepair && <button type="button" disabled={busy || permissionDenied} className="connect-focus min-h-10 rounded-lg border border-[#51456A] px-3 disabled:opacity-50"
           onClick={() => void run(() => client.test(local.id, language), diagnostic.sent)}>{diagnostic.send}</button>}
         {deviceId && <button type="button" disabled={busy} className="connect-focus min-h-10 rounded-lg px-3 disabled:opacity-50"
           onClick={() => void run(() => client.disableThisDevice(), '', true)}>{t.disable}</button>}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {start === end ? <span>{diagnostic.noQuiet}</span> :
-          <button type="button" className="connect-focus min-h-9 rounded-lg px-2 text-[#B8EEF7]" onClick={() => setEnd(start)}>{diagnostic.clearQuiet}</button>}
-        <label>{t.start}<select className="ml-2 rounded bg-[#111A27] p-2" value={start} onChange={e => setStart(Number(e.target.value))}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
-        <label>{t.end}<select className="ml-2 rounded bg-[#111A27] p-2" value={end} onChange={e => setEnd(Number(e.target.value))}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
+          <button type="button" className="connect-focus min-h-9 rounded-lg px-2 text-[#D8CCFA]" onClick={() => setEnd(start)}>{diagnostic.clearQuiet}</button>}
+        <label>{t.start}<select className="ml-2 rounded bg-[#191923] p-2" value={start} onChange={e => setStart(Number(e.target.value))}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
+        <label>{t.end}<select className="ml-2 rounded bg-[#191923] p-2" value={end} onChange={e => setEnd(Number(e.target.value))}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
       </div>
     </>}
     {status?.devices.some(device => device.id !== deviceId) && <ul aria-label={t.devices} className="mt-3 space-y-2">
