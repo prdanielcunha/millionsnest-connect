@@ -287,3 +287,11 @@ await assert.rejects(withInboxAiDeadline(new Promise(()=>{}),5,'NESTAI_TEST_TIME
     assert.match(draft,/orçamento/);assert.ok(draft.endsWith('Equipe MillionsNest'));assert.equal(hubCalls,1);assert.equal(runCalls,1);assert.equal(appChecks,1);
   }finally{globalThis.fetch=oldFetch;if(previousWindow)Object.defineProperty(globalThis,'window',previousWindow);else Reflect.deleteProperty(globalThis,'window');}
 }
+
+import {whatsappAttachmentSource,WHATSAPP_VIDEO_SOURCE_LIMIT} from '../core/channels/whatsappMedia';
+assert.equal(whatsappAttachmentSource('video/quicktime','convite.MOV')?.maxBytes,WHATSAPP_VIDEO_SOURCE_LIMIT);
+assert.equal(whatsappAttachmentSource('','convite.MOV')?.mime,'video/quicktime');
+assert.equal(whatsappAttachmentSource('application/octet-stream','convite.mp4')?.mime,'video/mp4');
+assert.equal(whatsappAttachmentSource('image/jpeg','foto.jpeg')?.maxBytes,5*1024*1024);
+assert.equal(whatsappAttachmentSource('application/pdf','arquivo.pdf')?.maxBytes,16*1024*1024);
+assert.equal(whatsappAttachmentSource('application/x-msdownload','arquivo.exe'),undefined);

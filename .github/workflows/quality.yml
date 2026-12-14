@@ -43,6 +43,10 @@ jobs:
       - run: npm run test:firebase-hosting
       - run: npm run test:release-policy
       - run: npm run test:mobile-layout
+      - name: Verify video conversion with real FFmpeg
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          npx tsx src/tests/whatsappVideoNormalization.test.ts
       - run: npm run test:inbox-mobile
       - run: npm run build
       - run: npm run build:core

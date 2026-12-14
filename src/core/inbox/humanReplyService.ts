@@ -1,4 +1,5 @@
 import type { WhatsAppMediaUpload } from '../channels/whatsappMedia';
+import {normalizeWhatsAppVideo} from '../channels/normalizeWhatsAppVideo';
 import {inboxQueueAllowed} from './inboxAuthority';
 import { createHash } from 'node:crypto';
 import type { WhatsAppProvider } from '../channels/metaWhatsAppProvider';
@@ -85,7 +86,7 @@ export class HumanReplyService {
     reaction?: string;
     file?: WhatsAppMediaUpload;
   }): Promise<HumanReplyResult> {
-    const file = input.file;
+    let file = input.file;
     const reacting=input.reaction!==undefined;
     if(reacting && (file || !input.replyToMessageId || !['👍','❤️','😂','😮','😢','🙏',''].includes(input.reaction!))) throw new Error('WHATSAPP_REACTION_INVALID');
     if(file && input.replyToMessageId) throw new Error('WHATSAPP_REPLY_TARGET_INVALID');
@@ -134,6 +135,8 @@ export class HumanReplyService {
         (target.direction==='inbound' ? target.senderRef!==latestInbound.senderRef||target.recipientRef!==latestInbound.recipientRef : target.senderRef!==latestInbound.recipientRef||target.recipientRef!==latestInbound.senderRef)) throw new Error('WHATSAPP_REPLY_TARGET_INVALID');
       targetProviderId=target.providerMessageId;
     }
+    // Prepare before opening the dispatch: a conversion failure has not sent anything and can be retried with the same request ID. Fingerprint remains tied to the original bytes.
+    if(file?.kind==='video')file=await normalizeWhatsAppVideo(file);
     const now = this.now().toISOString();
     const begun = await this.options.dispatchStore.begin({
       organizationId: input.organizationId,
