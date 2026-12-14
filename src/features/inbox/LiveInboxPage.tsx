@@ -1326,14 +1326,14 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   ] as const;
   const activeContext = contextTabs.some(tab => tab.id === contextView && tab.enabled) ? contextView : 'summary';
   const contextPanel = selected ? (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="connect-context-panel flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b connect-divider px-4 pt-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-[#F4F3FA]">{t.context}</h2>
           <button
             type="button"
             onClick={() => setShowContext(false)}
-            className="connect-focus grid h-9 w-9 place-items-center rounded-lg text-[#9895AA] hover:bg-white/[0.04] hover:text-white xl:hidden"
+            className="connect-focus grid h-11 w-11 place-items-center rounded-lg text-[#9895AA] hover:bg-white/[0.04] hover:text-white"
             aria-label={t.close}
           >
             <X size={16} />
@@ -1691,7 +1691,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline justify-between gap-2">
-                              <span className="min-w-0 truncate text-sm font-semibold text-[#F0F5F8]">{contactTitle(conversation, t.unidentified)}</span>
+                              <span className="connect-thread-name min-w-0 truncate text-sm font-semibold text-[#F0F5F8]" title={contactTitle(conversation,t.unidentified)}>{contactTitle(conversation, t.unidentified)}</span>
                               <time dateTime={conversation.updatedAt} className="shrink-0 text-[11px] tabular-nums text-[#9DAFBF]">{updatedLabel}</time>
                             </span>
                             <span className={`connect-thread-preview mt-1 block text-xs ${unread ? 'font-medium text-[#E2F4F7]' : 'text-[#ABBCCD]'}`}>
@@ -1724,7 +1724,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                 </div>
               )}
             </div>
-            <button type="button" onClick={()=>setQueueToolsOpen(true)} className="connect-inbox-intelligence connect-focus mx-2 mb-2 shrink-0 text-left"><span className="connect-intelligence-icon"><Sparkles size={19}/></span><span className="min-w-0 flex-1"><strong className="block text-sm">Connect Intelligence</strong><span className="block text-xs">{currentLang==='pt-BR'?'Filas, retornos e oportunidades':currentLang==='es-ES'?'Organiza colas y seguimientos.':'Manage queues and follow-ups.'}</span></span><ChevronRight size={16}/></button>
+            <button type="button" onClick={()=>setQueueToolsOpen(true)} className="connect-inbox-intelligence connect-focus mx-2 mb-2 shrink-0 text-left"><span className="connect-intelligence-icon"><Sparkles size={19}/></span><span className="min-w-0 flex-1"><strong className="block text-sm">{currentLang==='pt-BR'?'Gestão das filas':currentLang==='es-ES'?'Gestión de colas':'Queue management'}</strong><span className="block text-xs">{currentLang==='pt-BR'?'Filas, retornos e oportunidades':currentLang==='es-ES'?'Organiza colas y seguimientos.':'Manage queues and follow-ups.'}</span></span><ChevronRight size={16}/></button>
           </aside>
 
           <section className={`connect-active-chat ${selected ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-col bg-[#12121B]`}>
@@ -1845,7 +1845,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                     )}
                                   </div>
                                 )}
-                                <div className="mt-1.5 flex items-center justify-end gap-2 text-[11px] tabular-nums text-[#C2BED0]">
+                                <div className="connect-message-meta mt-1.5 flex items-center justify-end gap-2 text-[11px] tabular-nums text-[#C2BED0]">
                                   <span>{new Date(message.occurredAt).toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit' })}</span>
                                   <span className={message.deliveryStatus === 'failed' ? 'text-[#FF9AA7]' : ''}>{t.delivery[message.deliveryStatus]}</span>
                                   <button type="button" aria-label={currentLang==='pt-BR'?'Ações da mensagem':currentLang==='es-ES'?'Acciones del mensaje':'Message actions'} aria-expanded={messageMenu===message.messageId} onClick={()=>openMessageActions(message.messageId)} className="connect-focus grid h-8 w-8 place-items-center rounded-md hover:bg-white/10"><MoreHorizontal size={17}/></button>
