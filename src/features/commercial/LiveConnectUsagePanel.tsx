@@ -10,7 +10,7 @@ type State={session:LiveConnectSession;appId:string;attempt:number;result:Select
 /** Organization-only host for the existing Assist surface. Every refresh
  * rediscovers the authoritative scope. No browser wallet, local balance or
  * default app grant. Personal/Lar hosts must use their own domain session. */
-function UsageForSession({session,language,appIds}:{session:LiveConnectSession;language:LanguageCode;appIds:string[]}){
+function UsageForSession({session,language,appIds}:{session:LiveConnectSession;language:LanguageCode;appIds:string[];key?:string}){
   const [choice,setChoice]=useState(appIds[0]);
   const appId=appIds.includes(choice)?choice:appIds[0];
   const [attempt,setAttempt]=useState(0);
