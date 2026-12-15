@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { ConnectUsageController,type UsageScope } from '../core/client/connectUsageController';
+import type { UsageSnapshot } from '../core/client/connectUsageViewModel';
+const a={walletId:'wallet-a',actorRef:'actor-a',appId:'nestbalance'};
+const b={...a,walletId:'wallet-b'};
+const count={granted:300,available:186,consumed:100,reserved:10,retired:4};
+const envelope=(scope:UsageScope)=>({success:true,snapshot:{schemaVersion:1,scope,asOfMs:1000,validUntilMs:2000,meters:{messages:count,voiceReplies:count,sttSeconds:count,images:count,pdfPages:count}} satisfies UsageSnapshot});
+type Pending={scope:UsageScope;signal:AbortSignal;resolve:(v:unknown)=>void;reject:(e:unknown)=>void};
+const requests:Pending[]=[];let now=1500;
+const controller=new ConnectUsageController((scope,signal)=>new Promise((resolve,reject)=>requests.push({scope,signal,resolve,reject})),()=>now);
+async function test(){
+ controller.setScope(a);const first=controller.refresh();
+ assert.equal(controller.getState().loading,true);
+ controller.setScope(b);assert.equal(requests[0].signal.aborted,true);
+ const second=controller.refresh();
+ requests[0].resolve(envelope(a));await first;
+ assert.equal(controller.getState().loading,true);
+ requests[1].resolve(envelope(b));await second;
+ assert.equal(controller.getState().view.kind,'ready');
+ const old=controller.refresh();const newer=controller.refresh();
+ assert.equal(requests[2].signal.aborted,true);
+ requests[3].resolve(envelope(b));await newer;
+ requests[2].reject(Error('late failure'));await old;
+ assert.equal(controller.getState().view.kind,'ready');
+ const wrong=controller.refresh();requests[4].resolve(envelope(a));await wrong;
+ assert.equal(controller.getState().view.kind,'unavailable');
+ const fresh=controller.refresh();requests[5].resolve(envelope(b));await fresh;
+ now=2000;controller.expire();assert.equal(controller.getState().view.kind,'unavailable');
+ const closed=controller.refresh();controller.dispose();requests[6].resolve(envelope(b));await closed;
+ assert.equal(controller.getState().view.kind,'unavailable');assert.equal(requests[6].signal.aborted,true);
+ console.log('Usage controller: scope change, refresh race, failure, expiry and disposal passed.');
+}
+void test().catch(e=>{console.error(e);process.exitCode=1;});
