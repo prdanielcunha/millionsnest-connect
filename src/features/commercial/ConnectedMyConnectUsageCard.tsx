@@ -6,7 +6,7 @@ type Props={scope:UsageScope|null;read:UsageReadPort;language:LanguageCode;enabl
 /** Mount only after the host has independently resolved a canonical
  * wallet/actor/app scope and approved the real authenticated read port.
  * No navigation, endpoints or default feature activation in this component. */
-function SessionUsageCard({scope,read,language}:Omit<Props,'enabled'>){
+function SessionUsageCard({scope,read,language}:Omit<Props,'enabled'> & {key?:string}){
   const controller=useMemo(()=>new ConnectUsageController(read),[read]);
   const state=useSyncExternalStore(controller.subscribe,controller.getState,controller.getState);
   useEffect(()=>{
