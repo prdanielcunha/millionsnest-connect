@@ -1,3 +1,4 @@
+import './connectUsageView.test';
 import './universalSettlementShadow.test';
 import './universalHubUsageProjection.test';
 import './universalUsageShadow.test';
