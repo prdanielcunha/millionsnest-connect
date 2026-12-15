@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { projectUsageView, type UsageSnapshot } from '../client/connectUsageViewModel';
 export const CONNECT_USAGE_PROXY_PATH='/api/core/usage';
+export const CONNECT_USAGE_SCOPE_PROXY_PATH='/api/core/usage-scope';
 const HUB_USAGE_PATH='/api/ecosystem/connect/usage';
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -9,11 +10,11 @@ const origins=new Set(['https://www.millionsnest.com','https://millionsnest.com'
  * route selector and Firebase bearer to the official Hub, which performs
  * actual token/revocation/app/grant/lot authorization in its own transaction.
  */
-export function createConnectUsageProxy(options:{hubOrigin:string;fetchImpl?:typeof fetch;now?:()=>number;allowOrganization:boolean;allowNestBalance:boolean}){
+export function createConnectUsageProxy(options:{hubOrigin:string;fetchImpl?:typeof fetch;now?:()=>number;allowOrganization:boolean;allowNestBalance:boolean;mode?:'snapshot'|'scope'}){
  const origin=new URL(options.hubOrigin);
  if(!origins.has(origin.origin)||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)
    throw Error('USAGE_HUB_ORIGIN_INVALID');
- const endpoint=new URL(HUB_USAGE_PATH,origin.origin).toString();
+ const endpoint=new URL(options.mode==='scope'?HUB_USAGE_PATH+'-scope':HUB_USAGE_PATH,origin.origin).toString();
  const fetchImpl=options.fetchImpl??fetch;
  const now=options.now??Date.now;
  return async(req:Request,res:Response)=>{
@@ -40,7 +41,16 @@ export function createConnectUsageProxy(options:{hubOrigin:string;fetchImpl?:typ
      if(!upstream.ok)return error(503,'USAGE_UNAVAILABLE');
      const raw=await upstream.text();
      if(raw.length>65536)return error(503,'USAGE_UNAVAILABLE');
-     const payload=JSON.parse(raw) as {success?:unknown;snapshot?:UsageSnapshot};
+     const payload=JSON.parse(raw) as {success?:unknown;snapshot?:UsageSnapshot;selection?:unknown;scope?:unknown;validUntilMs?:unknown};
+     if(options.mode==='scope'){
+       const selected=payload.selection,scope=payload.scope,deadline=payload.validUntilMs,current=now();
+       if(payload.success!==true||!record(selected)||Object.keys(selected).length!==2||selected.appId!==body.appId||
+          !record(selected.holder)||Object.keys(selected.holder).length!==2||selected.holder.kind!==kind||selected.holder.ref!==body.holder.ref||
+          !record(scope)||Object.keys(scope).length!==3||scope.appId!==body.appId||!id(scope.walletId)||!id(scope.actorRef)||
+          typeof deadline!=='number'||!Number.isSafeInteger(deadline)||deadline<=current||deadline>current+60000)
+         return error(503,'USAGE_UNAVAILABLE');
+       return res.status(200).json({success:true,selection:{appId:body.appId,holder:{kind,ref:body.holder.ref}},scope:{walletId:scope.walletId,actorRef:scope.actorRef,appId:scope.appId},validUntilMs:deadline});
+     }
      const snapshot=payload.snapshot;
      if(payload.success!==true||!snapshot||snapshot.scope?.appId!==body.appId||
         projectUsageView(snapshot,snapshot.scope,now()).kind!=='ready')return error(503,'USAGE_UNAVAILABLE');

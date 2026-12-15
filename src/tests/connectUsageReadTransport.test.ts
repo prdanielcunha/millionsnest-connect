@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createConnectUsageReadTransport } from '../core/client/connectUsageReadTransport';
+import { createConnectUsageReadTransport, discoverConnectUsageScope } from '../core/client/connectUsageReadTransport';
 const scope={walletId:'wallet-a',actorRef:'actor-a',appId:'nestbalance'};
 const selection={appId:'nestbalance',holder:{kind:'household' as const,ref:'lar-a'}};
 let requests=0,tokenCalls=0;
@@ -30,6 +30,16 @@ async function main(){
  for(const response of [()=>new Response('private upstream detail',{status:403}),()=>new Response('not-json'),()=>new Response('x'.repeat(65537))]){
   await assert.rejects(createConnectUsageReadTransport({...config,fetchFn:async()=>response()})(scope,signal),/UNAVAILABLE/);
  }
+ const discovered={success:true,selection,scope,validUntilMs:2000};
+ const discoverConfig={...config,path:'/api/core/usage-scope',fetchFn:async(input:RequestInfo|URL,init?:RequestInit)=>{
+   assert.equal(input,'/api/core/usage-scope');assert.deepEqual(JSON.parse(String(init?.body)),selection);
+   assert.equal(init?.redirect,'error');return new Response(JSON.stringify(discovered));
+ }};
+ assert.deepEqual(await discoverConnectUsageScope(discoverConfig,signal,()=>1000),{scope,validUntilMs:2000});
+ for(const payload of [{...discovered,selection:{...selection,holder:{...selection.holder,ref:'other'}}},{...discovered,scope:{...scope,appId:'nestfinance'}},{...discovered,validUntilMs:1000},{...discovered,validUntilMs:100000}]){
+   await assert.rejects(discoverConnectUsageScope({...discoverConfig,fetchFn:async()=>new Response(JSON.stringify(payload))},signal,()=>1000),/UNAVAILABLE/);
+ }
+ await assert.rejects(discoverConnectUsageScope(discoverConfig,aborted.signal,()=>1000),/SCOPE_CHANGED/);
  console.log('Usage transport: exact selector, bearer auth, same-origin proxy, cancellation, no redirects, safe errors passed.');
 }
 void main().catch(e=>{console.error(e);process.exitCode=1;});
