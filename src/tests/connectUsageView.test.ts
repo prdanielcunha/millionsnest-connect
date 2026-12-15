@@ -25,4 +25,5 @@ assert.equal(projectUsageView(snapshot,scope,999).kind,'unavailable');
 assert.equal(projectUsageView({...snapshot,meters:{...snapshot.meters,messages:{...count,available:187}}},scope,1500).kind,'unavailable');
 assert.equal(projectUsageView({...snapshot,meters:{...snapshot.meters,messages:{...count,available:-1}}},scope,1500).kind,'unavailable');
 assert.equal(projectUsageView(null,scope,1500).kind,'unavailable');
+assert.equal(projectUsageView({...snapshot,asOfMs:8_640_000_000_000_001,validUntilMs:8_640_000_000_000_003},scope,8_640_000_000_000_002).kind,'unavailable');
 console.log('My Connect usage view: scope, expiry, conservation, localized render and stale-state hiding passed.');
