@@ -996,9 +996,11 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   });
 
   // Both services remain off by default. The Hub still owns every authorization decision.
-  if(env.CONNECT_ORGANIZATION_USAGE_READ_ENABLED==='true'&&hubOrigin){
+  const allowOrganizationUsage=env.CONNECT_ORGANIZATION_USAGE_READ_ENABLED==='true';
+  const allowNestBalanceUsage=env.CONNECT_NESTBALANCE_USAGE_READ_ENABLED==='true';
+  if((allowOrganizationUsage||allowNestBalanceUsage)&&hubOrigin){
     try{
-      app.post(CONNECT_USAGE_PROXY_PATH,createConnectUsageProxy({hubOrigin,fetchImpl:options.fetchImpl}));
+      app.post(CONNECT_USAGE_PROXY_PATH,createConnectUsageProxy({hubOrigin,fetchImpl:options.fetchImpl,allowOrganization:allowOrganizationUsage,allowNestBalance:allowNestBalanceUsage}));
     }catch{logger.warn?.('CONNECT_USAGE_PROXY_CONFIGURATION_INVALID');}
   }
 
