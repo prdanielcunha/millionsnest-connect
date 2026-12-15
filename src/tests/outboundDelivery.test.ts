@@ -1,3 +1,4 @@
+import './connectUsageReadTransport.test';
 import './connectCommercialDialogue.test';
 import './connectUsageController.test';
 import './connectUsageView.test';
