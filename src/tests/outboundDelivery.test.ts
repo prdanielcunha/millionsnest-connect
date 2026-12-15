@@ -1,3 +1,10 @@
+import './connectUsageReadTransport.test';
+import './connectCommercialDialogue.test';
+import './connectUsageController.test';
+import './connectUsageView.test';
+import './universalSettlementShadow.test';
+import './universalHubUsageProjection.test';
+import './universalUsageShadow.test';
 import {
   buildOutboundDeliveryAuditRecord,
   evaluateOutboundDelivery,
