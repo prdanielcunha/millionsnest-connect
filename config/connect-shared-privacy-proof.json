@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "projectId": "millionsnest",
   "hubRepository": "prdanielcunha/millionsnest",
-  "hubCommit": "52667345e318b14cec2cf05c2be50fb855b3e197",
-  "rulesSha256": "8d9406eade2fd552e996d2a90305a495a4f1756b75e56703a16567d46343c724",
-  "proofRunId": 42012088989,
+  "hubCommit": "3c5e1532a3faee6cc75c9bc56ff03fbdb3096d86",
+  "rulesSha256": "ac889bce9a8bb2496627cef32e48c36d03309d541e2a6271ed3b943fd22bc399",
+  "proofRunId": 49651189532,
   "privateStoreAssertions": 445
 }
