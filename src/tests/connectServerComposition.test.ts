@@ -69,6 +69,31 @@ async function withServer(run: (origin: string) => Promise<void>, env: Record<st
 
 console.log('--- Running Connect Server Composition Tests ---');
 
+// NestBalance scope flag is separate from the organizational flag.
+{
+  const app=createConnectServer({env:{CONNECT_NESTBALANCE_USAGE_READ_ENABLED:'true',MILLIONSNEST_HUB_ORIGIN:'https://www.millionsnest.com'},core:createCore(),logger:{info(){},warn(){},error(){}},fetchImpl:async(input,init)=>{
+    const body=JSON.parse(String(init?.body));
+    checkEqual(String(input),'https://www.millionsnest.com/api/ecosystem/connect/usage','same canonical Hub authority');
+    checkEqual(body.appId,'nestbalance','NestBalance selector preserved');
+    const count={granted:10,available:7,reserved:1,consumed:2,retired:0};
+    const snapshot={schemaVersion:1,scope:{walletId:'wallet-'+body.holder.kind,actorRef:'actor',appId:'nestbalance'},asOfMs:Date.now()-100,validUntilMs:Date.now()+10000,meters:{messages:count,voiceReplies:count,sttSeconds:count,images:count,pdfPages:count}};
+    return new Response(JSON.stringify({success:true,snapshot}),{status:200});
+  }});
+  const server=app.listen(0,'127.0.0.1');
+  try{
+    await new Promise<void>(resolve=>server.once('listening',resolve));
+    const url='http://127.0.0.1:'+((server.address() as AddressInfo).port)+'/api/core/usage';
+    const post=(body:unknown)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer synthetic-token'},body:JSON.stringify(body)});
+    for(const kind of ['personal','household']){
+      const response=await post({appId:'nestbalance',holder:{kind,ref:'synthetic-holder'}});
+      checkEqual(response.status,200,'NestBalance enabled scope forwards');
+      checkEqual((await response.json() as any).snapshot.scope.walletId,'wallet-'+kind,'exact Hub wallet preserved');
+    }
+    checkEqual((await post({appId:'nestjourney',holder:{kind:'organization',ref:'synthetic-org'}})).status,400,'NestBalance flag does not enable organization');
+    checkEqual((await post({appId:'nestbalance',holder:{kind:'organization',ref:'synthetic-org'}})).status,400,'no organization substitution');
+  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
+}
+
 // Gated organization usage proxy: real server routing, synthetic Hub only.
 for(const mode of ['off','missing-origin','foreign-origin','ready'] as const){
   let calls=0;
