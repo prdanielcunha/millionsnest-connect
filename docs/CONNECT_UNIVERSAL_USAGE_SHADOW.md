@@ -58,3 +58,7 @@ Connect 84da47b passed CI 49604512164. Hub #524 adds a transaction adapter that 
 ## Gated organization route composition
 
 Previous Connect transport SHA f6e4a4c passed CI 49605226921. Hub #524 now registers POST /api/ecosystem/connect/usage behind CONNECT_ORGANIZATION_USAGE_READ_ENABLED=true, with real canonical app-access resolution, explicit commercial grant/wallet and bounded transaction. Connect registers POST /api/core/usage only with the same opt-in flag and official HTTPS Hub origin; exact organization selector and caller bearer forwarded; no redirects, no upstream error disclosure. Server tests exercise disabled, missing/foreign origin, missing bearer, forged wallet and denied scope. No live flags changed. Personal/Lar denied in this phase. Independent canonical scope discovery, provisioning/revocation, actual authenticated successful end-to-end read and UI host/navigation remain pending. No checkout, sends, paid activation or deploy.
+
+## NestBalance holder route
+
+Connect 3e51b65 CI 49612046157 passed. Proxy now forwards NestBalance personal and household selectors only when independently opted in via CONNECT_NESTBALANCE_USAGE_READ_ENABLED; organization flag cannot enable those scopes and vice versa. Hub canonical authority revalidates session revocation, holder and explicit grant in Firestore transaction. New actual server composition tests use mock Hub. Both flags remain off; real provisioning, scope discovery and app host integration pending. No production activation.
