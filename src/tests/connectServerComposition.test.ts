@@ -69,6 +69,79 @@ async function withServer(run: (origin: string) => Promise<void>, env: Record<st
 
 console.log('--- Running Connect Server Composition Tests ---');
 
+// NestBalance scope flag is separate from the organizational flag.
+{
+  const app=createConnectServer({env:{CONNECT_NESTBALANCE_USAGE_READ_ENABLED:'true',MILLIONSNEST_HUB_ORIGIN:'https://www.millionsnest.com'},core:createCore(),logger:{info(){},warn(){},error(){}},fetchImpl:async(input,init)=>{
+    const body=JSON.parse(String(init?.body));
+    checkEqual(String(input),'https://www.millionsnest.com/api/ecosystem/connect/usage','same canonical Hub authority');
+    checkEqual(body.appId,'nestbalance','NestBalance selector preserved');
+    const count={granted:10,available:7,reserved:1,consumed:2,retired:0};
+    const snapshot={schemaVersion:1,scope:{walletId:'wallet-'+body.holder.kind,actorRef:'actor',appId:'nestbalance'},asOfMs:Date.now()-100,validUntilMs:Date.now()+10000,meters:{messages:count,voiceReplies:count,sttSeconds:count,images:count,pdfPages:count}};
+    return new Response(JSON.stringify({success:true,snapshot}),{status:200});
+  }});
+  const server=app.listen(0,'127.0.0.1');
+  try{
+    await new Promise<void>(resolve=>server.once('listening',resolve));
+    const url='http://127.0.0.1:'+((server.address() as AddressInfo).port)+'/api/core/usage';
+    const post=(body:unknown)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer synthetic-token'},body:JSON.stringify(body)});
+    for(const kind of ['personal','household']){
+      const response=await post({appId:'nestbalance',holder:{kind,ref:'synthetic-holder'}});
+      checkEqual(response.status,200,'NestBalance enabled scope forwards');
+      checkEqual((await response.json() as any).snapshot.scope.walletId,'wallet-'+kind,'exact Hub wallet preserved');
+    }
+    checkEqual((await post({appId:'nestjourney',holder:{kind:'organization',ref:'synthetic-org'}})).status,400,'NestBalance flag does not enable organization');
+    checkEqual((await post({appId:'nestbalance',holder:{kind:'organization',ref:'synthetic-org'}})).status,400,'no organization substitution');
+  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
+}
+
+// Gated organization usage proxy: real server routing, synthetic Hub only.
+for(const mode of ['off','missing-origin','foreign-origin','ready'] as const){
+  let calls=0;
+  const env:Record<string,string>={};
+  if(mode!=='off')env.CONNECT_ORGANIZATION_USAGE_READ_ENABLED='true';
+  if(mode==='foreign-origin')env.MILLIONSNEST_HUB_ORIGIN='https://foreign.example';
+  if(mode==='ready')env.MILLIONSNEST_HUB_ORIGIN='https://www.millionsnest.com';
+  const app=createConnectServer({env,core:createCore(),logger:{info(){},warn(){},error(){}},fetchImpl:async(input,init)=>{
+    calls++;
+    checkEqual(String(input),'https://www.millionsnest.com/api/ecosystem/connect/usage','usage proxy fixed official Hub route');
+    checkEqual(init?.redirect,'error','usage proxy rejects credential redirects');
+    checkEqual(new Headers(init?.headers).get('authorization'),'Bearer synthetic-token','usage proxy forwards caller bearer');
+    const selection=JSON.parse(String(init?.body));
+    checkEqual(selection.holder.ref,'synthetic-org','usage proxy forwards exact selected holder');
+    checkEqual(selection.appId,'nestjourney','usage proxy forwards exact app');
+    if(calls===1)return new Response(JSON.stringify({success:false,code:'PRIVATE_UPSTREAM_DETAIL'}),{status:403});
+    const count={granted:10,available:7,reserved:1,consumed:2,retired:0};
+    const snapshot={schemaVersion:1,scope:{walletId:'synthetic-wallet',actorRef:'synthetic-actor',appId:calls===3?'nestfinance':'nestjourney'},asOfMs:Date.now()-100,validUntilMs:Date.now()+10000,meters:{messages:count,voiceReplies:count,sttSeconds:count,images:count,pdfPages:count}};
+    return new Response(JSON.stringify({success:true,snapshot}),{status:200});
+  }});
+  const server=app.listen(0,'127.0.0.1');
+  try{
+    await new Promise<void>(resolve=>server.once('listening',resolve));
+    const url='http://127.0.0.1:'+((server.address() as AddressInfo).port)+'/api/core/usage';
+    const valid={appId:'nestjourney',holder:{kind:'organization',ref:'synthetic-org'}};
+    const request=(body:unknown,auth=true)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:'Bearer synthetic-token'}:{})},body:JSON.stringify(body)});
+    if(mode==='ready'){
+      checkEqual((await request(valid,false)).status,401,'usage requires bearer');
+      checkEqual((await request({...valid,walletId:'forged'})).status,400,'usage rejects client wallet claim');
+      checkEqual((await request({appId:'nestbalance',holder:{kind:'household',ref:'other'}})).status,400,'organization-only proxy denies household');
+      const denied=await request(valid);
+      checkEqual(denied.status,403,'Hub denial preserved');
+      checkEqual((await denied.json() as any).code,'USAGE_ACCESS_DENIED','Hub private error not exposed');
+      checkEqual(calls,1,'only valid authenticated selection reaches Hub');
+      const ready=await request(valid);
+      checkEqual(ready.status,200,'successful authenticated Hub balance forwarded');
+      checkEqual((await ready.json() as any).snapshot.meters.messages.available,7,'exact Hub balance preserved');
+      checkEqual((await request(valid)).status,503,'mismatched app response rejected');
+      checkEqual(calls,3,'no automatic proxy retries');
+    }else{
+      checkEqual((await request(valid)).status,404,'usage route off or invalid origin');
+      checkEqual(calls,0,'disabled usage never calls Hub');
+    }
+  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
+}
+
+
+
 for (const [env, expected] of [[{}, 404], [{ CONNECT_NESTFINANCE_PENDING_DOCUMENTS_ENABLED: 'true' }, 404], [{ CONNECT_NESTFINANCE_PENDING_DOCUMENTS_ENABLED: 'true', MILLIONSNEST_HUB_ORIGIN: 'https://www.millionsnest.com' }, 401]] as const) {
   const app = createConnectServer({ env, core: createCore(), logger: { info() {}, warn() {}, error() {} } });
   const server = app.listen(0, '127.0.0.1');

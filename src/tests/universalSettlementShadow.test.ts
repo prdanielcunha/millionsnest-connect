@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { projectSettlementCandidate } from '../core/runtime/universalSettlementShadow';
+const scope={operationId:'op-a',walletId:'wallet-a',appId:'nestbalance',correlationId:'corr-a',dispatchRef:'dispatch-a'};
+const reservation={...scope,phase:'DISPATCHING' as const,revision:2,demand:{messages:2,voiceReplies:1,sttSeconds:60,images:1,pdfPages:2}};
+const receipt={...scope,eventId:'final-a',delivery:'complete' as const,processing:'complete' as const,deliveredMessages:1,deliveredVoiceReplies:1,sttSeconds:30,images:1,pdfPages:1};
+const result=projectSettlementCandidate(reservation,receipt,1500);
+assert.deepEqual(result,{kind:'settlement_candidate',dispatchAllowed:false,command:{kind:'settle',eventId:'final-a',expectedRevision:2,dispatchRef:'dispatch-a',nowMs:1500,consumed:{messages:1,voiceReplies:1,sttSeconds:30,images:1,pdfPages:1}}});
+const failed=projectSettlementCandidate(reservation,{...receipt,deliveredMessages:0,deliveredVoiceReplies:0},1500);
+assert.equal(failed.kind,'settlement_candidate');
+if(failed.kind==='settlement_candidate')assert.deepEqual(failed.command.consumed,{messages:0,voiceReplies:0,sttSeconds:30,images:1,pdfPages:1});
+for(const delivery of ['pending','unknown'] as const)assert.equal(projectSettlementCandidate(reservation,{...receipt,delivery},1500).kind,'retain');
+assert.equal(projectSettlementCandidate(reservation,{...receipt,processing:'unknown'},1500).kind,'retain');
+assert.equal(projectSettlementCandidate({...reservation,phase:'UNKNOWN'},receipt,1500).kind,'settlement_candidate');
+for(const k of Object.keys(scope) as Array<keyof typeof scope>)assert.deepEqual(projectSettlementCandidate(reservation,{...receipt,[k]:'other'},1500),{kind:'blocked',dispatchAllowed:false,reason:'scope_mismatch'});
+for(const patch of [{deliveredMessages:3},{sttSeconds:61},{pdfPages:3}])assert.deepEqual(projectSettlementCandidate(reservation,{...receipt,...patch},1500),{kind:'blocked',dispatchAllowed:false,reason:'exceeds_reservation'});
+for(const patch of [{deliveredMessages:-1},{deliveredVoiceReplies:2},{images:0.5},{eventId:''}])assert.equal(projectSettlementCandidate(reservation,{...receipt,...patch},1500).kind,'blocked');
+console.log('Settlement candidate: partial, definitive failure, unknown, scope, metering bounds passed.');
