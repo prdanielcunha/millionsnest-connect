@@ -12,15 +12,21 @@ function SessionUsageCard({scope,read,language}:Omit<Props,'enabled'>){
   useEffect(()=>{
     controller.setScope(scope);
     void controller.refresh();
-    return ()=>controller.dispose();
+    return ()=>controller.setScope(null);
   },[controller,scope?.walletId,scope?.actorRef,scope?.appId]);
   useEffect(()=>{
     if(state.validUntilMs===undefined)return;
-    const check=()=>controller.expire();
-    const id=window.setTimeout(check,Math.max(0,Math.min(2147483647,state.validUntilMs-Date.now())));
+    let id:number|undefined;
+    const deadline=state.validUntilMs;
+    const check=()=>{
+      if(id!==undefined)window.clearTimeout(id);
+      controller.expire();
+      if(Date.now()<deadline)id=window.setTimeout(check,Math.min(2147483647,deadline-Date.now()));
+    };
+    check();
     window.addEventListener('focus',check);
     document.addEventListener('visibilitychange',check);
-    return ()=>{window.clearTimeout(id);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);};
+    return ()=>{if(id!==undefined)window.clearTimeout(id);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);};
   },[controller,state.validUntilMs]);
   return <MyConnectUsageCard language={language} view={state.view} loading={state.loading} onRefresh={()=>void controller.refresh()}/>;
 }
