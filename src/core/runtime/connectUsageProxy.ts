@@ -9,7 +9,7 @@ const origins=new Set(['https://www.millionsnest.com','https://millionsnest.com'
  * route selector and Firebase bearer to the official Hub, which performs
  * actual token/revocation/app/grant/lot authorization in its own transaction.
  */
-export function createConnectUsageProxy(options:{hubOrigin:string;fetchImpl?:typeof fetch;now?:()=>number}){
+export function createConnectUsageProxy(options:{hubOrigin:string;fetchImpl?:typeof fetch;now?:()=>number;allowOrganization:boolean;allowNestBalance:boolean}){
  const origin=new URL(options.hubOrigin);
  if(!origins.has(origin.origin)||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)
    throw Error('USAGE_HUB_ORIGIN_INVALID');
@@ -23,13 +23,17 @@ export function createConnectUsageProxy(options:{hubOrigin:string;fetchImpl?:typ
    if(typeof authorization!=='string'||authorization.length>16384||!/^Bearer [^\s]+$/i.test(authorization))return error(401,'AUTH_REQUIRED');
    const body:unknown=req.body;
    if(!record(body)||Object.keys(body).length!==2||!id(body.appId)||!record(body.holder)||
-      Object.keys(body.holder).length!==2||body.holder.kind!=='organization'||!id(body.holder.ref)||body.appId==='nestbalance')
+      Object.keys(body.holder).length!==2||!id(body.holder.ref))
       return error(400,'INVALID_USAGE_SELECTION');
+   const kind=body.holder.kind;
+   const organization=options.allowOrganization&&kind==='organization'&&body.appId!=='nestbalance';
+   const nestBalance=options.allowNestBalance&&body.appId==='nestbalance'&&(kind==='personal'||kind==='household');
+   if(!organization&&!nestBalance)return error(400,'INVALID_USAGE_SELECTION');
    const controller=new AbortController();
    const timer=setTimeout(()=>controller.abort(),8000);
    try{
      const upstream=await fetchImpl(endpoint,{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/json',Accept:'application/json','Cache-Control':'no-store'},
-       body:JSON.stringify({appId:body.appId,holder:{kind:'organization',ref:body.holder.ref}}),cache:'no-store',redirect:'error',signal:controller.signal});
+       body:JSON.stringify({appId:body.appId,holder:{kind,ref:body.holder.ref}}),cache:'no-store',redirect:'error',signal:controller.signal});
      if(upstream.status===401)return error(401,'AUTH_REQUIRED');
      if(upstream.status===403)return error(403,'USAGE_ACCESS_DENIED');
      if(upstream.status===404)return error(404,'USAGE_NOT_ENABLED');
