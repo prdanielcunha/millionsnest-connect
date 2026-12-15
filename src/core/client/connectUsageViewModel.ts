@@ -19,6 +19,7 @@ export function projectUsageView(snapshot:UsageSnapshot|null,expected:Scope,nowM
   if(!snapshot||snapshot.schemaVersion!==1||!expected||!snapshot.scope||
     !scopeKeys.every(k=>id(expected[k])&&snapshot.scope[k]===expected[k])||
     !uint(nowMs)||!uint(snapshot.asOfMs)||!uint(snapshot.validUntilMs)||
+    snapshot.asOfMs>8_640_000_000_000_000||snapshot.validUntilMs>8_640_000_000_000_000||
     snapshot.asOfMs>nowMs||nowMs>=snapshot.validUntilMs||!snapshot.meters||
     Object.keys(snapshot.meters).length!==usageMeters.length)return unavailable;
   const meters: Array<UsageCounts & {id:UsageMeter;availablePercent:number}>=[];
