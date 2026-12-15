@@ -1,3 +1,4 @@
+import { createConnectUsageProxy, CONNECT_USAGE_PROXY_PATH } from '../core/runtime/connectUsageProxy';
 import { WhatsAppIdleSessionSweep } from '../core/routing/whatsappSessionLifecycle';
 import { MusicScaleAttendanceHttpTool } from '../core/runtime/musicScaleAttendanceHttpTool';
 import { HubLumeviaPricingStore } from '../core/routing/hubLumeviaPricingStore';
@@ -993,6 +994,13 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
     }
     return inboxCommandHandler(req, res);
   });
+
+  // Both services remain off by default. The Hub still owns every authorization decision.
+  if(env.CONNECT_ORGANIZATION_USAGE_READ_ENABLED==='true'&&hubOrigin){
+    try{
+      app.post(CONNECT_USAGE_PROXY_PATH,createConnectUsageProxy({hubOrigin,fetchImpl:options.fetchImpl}));
+    }catch{logger.warn?.('CONNECT_USAGE_PROXY_CONFIGURATION_INVALID');}
+  }
 
   app.get('/api/core/session', async (req, res) => {
     if (!sessionHandler) {
