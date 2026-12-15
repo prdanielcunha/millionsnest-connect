@@ -1,0 +1,7 @@
+# Shared confirmation candidate — #464/#465/#466, #467
+
+The previous NestFinance confirmation candidate is now a compatibility wrapper around a shared pure primitive. Existing tests remain; the same suite adds the universal scope tests.
+
+New callers must use the discriminated scope: product, actor, channel, conversation and task, plus organization/finance entity for NestFinance or household and explicit personal/household visibility for NestBalance. Personal scope binds ownerUid. Mixed domain identifiers fail closed. A list/button choice must be bound to the specific prompt by trusted server evidence; an isolated affirmative is accepted only against the single current pending task. Exact assent, corrections, cancellation, uncertainty, replay, revision/hash and expiry are still evaluated; never interpret a corrected amount as assent.
+
+The compatibility wrapper exists for the original PR tests, not as a new production route. Text/voice acceptance remains PT-BR exact-phrase based; broad natural language, other locales and reliable transcription need separate understanding/clarification layers. Candidate is not permission. Domain grants, actor/owner membership, scoped task persistence, atomic CAS, outbox and canonical draft/commit calls remain mandatory. Never use this primitive to bypass dual counting, authorization or confirmation of sensitive operations. No runtime, paid processing, storage or deployment changes. Coordinate with Hub #521/#522 and domain epics before wiring.
