@@ -1,3 +1,4 @@
+import './universalHubUsageProjection.test';
 import './universalUsageShadow.test';
 import {
   buildOutboundDeliveryAuditRecord,
