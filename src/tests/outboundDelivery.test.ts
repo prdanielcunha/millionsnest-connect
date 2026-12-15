@@ -1,3 +1,4 @@
+import './connectCommercialDialogue.test';
 import './connectUsageController.test';
 import './connectUsageView.test';
 import './universalSettlementShadow.test';
