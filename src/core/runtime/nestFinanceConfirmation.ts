@@ -33,7 +33,7 @@ export type FinanceConfirmationDecision =
 const scopeKeys = ['organizationId', 'financeEntityId', 'actorUid', 'conversationId', 'taskId'] as const;
 const nonempty = (s: unknown): s is string => typeof s === 'string' && s.trim().length > 0;
 const hash = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
-const normalized = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[.!?]+$/g, '').replace(/\s+/g, ' ').trim();
+const normalized = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[.!]+$/g, '').replace(/\s+/g, ' ').trim();
 const confirmations = new Set(['sim', 'pode', 'pode sim', 'isso mesmo', 'esta certo', 'ta certo', 'confirmo', 'pode registrar', 'pode salvar', 'confirmar registro']);
 const corrections = new Set(['nao', 'nao esta certo', 'nao ta certo', 'corrigir', 'quero corrigir', 'corrigir informacoes']);
 const cancellations = new Set(['cancelar registro', 'cancele esse registro', 'cancela esse registro']);
