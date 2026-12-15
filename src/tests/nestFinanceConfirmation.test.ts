@@ -1,3 +1,4 @@
+import './universalConfirmation.test';
 import assert from 'node:assert/strict';
 import { assessFinanceConfirmation, type FinanceConfirmationPrompt, type FinanceConfirmationInput } from '../core/runtime/nestFinanceConfirmation';
 const scope = { organizationId: 'synthetic-org', financeEntityId: 'synthetic-entity', actorUid: 'synthetic-actor', conversationId: 'synthetic-thread', taskId: 'synthetic-task' };
