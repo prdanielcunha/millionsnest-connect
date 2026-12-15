@@ -5,8 +5,9 @@ import { projectUsageView,usageMeters,type UsageSnapshot } from '../core/client/
 import { MyConnectUsageCard } from '../features/commercial/MyConnectUsageCard';
 const scope={walletId:'synthetic-wallet',actorRef:'synthetic-actor',appId:'nestbalance'};
 const count={granted:300,available:186,consumed:100,reserved:10,retired:4};
-const snapshot:UsageSnapshot={schemaVersion:1,scope,asOfMs:1000,validUntilMs:2000,meters:{messages:count,voiceReplies:{granted:60,available:42,consumed:18,reserved:0,retired:0},sttSeconds:{granted:3600,available:2280,consumed:1320,reserved:0,retired:0},images:count,pdfPages:count}};
-const ready=projectUsageView(snapshot,scope,1500);
+const snapshot:UsageSnapshot={schemaVersion:1,scope,asOfMs:1500,validUntilMs:1900,meters:{messages:count,voiceReplies:{granted:60,available:42,consumed:18,reserved:0,retired:0},sttSeconds:{granted:3600,available:2280,consumed:1320,reserved:0,retired:0},images:{granted:0,available:0,consumed:0,reserved:0,retired:0},pdfPages:{granted:0,available:0,consumed:0,reserved:0,retired:0}}};
+// Same candidate v1 fixture as Hub scripts/test_connect_usage_snapshot.ts.
+const ready=projectUsageView(JSON.parse(JSON.stringify(snapshot)),scope,1500);
 assert.equal(ready.kind,'ready');
 if(ready.kind!=='ready')throw Error('not ready');
 assert.equal(ready.meters[0].availablePercent,62);
@@ -20,7 +21,7 @@ assert.match(render(ready,'es-ES'),/Mi Connect/);
 assert.ok(!render(ready,'pt-BR',true).includes('186'));
 assert.ok(!render({kind:'unavailable'}).includes('186'));
 for(const k of Object.keys(scope) as Array<keyof typeof scope>)assert.equal(projectUsageView(snapshot,{...scope,[k]:'other'},1500).kind,'unavailable');
-assert.equal(projectUsageView(snapshot,scope,2000).kind,'unavailable');
+assert.equal(projectUsageView(snapshot,scope,1900).kind,'unavailable');
 assert.equal(projectUsageView(snapshot,scope,999).kind,'unavailable');
 assert.equal(projectUsageView({...snapshot,meters:{...snapshot.meters,messages:{...count,available:187}}},scope,1500).kind,'unavailable');
 assert.equal(projectUsageView({...snapshot,meters:{...snapshot.meters,messages:{...count,available:-1}}},scope,1500).kind,'unavailable');
