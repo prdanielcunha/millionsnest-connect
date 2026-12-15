@@ -9,8 +9,6 @@ for (const utterance of ['Sim', 'Pode sim!', 'Tá certo.', 'CONFIRMO', 'Pode reg
   assert.deepEqual(decide({ utterance }), { kind: 'confirmation_candidate', eventId: input.eventId, promptId: prompt.promptId, revision: 1, proposalHash });
 }
 for (const utterance of ['sim, mas foi 80', 'sim não', 'agora recebi cem', 'foi ontem', 'não sei', 'sim?', 'eu disse sim antes', 'não pode registrar', 'pode salvar o outro', 'sim e mais 10', '']) {
-  // A question mark is removed by normalization; treat interrogative assent separately below.
-  if (utterance === 'sim?') continue;
   assert.equal(decide({ utterance }).kind, 'clarify', utterance);
 }
 assert.deepEqual(decide({ utterance: 'Não' }), { kind: 'correction_requested' });
