@@ -25,3 +25,9 @@ Input counts are provisional upper bounds supplied by trusted bounded media insp
 6. Sandbox/emulator and E2E; pilot budget, margin, Meta policy and explicit activation gate. All new paid functionality remains inactive. No deploy, Stripe changes or new operational expense from this branch.
 
 This file records a partial implementation, not a production certificate.
+
+## Follow-up — Hub PR #524 and alert candidates
+
+Hub #524 (draft) defines quote grant names `messages, voiceReplies, sttSeconds, images, pdfPages`. `projectHubUsageCandidate` maps the isolated plan to these candidate names; TTS characters remain a technical meter. In-app package demand is zero unless a future explicit approved sharing contract states otherwise; technical use remains visible. This is not a live wire contract or a debit. The Hub quote does not authorize reservation or checkout.
+
+`projectUsageAlert` projects thresholds 50/80/95/100 using the verified snapshot's consumed quantity, distinguishes no available units (possibly reserved) from exhaustion, and forecasts using complete daily history only, with a server-supplied sample minimum and 3–5 day horizon. This pure helper never sends a notification. Durable dedup by holder/cycle/meter/event, consent, policy, cooldown, template, courtesy budget and authoritative balance still required. No new paid operations or network calls. Tests are part of the existing outbound gate. First revision 8d281ff passed Connect Quality 49569817754; follow-up requires its own CI.
