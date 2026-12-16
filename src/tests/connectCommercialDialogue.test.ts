@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { classifyCommercialQuestion,composeCommercialReply } from '../core/runtime/connectCommercialDialogue';
+import { classifyCommercialQuestion,classifySelectedCommercialQuestion,composeCommercialReply } from '../core/runtime/connectCommercialDialogue';
 import type { UsageSnapshot } from '../core/client/connectUsageViewModel';
 for(const q of ['ql meu sado do Connect?', 'Quantas mensagens do WhatsApp ainda tenho?', 'saldo Connect','Connect balance','créditos Connect'])assert.equal(classifyCommercialQuestion(q,'unknown'),'balance',q);
 for(const q of ['Qual o saldo no NestFinance?','Qual meu saldo bancário?','Comprar um convite Lumévia','Qual a próxima escala?','saldo do Lar'])assert.equal(classifyCommercialQuestion(q,'unknown'),'unrelated',q);
@@ -20,3 +20,10 @@ assert.ok(!composeCommercialReply({...base,expected:null})!.text.includes('186')
 assert.match(composeCommercialReply({...base,intent:'topup'})!.text,/ainda não/);
 assert.equal(composeCommercialReply({...base,intent:'unrelated'}),null);
 console.log('Commercial dialogue candidate: typo handling, domain isolation, authorized snapshot and disabled purchase passed.');
+
+assert.equal(classifySelectedCommercialQuestion('Quantas mensagens ainda tenho?','musicscale'),'balance');
+assert.equal(classifySelectedCommercialQuestion('Quanto gastei?','nestfinance'),'usage');
+assert.equal(classifySelectedCommercialQuestion('saldo do NestBalance','nestfinance'),'clarify');
+assert.equal(classifySelectedCommercialQuestion('saldo do banco','nestfinance'),'clarify');
+assert.equal(classifySelectedCommercialQuestion('saldo do Connect','unknown'),'unrelated');
+assert.equal(classifySelectedCommercialQuestion('mensagens do Music Scale','nestfinance'),'clarify');
