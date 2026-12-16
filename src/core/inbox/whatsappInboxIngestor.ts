@@ -1,5 +1,5 @@
 import { isCloseCommand } from '../routing/whatsappSessionLifecycle';
-import { isEcosystemNavigation } from '../routing/connectProductMenu';
+import { isEcosystemNavigation, isBareGreeting } from '../routing/connectProductMenu';
 import { lumeviaActionChoice, lumeviaActionLabel, lumeviaInteractiveAction, lumeviaInteractiveReply, storedLumeviaMenu } from '../routing/lumeviaInteractive';
 import { LUMEVIA_HUMAN_REVIEW_REASON, lumeviaContinuationAllowed, lumeviaMenuChoice, lumeviaNeedsPricing, lumeviaSalesReply, lumeviaSupportContext } from '../routing/lumeviaSales';
 import { LUMEVIA_CATALOG, type LumeviaCatalog } from '../routing/lumeviaPricing';
@@ -111,7 +111,10 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const useMenus = this.lumevia?.interactiveMenus === true && this.registry.size === 1;
     const incomingText = event.text ?? '';
     const adEntry = event.lumeviaAd === true;
-    const ecosystemNavigation = !adEntry && event.messageType === 'text' && isEcosystemNavigation(incomingText);
+    const brandedGreeting = !adEntry && event.messageType==='text' && isBareGreeting(incomingText) &&
+      current?.supportContext?.product==='lumevia' && ['ad','website'].includes(current.supportContext.source) &&
+      current.status!=='resolved' && current.status!=='archived';
+    const ecosystemNavigation = !adEntry && !brandedGreeting && event.messageType === 'text' && isEcosystemNavigation(incomingText);
     const selection = useMenus && event.interactiveReply?.id.startsWith('lum:') ? event.interactiveReply : undefined;
     const closing = event.messageType==='text'&&isCloseCommand(incomingText)||event.interactiveReply?.id.endsWith(':close');
     const usePrevious = !closing && !ecosystemNavigation && useMenus && current?.supportContext?.product === 'lumevia' &&
@@ -240,6 +243,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
         incomingText.trim() && !/^(?:obrigad[oa]|valeu|ok|certo|entendi|beleza|t[aá] bom|👍|🙏)[.!\s]*$/iu.test(incomingText.trim())) {
       choice = 'human';
     }
+    if(brandedGreeting&&!choice&&!closing)choice='menu';
     const canCheckHandoff = (unownedQuote || choice) && current?.mode === 'human' && current.status !== 'resolved';
     const humanRequested = canCheckHandoff && await this.humanReviewActive(scope, {
       sameProduct: current?.supportContext?.product === 'lumevia',
@@ -331,7 +335,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
         phoneNumberId: event.phoneNumberId, recipientPhone: event.from,
         ...(approvedText?{text:approvedText}:useMenus
           ? lumeviaInteractiveReply({ text: body, context: replyContext, choice, action, active: activeMenu,
-              stale: staleSelection, newQuote, catalog, recentQuote: recentQuote?.body })
+              stale: staleSelection, newQuote, catalog, recentQuote: recentQuote?.body, welcome:brandedGreeting })
           : { text: lumeviaSalesReply(body, replyContext, choice, catalog) }),
       });
       if (delivery.kind === 'sent') this.lumevia.onSent?.();
