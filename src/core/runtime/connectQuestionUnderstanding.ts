@@ -55,7 +55,11 @@ export function understandConnectQuestion(text: string, conversational = false):
   const q = normalizeQuestion(text);
   const has = (pattern: RegExp) => pattern.test(q);
   const song = conversational ? resolveConnectSongRequest(text) : null;
-  const schedule = has(/\b(escalas?|escalad[oa]s?|schedule|scheduled|turno)\b/);
+  const schedule = has(/\b(escalas?|escalad[oa]s?|schedules?|scheduled|turnos?)\b/);
+  // Explicit personal plural only; never interpret a request for another member or a whole team as personal.
+  const upcomingPersonal = conversational && (
+    /^(?:(?:quais (?:sao )?|(?:me )?(?:mostra|mostre|manda|mande|lista|liste) |lista das )?(?:as )?minhas proximas escalas|(?:what are |show me |list )?my (?:next|upcoming) schedules|(?:cuales son |muestra(?:me)? |lista )?mis proximos turnos)[ .!?]*$/.test(q)
+  );
   const personalPerformance = has(/\b(quando|when|cuando)\b.*\b(tocar|cantar|servir|ministrar|playing|play|sing|serve|toco|canto)\b/);
   const repertoire = has(/\b(repertorio|repertoire|setlist|musicas|songs|canciones)\b/);
   const chart = has(/\b(cifras?|acordes|chords|chart)\b/);
@@ -88,6 +92,7 @@ export function understandConnectQuestion(text: string, conversational = false):
     return { intent: 'unknown', clarification: 'scope' };
   }
   if (song) return { intent: 'get_next_schedule_repertoire', scheduleScope };
+  if (upcomingPersonal && !scheduleScope) return { intent: 'get_next_schedule', scheduleScope: 'upcoming' };
   if (conversational && schedule && !scheduleScope &&
       !has(/\b(proxim[oa]|next|quando|when|estou|tenho|scheduled|playing|estoy|vem|que vem|coming)\b/) &&
       !repertoire && !presence && !chart) {
