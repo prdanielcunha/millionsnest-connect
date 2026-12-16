@@ -155,6 +155,8 @@ jobs:
           npx tsx src/tests/whatsappAttachmentNormalization.test.ts
           npm run test:automation-worker
           npm run test:product-routing
+          npm run test:push
+          npm run test:inbox-mobile
           npm run test:whatsapp-assist
           npm run test:radar-pilot
           npm run test:zerocost
