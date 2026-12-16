@@ -12,7 +12,7 @@ import { requestsScaleHistory } from '../runtime/whatsappScaleHistory';
 import { understandConnectQuestion, questionGuidance, musicScheduleShortcut, requestsWhatsAppLink } from '../runtime/connectQuestionUnderstanding';
 import { CONNECT_PRODUCTS, routingId, type ConnectProduct, type ProductRouteStore } from './productRouting';
 import { parseSupportContext, supportQueueReply, supportResendReply, supportTeamName, SUPPORT_PRODUCTS, publicSupportOverview, type SupportContext } from './supportIntake';
-import { connectProductMenu, isEcosystemNavigation, parseConnectMenu, connectMenuChoice, productSupportMenu, parseProductSupportMenu, productSupportChoice, type ProductMenuChoice, type ProductSupportAction } from './connectProductMenu';
+import { connectProductMenu, isEcosystemNavigation, isBareGreeting, parseConnectMenu, connectMenuChoice, productSupportMenu, parseProductSupportMenu, productSupportChoice, type ProductMenuChoice, type ProductSupportAction } from './connectProductMenu';
 import { lumeviaInteractiveReply } from './lumeviaInteractive';
 import type { WhatsAppInteractive } from '../channels/metaWhatsAppProvider';
 import { publicProductSupportReply } from '../agents/productAgentProfiles';
@@ -100,6 +100,10 @@ export class WhatsAppProductRouting {
         if(closeTap)continue;
       }
       const justReopened=thread.automatedSessionReopenedEvidenceRef===evidenceRef;
+      // The branded intake owns follow-up greetings from tracked sales leads.
+      // Never interrupt it with a generic app picker or a second queue message.
+      if(!justReopened&&event.messageType==='text'&&isBareGreeting(original.body??'')&&
+        thread.supportContext?.product==='lumevia'&&['ad','website'].includes(thread.supportContext.source))continue;
       // An unassigned human queue is not a black hole. Preserve the request
       // while offering an explicit, reversible way to end this chat.
       if(event.messageType==='text'&&isEcosystemNavigation(original.body??'')&&thread.mode==='human'&&!thread.assignedTo){
