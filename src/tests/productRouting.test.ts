@@ -429,3 +429,17 @@ for (const [index, messageType, body, media, reason] of [
   ];
   for(const [now,expected] of cases)assert.equal(humanIdleWeekdayCutoff(Date.parse(now)),expected===null?null:Date.parse(expected),now);
 }
+
+
+// A tracked app lead with an ambiguous question must not see the public picker.
+{
+ const tracked=await receive('MusicScale e NestFinance',200,undefined,'tracked-ambiguous-fixture');
+ await commands.recordSupportContext({...tracked.scope,requestId:'tracked-app-context-fixture',evidenceRef:createMessageEvidenceRef('whatsapp',tracked.event.providerMessageId),supportContext:{product:'nestfinance',source:'app',topic:'help'}});
+ const before=sent.size,menusBefore=menuOutbox.length;
+ await routing.route([tracked.event]);
+ assert.equal(sent.size,before+1);
+ assert.equal(menuOutbox.length,menusBefore);
+ assert.match([...sent.values()].at(-1)!,/sua dúvida é sobre NestFinance/);
+ assert.doesNotMatch([...sent.values()].at(-1)!,/MusicScale|Lumévia/);
+ assert.equal((await threads.load(tracked.scope))?.supportContext?.source,'app');
+}
