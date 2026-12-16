@@ -5,7 +5,7 @@ import { HubLumeviaPricingStore } from '../core/routing/hubLumeviaPricingStore';
 import { type LumeviaCatalog } from '../core/routing/lumeviaPricing';
 import { createPublicSupportContactHttpHandler } from '../core/routing/publicSupportContactHttpHandler';
 import { resolveExecutionSecretBundle } from './executionSecretBundle';
-import { createNestFinancePendingDocumentsHttpHandler, createNestFinanceEntitiesHttpHandler } from '../core/runtime/nestFinancePendingDocumentsHttpHandler';
+import { createNestFinancePendingDocumentsHttpHandler, createNestFinanceEntitiesHttpHandler, createNestFinanceCertifiedBalanceHttpHandler } from '../core/runtime/nestFinancePendingDocumentsHttpHandler';
 import { homologationReadOnly } from './homologationReadOnly';
 import { createSupportOriginHttpHandler } from '../core/routing/supportOriginHttpHandler';
 import { createSupportDraftHttpHandler } from '../core/routing/supportDraftHttpHandler';
@@ -760,6 +760,14 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   const financeEntities = inboxContextProvider && env.CONNECT_NESTFINANCE_PENDING_DOCUMENTS_ENABLED === 'true'
     ? createNestFinanceEntitiesHttpHandler({ contextProvider: inboxContextProvider, fetchImpl: options.fetchImpl as typeof fetch,
       audit: event => logger.info?.('CONNECT_FINANCE_TOOL_AUDIT', event) }) : null;
+  const financeCertifiedBalance = financeEntities && inboxContextProvider && env.CONNECT_NESTFINANCE_CERTIFIED_BALANCE_ENABLED === 'true'
+    ? createNestFinanceCertifiedBalanceHttpHandler({ contextProvider: inboxContextProvider, fetchImpl: options.fetchImpl as typeof fetch,
+      audit: event => logger.info?.('CONNECT_FINANCE_TOOL_AUDIT', event) }) : null;
+  app.post('/api/core/tools/nestfinance/certified-balance', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!financeCertifiedBalance) return res.status(404).json({ code: 'FINANCE_TOOL_DISABLED' });
+    return financeCertifiedBalance(req, res);
+  });
   app.post('/api/core/tools/nestfinance/entities', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!financeEntities) return res.status(404).json({ code: 'FINANCE_TOOL_DISABLED' });
