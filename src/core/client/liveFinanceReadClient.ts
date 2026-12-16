@@ -1,3 +1,4 @@
+import {parseCountSessions,parseCountAssistPreview,type CountSessionOption} from './countAssistPreviewContract';
 import type { LiveConnectSession } from './liveConnectSession';
 export type FinanceEntityOption = { id: string; displayName: string };
 export type FinanceCertifiedBalance = { state: 'available'; amountCents: number } | { state: 'unavailable'; amountCents: null };
@@ -47,4 +48,24 @@ export function formatFinanceBalanceCents(cents:number,locale:string):string {
   const format=new Intl.NumberFormat(locale,{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:2});
   const digits=new Intl.NumberFormat(locale,{minimumIntegerDigits:2,useGrouping:false}).format(fraction);
   return format.formatToParts(cents<0?-whole:whole).map(p=>p.type==='fraction'?digits:p.value).join('');
+}
+
+async function countRequest(session:LiveConnectSession,entity:string,operation:'count-sessions'|'count-assist-preview',signal:AbortSignal,fields:Record<string,unknown>,fetchImpl:typeof fetch){
+ if(!safeId(session.expectedOrganizationId)||!safeId(entity)||signal.aborted)throw Error('INVALID_FINANCE_SCOPE');
+ const token=session.getIdToken?await session.getIdToken():session.idToken;
+ if(signal.aborted)throw Error('FINANCE_READ_UNAVAILABLE');
+ const r=await fetchImpl('/api/core/tools/nestfinance/'+operation,{method:'POST',redirect:'error',cache:'no-store',signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({organizationId:session.expectedOrganizationId,financeEntityId:entity,...fields})});
+ if(!r.ok)throw Error(r.status===401?'FINANCE_SESSION_REQUIRED':r.status===403?'FINANCE_ACCESS_DENIED':r.status===409?'COUNT_SESSION_CHANGED':'FINANCE_READ_UNAVAILABLE');
+ const raw=await r.text();if(signal.aborted||raw.length>32768)throw Error('INVALID_FINANCE_RESPONSE');
+ return JSON.parse(raw);
+}
+export async function listOwnCountSessions(session:LiveConnectSession,entity:string,signal:AbortSignal,fetchImpl:typeof fetch=fetch){
+ return parseCountSessions(await countRequest(session,entity,'count-sessions',signal,{},fetchImpl),session.expectedOrganizationId,entity);
+}
+export async function previewOwnCount(session:LiveConnectSession,entity:string,selected:CountSessionOption,text:string,locale:'pt-BR'|'en'|'es',signal:AbortSignal,fetchImpl:typeof fetch=fetch){
+ if(!/^cnt_[a-f0-9]{24}$/.test(selected.id)||!Number.isSafeInteger(selected.version)||selected.version<1||!text.trim()||text.length>500)throw Error('INVALID_FINANCE_SCOPE');
+ const data=await countRequest(session,entity,'count-assist-preview',signal,{countSessionId:selected.id,expectedVersion:selected.version,text,locale},fetchImpl);
+ if(!data||typeof data.requestId!=='string')throw Error('INVALID_FINANCE_RESPONSE');
+ const {requestId,...preview}=data;
+ return parseCountAssistPreview(preview,selected.id,selected.version);
 }

@@ -6,6 +6,41 @@ const origin='http://127.0.0.1:4175';
 for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
  const browser=await engine.launch({headless:true});
  try{
+  // Isolated synthetic attachment regression in the real Inbox UI.
+  {
+   const page=await browser.newPage({viewport:{width:390,height:740},isMobile:true,hasTouch:true});
+   await page.route('**/*',route=>{const url=route.request().url();return (url.startsWith(origin+'/')&&!url.includes('/api/'))||url.startsWith('blob:'+origin+'/')?route.continue():route.abort();});
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.goto(origin+'/browser-tests/chat-history.html?attachments=1');
+   await page.getByRole('button',{name:/Contato de teste/}).first().click();
+   const timeline=page.locator('[data-inbox-scroll="timeline"]');
+   await timeline.getByText('Foto de teste',{exact:true}).last().waitFor();
+   await timeline.getByText('Foto de teste',{exact:true}).last().scrollIntoViewIfNeeded();
+   const imageLoad=timeline.getByRole('button',{name:'foto-fixture.png',exact:true});
+   if(await imageLoad.isVisible()&&await imageLoad.isEnabled())await imageLoad.click();
+   const imageButton=timeline.getByRole('button',{name:'Visualizar na conversa: foto-fixture.png',exact:true});
+   try{await imageButton.waitFor({timeout:10000});}catch(error){console.error(name,'attachment diagnostic',await timeline.innerText(),await timeline.locator('img').evaluateAll(nodes=>nodes.map(img=>({src:img.getAttribute('src')?.slice(0,20),complete:img.complete,width:img.naturalWidth}))),errors);throw error;}
+   await imageButton.locator('img').evaluate(img=>img.decode());
+   await imageButton.click();
+   const image=page.getByRole('dialog',{name:'Visualizar na conversa: foto-fixture.png'});
+   await image.waitFor();
+   assert.equal(await image.getByRole('img').count(),1);
+   assert.equal(await image.getByRole('link',{name:'Salvar arquivo'}).getAttribute('download'),'foto-fixture.png');
+   await image.getByRole('button',{name:'Fechar visualização'}).click();
+   await image.waitFor({state:'detached'});
+   await timeline.getByRole('button',{name:'documento-fixture.pdf',exact:true}).click();
+   await timeline.getByText('documento-fixture.pdf',{exact:true}).waitFor();
+   await timeline.getByRole('button',{name:'Visualizar na conversa',exact:true}).last().click();
+   const pdf=page.getByRole('dialog',{name:'Visualizar na conversa: documento-fixture.pdf'});
+   await pdf.waitFor();
+   assert.equal(await pdf.locator('iframe').getAttribute('sandbox'),'');
+   assert.equal(await pdf.getByRole('link',{name:'Salvar arquivo'}).getAttribute('download'),'documento-fixture.pdf');
+   await page.keyboard.press('Escape');
+   await pdf.waitFor({state:'detached'});
+   assert.equal(browser.contexts().flatMap(c=>c.pages()).length,1,'no new tab for previews');
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
   for(const [width,height] of [[320,568],[390,740],[430,812]]){
    const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
    await page.route('**/*',route=>route.request().url().startsWith(origin+'/')&&!route.request().url().includes('/api/')?route.continue():route.abort());

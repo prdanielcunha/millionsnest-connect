@@ -69,6 +69,17 @@ assert.equal((await request('GET', undefined, '?organizationId=org-b')).status, 
 const body = { organizationId: 'org-a', subscription, enabled: true, quietStart: 22, quietEnd: 8, timeZone: 'UTC' };
 assert.equal((await request('POST', { ...body, actorUid: 'injected' })).status, 400);
 assert.equal((await request('POST', body)).status, 201);
+// Expired device records must not prevent an operator from returning after
+// reinstalling the PWA; re-registering an existing device needs no new slot.
+const originalDevices=store.devices.slice();
+store.devices.push(...Array.from({length:10},(_,i)=>({...originalDevices[0],id:pushId('expired-'+i),expiresAt:'2000-01-01T00:00:00Z'})));
+assert.equal((await request('POST',body)).status,201);
+store.devices=originalDevices.slice();
+store.devices.push(...Array.from({length:9},(_,i)=>({...originalDevices[0],id:pushId('active-'+i)})));
+assert.equal((await request('POST',body)).status,201,'existing device can be updated at capacity');
+const extraSubscription={...subscription,endpoint:'https://web.push.apple.com/new-synthetic'};
+assert.equal((await request('POST',{...body,subscription:extraSubscription})).status,409,'new device still respects active capacity');
+store.devices=originalDevices;
 const response = await (await request('GET', undefined, '?organizationId=org-a')).text();
 assert(!response.includes(subscription.endpoint)); assert(!response.includes(p256dh));
 const renewal = { organizationId: 'org-a', deviceId: pushId(subscription.endpoint), subscription };

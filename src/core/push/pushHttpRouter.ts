@@ -114,7 +114,11 @@ export function createPushRouter(contextProvider: CanonicalContextProvider, stor
     } catch { res.status(400).json({ code: 'INVALID_PUSH_SUBSCRIPTION' }); return; }
     try {
       const devices = await store.list(device.organizationId);
-      if (devices.length >= 100 || devices.filter(d => d.actorUid === device.actorUid && d.id !== device.id).length >= 10) {
+      const now=Date.now();
+      const active=devices.filter(d=>d.id!==device.id&&Number.isFinite(Date.parse(d.expiresAt))&&Date.parse(d.expiresAt)>now);
+      // A renewal/re-registration must not consume another slot. Expired
+      // registrations do not count against a returning operator's capacity.
+      if (active.length >= 100 || active.filter(d => d.actorUid === device.actorUid).length >= 10) {
         res.status(409).json({ code: 'PUSH_DEVICE_LIMIT' }); return;
       }
       await store.save(device);

@@ -260,7 +260,11 @@ export class LiveInboxClient {
     if (!response.ok) await parse(response);
     const disposition = response.headers.get('content-disposition') ?? '';
     const name = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
-    return { blob: await response.blob(), filename: name ? decodeURIComponent(name) : undefined };
+    const blob=await response.blob();
+    if(!blob.size||blob.size>25*1024*1024||/^(?:text\/html|application\/(?:json|problem\+json|xhtml\+xml)|image\/svg\+xml)$/i.test(blob.type))throw Error('INBOX_MEDIA_UNAVAILABLE');
+    let filename:string|undefined;
+    if(name){try{filename=decodeURIComponent(name).replace(/[\p{C}/\\]/gu,'_').slice(0,160)||undefined;}catch{/* malformed disposition must not prevent viewing */}}
+    return {blob,filename};
   }
 
   async previewAttachment(conversationId:string, file:File,mime:string,signal?:AbortSignal):Promise<Blob>{
