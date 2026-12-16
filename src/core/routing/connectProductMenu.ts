@@ -65,3 +65,9 @@ export function isEcosystemNavigation(text: string): boolean {
   const clean=text.normalize('NFD').replace(/\p{Mark}/gu,'').trim().toLowerCase().replace(/[.!?,¡¿\s]+$/g,'').replace(/^[¡¿]+/g,'');
   return /^(?:oi+|ola+|opa|bom dia|boa tarde|boa noite|hello|hi+|hey|good morning|good afternoon|good evening|hola|buenos dias|buenas tardes|buenas noches|trocar (?:de )?(?:app|aplicativo)|escolher (?:outro )?aplicativo|outro aplicativo|menu (?:geral|principal)|change app|switch app|main menu|cambiar (?:de )?aplicacion|menu principal)$/.test(clean);
 }
+
+/** A greeting in an active branded sales conversation is not an app switch. */
+export function isBareGreeting(text:string):boolean {
+ const clean=text.normalize('NFD').replace(/\p{Mark}/gu,'').trim().toLowerCase().replace(/[.!?,¡¿\s]+$/g,'').replace(/^[¡¿]+/g,'');
+ return /^(?:oi+|ola+|opa|bom dia|boa tarde|boa noite|hello|hi+|hey|good morning|good afternoon|good evening|hola|buenos dias|buenas tardes|buenas noches)$/.test(clean);
+}
