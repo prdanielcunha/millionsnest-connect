@@ -148,10 +148,10 @@ for (const [env, expected] of [[{}, 404], [{ CONNECT_NESTFINANCE_PENDING_DOCUMEN
   try {
     await new Promise<void>(resolve => server.once('listening', resolve));
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    for (const path of ['entities', 'pending-documents']) {
+    for (const path of ['entities', 'pending-documents', 'certified-balance']) {
       const response = await fetch(`${origin}/api/core/tools/nestfinance/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       // Missing Hub composition cannot be activated merely by setting a flag.
-      checkEqual(response.status, expected, 'Finance mounts only with Hub composition and always requires identity');
+      checkEqual(response.status, path === 'certified-balance' ? 404 : expected, 'Finance mounts only with Hub composition and always requires identity');
     }
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 }
