@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type express from 'express';
 import type {CanonicalContextProvider} from './connectCore';
-import {parseCountAssistPreview} from '../client/countAssistPreviewContract';
+import {parseCountAssistPreview,parseCountSessions} from '../client/countAssistPreviewContract';
 const safeId=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=180&&v===v.trim()&&!['.','..'].includes(v)&&!/[\\/\u0000-\u001f\u007f]/.test(v);
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 /** Read-only advisory bridge. Hub grants application access; NestFinance
@@ -33,5 +33,26 @@ export function createNestFinanceCountAssistHttpHandler(options:{contextProvider
    audit('advisory_success');
    return res.json({...preview,requestId});
   }catch{return fail(503,'COUNT_ASSIST_UNAVAILABLE');}
+ };
+}
+
+export function createNestFinanceCountSessionsHttpHandler(options:{contextProvider:CanonicalContextProvider;fetchImpl?:typeof fetch}){
+ return async(req:express.Request,res:express.Response)=>{
+  res.setHeader('Cache-Control','private, no-store');
+  const fail=(status:number)=>res.status(status).json({code:'COUNT_ASSIST_UNAVAILABLE'});
+  const auth=req.headers.authorization,b:unknown=req.body;
+  if(typeof auth!=='string'||auth.length>8192||!/^Bearer\s+\S+$/i.test(auth))return fail(401);
+  if(!record(b)||Object.keys(b).length!==2||!safeId(b.organizationId)||!safeId(b.financeEntityId))return fail(400);
+  try{
+   const a=await options.contextProvider.resolve({authToken:auth,requestedOrganizationId:b.organizationId});
+   if(a.status!=='resolved'||a.context.organizationId!==b.organizationId||a.context.appAccess.nestfinance!==true)return fail(403);
+   const r=await (options.fetchImpl??fetch)('https://nestfinance.millionsnest.com/api/finance-gateway?operation=connect-count-sessions',{
+    method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000),headers:{Authorization:auth,'X-Connect-User-Authorization':auth,'x-organization-id':a.context.organizationId,'Content-Type':'application/json'},body:JSON.stringify({financeEntityId:b.financeEntityId})
+   });
+   if(!r.ok)return fail([401,403,404,409].includes(r.status)?r.status:503);
+   const raw=await r.text();if(raw.length>32768)return fail(503);
+   const result=parseCountSessions(JSON.parse(raw),b.organizationId,b.financeEntityId);
+   return res.json({schemaVersion:1,organizationId:b.organizationId,financeEntityId:b.financeEntityId,...result});
+  }catch{return fail(503);}
  };
 }
