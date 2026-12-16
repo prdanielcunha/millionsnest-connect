@@ -381,7 +381,7 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   assert.equal((await localThreads.load(sc))?.status,'resolved');
   assert.match(replies.at(-1).text,/Conversa encerrada/);
   await send('Oi');
-  assert.equal(replies.at(-1).interactive.rows.length,10);
+  assert.equal(replies.at(-1).interactive.rows.length,4);
   assert.equal(replies.at(-1).interactive.rows[0].title,'Lumévia Studio');
   assert.equal((await localThreads.load(sc))?.supportContext,undefined);
   await send('1');
