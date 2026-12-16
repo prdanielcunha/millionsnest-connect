@@ -100,17 +100,17 @@ export class WhatsAppProductRouting {
         if(closeTap)continue;
       }
       const justReopened=thread.automatedSessionReopenedEvidenceRef===evidenceRef;
+      const trackedGreeting=!justReopened&&event.messageType==='text'&&isBareGreeting(original.body??'')&&!!thread.supportContext&&['ad','website','app','hub'].includes(thread.supportContext.source);
       // The branded intake owns follow-up greetings from tracked sales leads.
       // Never interrupt it with a generic app picker or a second queue message.
-      if(!justReopened&&event.messageType==='text'&&isBareGreeting(original.body??'')&&
-        thread.supportContext?.product==='lumevia'&&['ad','website'].includes(thread.supportContext.source))continue;
+      if(trackedGreeting&&(thread.supportContext?.product==='lumevia'||thread.mode==='human'||thread.assignedTo))continue;
       // An unassigned human queue is not a black hole. Preserve the request
       // while offering an explicit, reversible way to end this chat.
       if(event.messageType==='text'&&isEcosystemNavigation(original.body??'')&&thread.mode==='human'&&!thread.assignedTo){
         await send('session-pending-'+id,closeCopy[localeFromText(original.body??'')].pending);
         continue;
       }
-      if(event.messageType==='text' && (isEcosystemNavigation(original.body??'')||justReopened) && thread.mode!=='human' && !thread.assignedTo) {
+      if(!trackedGreeting&&event.messageType==='text' && (isEcosystemNavigation(original.body??'')||justReopened) && thread.mode!=='human' && !thread.assignedTo) {
         const decision=await this.options.routes.decide({...scope,eventId:id,occurredAt:original.occurredAt,text:justReopened?'menu geral':original.body??''},now.getTime(),this.options.originSecret);
         if(!decision||decision.kind!=='clarify')continue;
         if(justReopened)await this.options.routes.resetMusicDialogue?.({...scope,eventId:id,occurredAt:original.occurredAt},now.getTime());
@@ -119,8 +119,8 @@ export class WhatsAppProductRouting {
         continue;
       }
       const ecosystemSelection = event.interactiveReply?.id.startsWith('cn:');
-      let selected: ProductMenuChoice | undefined;
-      let selectedLocale: ReturnType<typeof localeFromText> | undefined;
+      let selected: ProductMenuChoice | undefined=trackedGreeting?thread.supportContext?.product:undefined;
+      let selectedLocale: ReturnType<typeof localeFromText> | undefined=trackedGreeting?localeFromText(original.body??''):undefined;
       let supportAction: ProductSupportAction | undefined;
       let musicHuman = false;
       // A native reply is a public routing choice only. Bind it to the actual
@@ -178,7 +178,7 @@ export class WhatsAppProductRouting {
         continue;
       }
       if (selected && supportAction && supportAction!=='back') {
-        const locale=selectedLocale??'pt-BR', context:SupportContext={product:selected,source:'whatsapp',topic:supportAction==='error'?'error':supportAction==='billing'?'billing':supportAction==='access'?'access':'help'};
+        const locale=selectedLocale??'pt-BR', context:SupportContext={product:selected,source:thread.supportContext?.product===selected?thread.supportContext.source:'whatsapp',topic:supportAction==='error'?'error':supportAction==='billing'?'billing':supportAction==='access'?'access':'help'};
         if (supportAction==='overview'||supportAction==='access') {
           const official:Partial<Record<ProductMenuChoice,string>>={musicscale:'https://musicscale.millionsnest.com',nestfinance:'https://nestfinance.millionsnest.com',nestjourney:'https://nestjourney.millionsnest.com',nestbalance:'https://nestbalance.millionsnest.com',lumevia:'https://lumevia.millionsnest.com',hub:'https://www.millionsnest.com'};
           const url=official[selected]??official.hub!;
@@ -201,7 +201,7 @@ export class WhatsAppProductRouting {
       }
       if (selected && !Object.hasOwn(CONNECT_PRODUCTS, selected)) {
         const locale = selectedLocale ?? 'pt-BR';
-        const context: SupportContext = { product: selected, source:'whatsapp', topic:'help' };
+        const context: SupportContext = thread.supportContext?.product===selected?thread.supportContext:{ product: selected, source:'whatsapp', topic:'help' };
         if (context) await this.commands.recordSupportContext({...scope,requestId:'wa-20-menu-context-'+id,evidenceRef,supportContext:context});
         if (context.product === 'lumevia' && locale === 'pt-BR' && this.options.registry.size === 1) {
           await this.commands.requestHumanReview({...scope,requestId:'wa-20-menu-review-'+id,evidenceRef,reasonCode:'support_lumevia_help'});
