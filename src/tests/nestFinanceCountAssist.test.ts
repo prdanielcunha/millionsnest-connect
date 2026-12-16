@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {createNestFinanceCountAssistHttpHandler} from '../core/runtime/nestFinanceCountAssistHttpHandler';
-import {parseCountAssistPreview} from '../core/client/countAssistPreviewContract';
+import {createNestFinanceCountAssistHttpHandler,createNestFinanceCountSessionsHttpHandler} from '../core/runtime/nestFinanceCountAssistHttpHandler';
+import {parseCountAssistPreview,parseCountSessions} from '../core/client/countAssistPreviewContract';
 const body={organizationId:'synthetic-org',financeEntityId:'synthetic-entity',countSessionId:'cnt_0123456789abcdef01234567',expectedVersion:3,text:'Deu 300 de dízimo e 200 de oferta, tudo em dinheiro',locale:'pt-BR'};
 const preview={schemaVersion:1,countSessionId:body.countSessionId,expectedVersion:3,advisoryOnly:true,requiresHumanConfirmation:true,status:'review',prompt:'Revise os valores',candidates:{lines:[{purpose:'tithe',receiptMethod:'cash',amountCents:30000,uncertainFields:[]},{purpose:'offering',receiptMethod:'cash',amountCents:20000,uncertainFields:[]}]}};
 let calls=0,granted=true,org=body.organizationId,status=200,payload:unknown=preview;
@@ -23,3 +23,18 @@ for(const s of [401,403,404,409,500]){status=s;payload={error:'PRIVATE_PEER'};co
 assert.doesNotMatch(JSON.stringify(events),/synthetic-token|300 de dízimo|PRIVATE_PEER/);
 assert.throws(()=>parseCountAssistPreview({...preview,candidates:{lines:preview.candidates.lines.map(l=>({...l,receiptMethod:null}))}},body.countSessionId,3));
 console.log('Count advisory: explicit authorization, scope, blind response, stale version and no automatic submission passed.');
+
+const listed={schemaVersion:1,organizationId:body.organizationId,financeEntityId:body.financeEntityId,sessions:[{id:body.countSessionId,version:3,serviceLabel:'Culto de teste',serviceDate:'2026-12-01'}],limited:false};
+assert.deepEqual(parseCountSessions(listed,body.organizationId,body.financeEntityId).sessions,listed.sessions);
+assert.throws(()=>parseCountSessions({...listed,organizationId:'foreign'},body.organizationId,body.financeEntityId));
+assert.throws(()=>parseCountSessions({...listed,sessions:[{...listed.sessions[0],peerTotal:100}]},body.organizationId,body.financeEntityId));
+assert.throws(()=>parseCountSessions({...listed,sessions:[...listed.sessions,...listed.sessions]},body.organizationId,body.financeEntityId));
+let listCalls=0;
+const listHandler=createNestFinanceCountSessionsHttpHandler({contextProvider:{async resolve(){return {status:'resolved',context:{organizationId:org,appAccess:{nestfinance:granted}}} as any;}},fetchImpl:async(url,init)=>{listCalls++;assert.equal(url,'https://nestfinance.millionsnest.com/api/finance-gateway?operation=connect-count-sessions');assert.deepEqual(JSON.parse(String(init?.body)),{financeEntityId:body.financeEntityId});return Response.json(listed);}});
+async function discover(input:unknown){let code=200,result:any;const res={setHeader(){},status(n:number){code=n;return res;},json(v:unknown){result=v;return res;}};await listHandler({headers:{authorization:'Bearer synthetic-token'},body:input} as any,res as any);return {code,result};}
+const discovery={organizationId:body.organizationId,financeEntityId:body.financeEntityId};
+granted=false;assert.equal((await discover(discovery)).code,403);granted=true;
+assert.equal((await discover({...discovery,uid:'injected'})).code,400);
+assert.equal(listCalls,0);
+assert.deepEqual((await discover(discovery)).result,listed);
+console.log('Count picker: canonical entity, minimal authorized list and no peer data.');
