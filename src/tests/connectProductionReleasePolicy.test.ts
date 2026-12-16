@@ -528,3 +528,9 @@ assert.match(release, /echo CONNECT_INTERNAL_AUTOMATION_QUEUE_AUTHORITY_OK/);
 assert.match(release, /--revision-suffix "\$REVISION_SUFFIX"\s+\\\s+--no-traffic/, "Candidate must not receive general traffic before exact revision gate");
 
 assert(release.indexOf('Install verified Firebase CLI before any serving mutation')<release.indexOf('name: Deploy Connect Core revision'));
+
+// Re-run these operational suites on the exact deployed SHA, not only PR heads.
+for(const suite of ['test:product-routing','test:push','test:inbox-mobile','test:whatsapp-assist']){
+ const position=release.indexOf('npm run '+suite);
+ assert.ok(position>=0&&position<release.indexOf('Build and smoke Core container locally'),suite+' must precede deployment');
+}
