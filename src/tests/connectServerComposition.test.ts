@@ -142,16 +142,16 @@ for(const mode of ['off','missing-origin','foreign-origin','ready'] as const){
 
 
 
-for (const [env, expected] of [[{}, 404], [{ CONNECT_NESTFINANCE_PENDING_DOCUMENTS_ENABLED: 'true' }, 404], [{ CONNECT_NESTFINANCE_PENDING_DOCUMENTS_ENABLED: 'true', MILLIONSNEST_HUB_ORIGIN: 'https://www.millionsnest.com' }, 401]] as const) {
+for (const [env, expected, balanceExpected] of [[{}, 404, 404], [{ CONNECT_NESTFINANCE_PENDING_DOCUMENTS_ENABLED: 'true' }, 404, 404], [{ CONNECT_NESTFINANCE_PENDING_DOCUMENTS_ENABLED: 'true', MILLIONSNEST_HUB_ORIGIN: 'https://www.millionsnest.com' }, 401, 404], [{CONNECT_NESTFINANCE_CERTIFIED_BALANCE_ENABLED:'true',MILLIONSNEST_HUB_ORIGIN:'https://www.millionsnest.com'},404,404], [{CONNECT_NESTFINANCE_PENDING_DOCUMENTS_ENABLED:'true',CONNECT_NESTFINANCE_CERTIFIED_BALANCE_ENABLED:'true',MILLIONSNEST_HUB_ORIGIN:'https://www.millionsnest.com'},401,401]] as const) {
   const app = createConnectServer({ env, core: createCore(), logger: { info() {}, warn() {}, error() {} } });
   const server = app.listen(0, '127.0.0.1');
   try {
     await new Promise<void>(resolve => server.once('listening', resolve));
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    for (const path of ['entities', 'pending-documents']) {
+    for (const path of ['entities', 'pending-documents', 'certified-balance']) {
       const response = await fetch(`${origin}/api/core/tools/nestfinance/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       // Missing Hub composition cannot be activated merely by setting a flag.
-      checkEqual(response.status, expected, 'Finance mounts only with Hub composition and always requires identity');
+      checkEqual(response.status, path === 'certified-balance' ? balanceExpected : expected, 'Finance mounts only with Hub composition and always requires identity');
     }
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 }

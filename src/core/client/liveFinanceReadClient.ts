@@ -1,18 +1,22 @@
 import type { LiveConnectSession } from './liveConnectSession';
 export type FinanceEntityOption = { id: string; displayName: string };
+export type FinanceCertifiedBalance = { state: 'available'; amountCents: number } | { state: 'unavailable'; amountCents: null };
 export type FinanceSummary = { awaitingUpload: number; needsClassification: number; pendingReview: number };
 const safeId = (value: unknown): value is string => typeof value === 'string' && !!value && value.length <= 180 && value === value.trim() && !['.', '..'].includes(value) && !/[\\/\u0000-\u001f]/.test(value);
 
-async function read(session: LiveConnectSession, operation: 'entities' | 'pending-documents', entityId: string | undefined, signal: AbortSignal, fetchImpl: typeof fetch) {
-  if (!safeId(session.expectedOrganizationId) || (operation === 'pending-documents' && !safeId(entityId))) throw new Error('INVALID_FINANCE_SCOPE');
+async function read(session: LiveConnectSession, operation: 'entities' | 'pending-documents' | 'certified-balance', entityId: string | undefined, signal: AbortSignal, fetchImpl: typeof fetch) {
+  if (!safeId(session.expectedOrganizationId) || (operation !== 'entities' && !safeId(entityId))) throw new Error('INVALID_FINANCE_SCOPE');
+  if (signal.aborted) throw new Error('FINANCE_READ_UNAVAILABLE');
+  const token = session.getIdToken ? await session.getIdToken() : session.idToken;
+  if (signal.aborted) throw new Error('FINANCE_READ_UNAVAILABLE');
   const response = await fetchImpl(`/api/core/tools/nestfinance/${operation}`, {
-    method: 'POST', cache: 'no-store', signal,
-    headers: { Authorization: `Bearer ${session.idToken}`, 'Content-Type': 'application/json' },
+    method: 'POST', cache: 'no-store', redirect: 'error', signal,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ organizationId: session.expectedOrganizationId, ...(entityId ? { financeEntityId: entityId } : {}) }),
   });
   if (!response.ok) throw new Error(response.status === 401 ? 'FINANCE_SESSION_REQUIRED' : response.status === 403 ? 'FINANCE_ACCESS_DENIED' : 'FINANCE_READ_UNAVAILABLE');
   const data = await response.json();
-  if (data?.schemaVersion !== 1) throw new Error('INVALID_FINANCE_RESPONSE');
+  if (signal.aborted || data?.schemaVersion !== 1) throw new Error('INVALID_FINANCE_RESPONSE');
   return data;
 }
 export async function listFinanceEntities(session: LiveConnectSession, signal: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<{ entities: FinanceEntityOption[]; limited: boolean }> {
@@ -26,4 +30,21 @@ export async function readFinancePendingDocuments(session: LiveConnectSession, e
   const keys = ['awaitingUpload', 'needsClassification', 'pendingReview'] as const;
   if (!data.summary || keys.some(key => !Number.isSafeInteger(data.summary[key]) || data.summary[key] < 0)) throw new Error('INVALID_FINANCE_RESPONSE');
   return { awaitingUpload: data.summary.awaitingUpload, needsClassification: data.summary.needsClassification, pendingReview: data.summary.pendingReview };
+}
+
+export async function readFinanceCertifiedBalance(session: LiveConnectSession, entityId: string, signal: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<FinanceCertifiedBalance> {
+  const data = await read(session, 'certified-balance', entityId, signal, fetchImpl);
+  const b = data.balance;
+  if (b?.state === 'available' && Number.isSafeInteger(b.amountCents)) return { state: 'available', amountCents: b.amountCents };
+  if (b?.state === 'unavailable' && b.amountCents === null) return { state: 'unavailable', amountCents: null };
+  throw new Error('INVALID_FINANCE_RESPONSE');
+}
+
+/** Preserve exact cents even near the safe-integer limit, including negative sub-real balances. */
+export function formatFinanceBalanceCents(cents:number,locale:string):string {
+  if(!Number.isSafeInteger(cents))throw new Error('INVALID_FINANCE_RESPONSE');
+  const absolute=Math.abs(cents),fraction=absolute%100,whole=(absolute-fraction)/100;
+  const format=new Intl.NumberFormat(locale,{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:2});
+  const digits=new Intl.NumberFormat(locale,{minimumIntegerDigits:2,useGrouping:false}).format(fraction);
+  return format.formatToParts(cents<0?-whole:whole).map(p=>p.type==='fraction'?digits:p.value).join('');
 }

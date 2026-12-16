@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {createNestFinanceCountAssistHttpHandler} from '../core/runtime/nestFinanceCountAssistHttpHandler';
+import {parseCountAssistPreview} from '../core/client/countAssistPreviewContract';
+const body={organizationId:'synthetic-org',financeEntityId:'synthetic-entity',countSessionId:'cnt_0123456789abcdef01234567',expectedVersion:3,text:'Deu 300 de dízimo e 200 de oferta, tudo em dinheiro',locale:'pt-BR'};
+const preview={schemaVersion:1,countSessionId:body.countSessionId,expectedVersion:3,advisoryOnly:true,requiresHumanConfirmation:true,status:'review',prompt:'Revise os valores',candidates:{lines:[{purpose:'tithe',receiptMethod:'cash',amountCents:30000,uncertainFields:[]},{purpose:'offering',receiptMethod:'cash',amountCents:20000,uncertainFields:[]}]}};
+let calls=0,granted=true,org=body.organizationId,status=200,payload:unknown=preview;
+const events:unknown[]=[];
+const handler=createNestFinanceCountAssistHttpHandler({contextProvider:{async resolve(){return {status:'resolved',context:{organizationId:org,appAccess:{nestfinance:granted}}} as any;}},fetchImpl:async(url,init)=>{
+ calls++;assert.equal(url,'https://nestfinance.millionsnest.com/api/finance-gateway?operation=connect-count-assist-preview');
+ assert.equal(init?.redirect,'error');assert.equal((init?.headers as any)['X-Connect-User-Authorization'],'Bearer synthetic-token');
+ const {organizationId,...expected}=body;assert.deepEqual(JSON.parse(String(init?.body)),expected);
+ return Response.json(payload,{status});
+},audit:e=>events.push(e)});
+async function call(input:unknown=body,auth='Bearer synthetic-token'){let code=0,result:any;const res={setHeader(k:string,v:string){if(k==='Cache-Control')assert.equal(v,'private, no-store');},status(n:number){code=n;return res;},json(v:unknown){result=v;if(!code)code=200;return res;}};await handler({headers:{authorization:auth},body:input} as any,res as any);return {code,result};}
+const good=await call();assert.equal(good.code,200);assert.equal(good.result.advisoryOnly,true);
+granted=false;assert.equal((await call()).code,403);granted=true;
+org='foreign';assert.equal((await call()).code,403);org=body.organizationId;
+assert.equal((await call(body,'')).code,401);
+for(const bad of [{...body,actorUid:'injected'},{...body,expectedVersion:0},{...body,countSessionId:'../other'},{...body,text:'x'.repeat(501)}])assert.equal((await call(bad)).code,400);
+assert.equal(calls,1);
+for(const bad of [{...preview,expectedVersion:4},{...preview,advisoryOnly:false},{...preview,peerTotal:98765432},{...preview,candidates:{lines:[...preview.candidates.lines,{purpose:'tithe'}]}}]){payload=bad;assert.equal((await call()).code,503);}
+for(const s of [401,403,404,409,500]){status=s;payload={error:'PRIVATE_PEER'};const x=await call();assert.equal(x.code,s===500?503:s);assert.doesNotMatch(JSON.stringify(x.result),/PRIVATE_PEER/);}
+assert.doesNotMatch(JSON.stringify(events),/synthetic-token|300 de dízimo|PRIVATE_PEER/);
+assert.throws(()=>parseCountAssistPreview({...preview,candidates:{lines:preview.candidates.lines.map(l=>({...l,receiptMethod:null}))}},body.countSessionId,3));
+console.log('Count advisory: explicit authorization, scope, blind response, stale version and no automatic submission passed.');

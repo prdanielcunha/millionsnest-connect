@@ -1,11 +1,12 @@
-import { createConnectUsageProxy, CONNECT_USAGE_PROXY_PATH, CONNECT_USAGE_SCOPE_PROXY_PATH } from '../core/runtime/connectUsageProxy';
+import { createConnectUsageProxy, CONNECT_USAGE_PROXY_PATH, CONNECT_USAGE_SCOPE_PROXY_PATH, CONNECT_USAGE_HISTORY_PROXY_PATH } from '../core/runtime/connectUsageProxy';
 import { WhatsAppIdleSessionSweep } from '../core/routing/whatsappSessionLifecycle';
 import { MusicScaleAttendanceHttpTool } from '../core/runtime/musicScaleAttendanceHttpTool';
 import { HubLumeviaPricingStore } from '../core/routing/hubLumeviaPricingStore';
 import { type LumeviaCatalog } from '../core/routing/lumeviaPricing';
 import { createPublicSupportContactHttpHandler } from '../core/routing/publicSupportContactHttpHandler';
 import { resolveExecutionSecretBundle } from './executionSecretBundle';
-import { createNestFinancePendingDocumentsHttpHandler, createNestFinanceEntitiesHttpHandler } from '../core/runtime/nestFinancePendingDocumentsHttpHandler';
+import { createNestFinanceCountAssistHttpHandler } from '../core/runtime/nestFinanceCountAssistHttpHandler';
+import { createNestFinancePendingDocumentsHttpHandler, createNestFinanceEntitiesHttpHandler, createNestFinanceCertifiedBalanceHttpHandler } from '../core/runtime/nestFinancePendingDocumentsHttpHandler';
 import { homologationReadOnly } from './homologationReadOnly';
 import { createSupportOriginHttpHandler } from '../core/routing/supportOriginHttpHandler';
 import { createSupportDraftHttpHandler } from '../core/routing/supportDraftHttpHandler';
@@ -760,6 +761,21 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   const financeEntities = inboxContextProvider && env.CONNECT_NESTFINANCE_PENDING_DOCUMENTS_ENABLED === 'true'
     ? createNestFinanceEntitiesHttpHandler({ contextProvider: inboxContextProvider, fetchImpl: options.fetchImpl as typeof fetch,
       audit: event => logger.info?.('CONNECT_FINANCE_TOOL_AUDIT', event) }) : null;
+  const financeCertifiedBalance = financeEntities && inboxContextProvider && env.CONNECT_NESTFINANCE_CERTIFIED_BALANCE_ENABLED === 'true'
+    ? createNestFinanceCertifiedBalanceHttpHandler({ contextProvider: inboxContextProvider, fetchImpl: options.fetchImpl as typeof fetch,
+      audit: event => logger.info?.('CONNECT_FINANCE_TOOL_AUDIT', event) }) : null;
+  const financeCountAssist = inboxContextProvider && env.CONNECT_NESTFINANCE_COUNT_ASSIST_PREVIEW_ENABLED === 'true'
+    ? createNestFinanceCountAssistHttpHandler({contextProvider:inboxContextProvider,fetchImpl:options.fetchImpl as typeof fetch,audit:event=>logger.info?.('CONNECT_FINANCE_TOOL_AUDIT',event)}) : null;
+  app.post('/api/core/tools/nestfinance/count-assist-preview',(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    if(!financeCountAssist)return res.status(404).json({code:'FINANCE_TOOL_DISABLED'});
+    return financeCountAssist(req,res);
+  });
+  app.post('/api/core/tools/nestfinance/certified-balance', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!financeCertifiedBalance) return res.status(404).json({ code: 'FINANCE_TOOL_DISABLED' });
+    return financeCertifiedBalance(req, res);
+  });
   app.post('/api/core/tools/nestfinance/entities', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!financeEntities) return res.status(404).json({ code: 'FINANCE_TOOL_DISABLED' });
@@ -1003,6 +1019,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
       const usageProxyOptions={hubOrigin,fetchImpl:options.fetchImpl,allowOrganization:allowOrganizationUsage,allowNestBalance:allowNestBalanceUsage};
       app.post(CONNECT_USAGE_PROXY_PATH,createConnectUsageProxy(usageProxyOptions));
       app.post(CONNECT_USAGE_SCOPE_PROXY_PATH,createConnectUsageProxy({...usageProxyOptions,mode:'scope'}));
+      if(env.CONNECT_USAGE_HISTORY_READ_ENABLED==='true')app.post(CONNECT_USAGE_HISTORY_PROXY_PATH,createConnectUsageProxy({...usageProxyOptions,mode:'history'}));
     }catch{logger.warn?.('CONNECT_USAGE_PROXY_CONFIGURATION_INVALID');}
   }
 
