@@ -389,6 +389,27 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   assert.equal((await localThreads.load(appScope))?.supportContext?.product,'musicscale');
   assert.equal((await localThreads.load(appScope))?.supportContext?.source,'app');
   assert.ok(replies.slice(appReplyCount).every(r=>!r.interactive?.menuId?.startsWith('cn-')||r.interactive.menuId.endsWith('-musicscale')));
+  // Commercial journey from the exact delivered three-button menu.
+  const chooseAd=async(index:number)=>{
+    const parent=records.filter(r=>r.direction==='outbound'&&r.recipientRef===adEvt.from).at(-1);
+    const delivered=replies.filter(r=>r.recipientPhone===adEvt.from).at(-1);
+    const row=delivered.interactive.rows[index];
+    tick=new Date(+tick+2000);
+    const evt={...adEvt,lumeviaAd:undefined,providerMessageId:'ad-choice-'+(++seq),timestamp:String(+tick/1000),messageType:'interactive',text:undefined,interactiveReply:{id:row.id,title:row.title,parentMessageId:parent.providerMessageId}};
+    const before=replies.length;
+    await ingestor.ingest([evt]);await router.route([evt]);
+    assert.equal(replies.length,before+1,'one response per commercial choice');
+    assert.ok(!replies.at(-1).interactive?.menuId?.startsWith('cn-'));
+    assert.doesNotMatch(replies.at(-1).text,/MusicScale|NestFinance|Millions[Nn]est/);
+  };
+  await chooseAd(1);
+  assert.match(replies.at(-1).text,/lumevia\.millionsnest\.com\/#trabalhos/);
+  assert.equal(replies.at(-1).interactive.menuId,'next');
+  await chooseAd(0);
+  assert.match(replies.at(-1).text,/equipe da Lumévia Studio vai continuar/);
+  assert.equal(replies.at(-1).interactive,undefined);
+  assert.equal((await localThreads.load(adScope))?.status,'waiting_team');
+  assert.deepEqual((await localThreads.load(adScope))?.supportContext,adContext);
   const beforeMedia=replies.length;
   const caption = { ...adEvt, from: 'synthetic-caption', providerMessageId: 'ad-caption', messageType: 'image', text: undefined, userCaption: 'Quanto custa o convite?', displayBody: 'Quanto custa o convite?' };
   await ingestor.ingest([caption]);
