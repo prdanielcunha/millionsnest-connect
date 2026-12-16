@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { composeCommercialReply } from '../core/runtime/connectCommercialDialogue';
 import { loadSelectedConnectUsage } from '../core/client/loadSelectedConnectUsage';
 import { createConnectUsageReadTransport, discoverConnectUsageScope } from '../core/client/connectUsageReadTransport';
 const scope={walletId:'wallet-a',actorRef:'actor-a',appId:'nestbalance'};
@@ -50,6 +51,8 @@ async function main(){
  }},signal,()=>1000);
  const loaded=await load();
  assert.equal(loaded.view.meters[0].available,7);assert.equal(loaded.validUntilMs,2000);
+ assert.deepEqual(loaded.scope,scope);
+ assert.match(composeCommercialReply({intent:'balance',locale:'pt-BR',snapshot:loaded.snapshot,expected:loaded.scope,nowMs:1000})!.text,/Mensagens: 7/);
  assert.deepEqual(calls,['/api/core/usage-scope','/api/core/usage']);
  await assert.rejects(load({...snapshot,scope:{...scope,walletId:'foreign'}}),/UNAVAILABLE/);
  let unexpected=0;
