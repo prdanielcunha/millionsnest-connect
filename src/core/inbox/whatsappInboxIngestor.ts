@@ -111,10 +111,11 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
     const useMenus = this.lumevia?.interactiveMenus === true && this.registry.size === 1;
     const incomingText = event.text ?? '';
     const adEntry = event.lumeviaAd === true;
-    const brandedGreeting = !adEntry && event.messageType==='text' && isBareGreeting(incomingText) &&
-      current?.supportContext?.product==='lumevia' && ['ad','website'].includes(current.supportContext.source) &&
+    const trackedGreeting = !adEntry && event.messageType==='text' && isBareGreeting(incomingText) &&
+      !!current?.supportContext && ['ad','website','app','hub'].includes(current.supportContext.source) &&
       current.status!=='resolved' && current.status!=='archived';
-    const ecosystemNavigation = !adEntry && !brandedGreeting && event.messageType === 'text' && isEcosystemNavigation(incomingText);
+    const brandedGreeting = trackedGreeting && current?.supportContext?.product==='lumevia';
+    const ecosystemNavigation = !adEntry && !trackedGreeting && event.messageType === 'text' && isEcosystemNavigation(incomingText);
     const selection = useMenus && event.interactiveReply?.id.startsWith('lum:') ? event.interactiveReply : undefined;
     const closing = event.messageType==='text'&&isCloseCommand(incomingText)||event.interactiveReply?.id.endsWith(':close');
     const usePrevious = !closing && !ecosystemNavigation && useMenus && current?.supportContext?.product === 'lumevia' &&
@@ -238,7 +239,7 @@ export class WhatsAppInboxIngestor implements WhatsAppWebhookIngestor {
       ? lumeviaMenuChoice(body) : null);
     // Free-text replies to the short commercial welcome must not become a dead end.
     // Keep explicit other-app navigation, stale selections, acknowledgments and human ownership intact.
-    if (!choice && (activeMenu === 'welcome' || activeMenu === 'next' || activeMenu?.startsWith('format-')) && queuedLumevia && usePrevious &&
+    if (!choice && !brandedGreeting && (activeMenu === 'welcome' || activeMenu === 'next' || activeMenu?.startsWith('format-')) && queuedLumevia && usePrevious &&
         event.messageType === 'text' && !closing && !newQuote && !selection &&
         incomingText.trim() && !/^(?:obrigad[oa]|valeu|ok|certo|entendi|beleza|t[aá] bom|👍|🙏)[.!\s]*$/iu.test(incomingText.trim())) {
       choice = 'human';
