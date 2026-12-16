@@ -1,8 +1,9 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useState,useRef} from 'react';
 import type { LiveConnectSession } from '../../core/client/liveConnectSession';
 import type { LanguageCode } from '../../types';
 import { loadSelectedConnectUsage,type SelectedUsage } from '../../core/client/loadSelectedConnectUsage';
 import { classifySelectedCommercialQuestion,composeCommercialReply,type CommercialIntent } from '../../core/runtime/connectCommercialDialogue';
+import { MyConnectHistoryCard } from './MyConnectHistoryCard';
 import { MyConnectUsageCard } from './MyConnectUsageCard';
 
 const names:Record<string,string>={musicscale:'MusicScale',nestfinance:'NestFinance',nestjourney:'NestJourney'};
@@ -17,6 +18,8 @@ type State={session:LiveConnectSession;appId:string;attempt:number;result:Select
  * rediscovers the authoritative scope. No browser wallet, local balance or
  * default app grant. Personal/Lar hosts must use their own domain session. */
 function UsageForSession({session,language,appIds}:{session:LiveConnectSession;language:LanguageCode;appIds:string[];key?:string}){
+  const sessionEpoch=useRef({session,epoch:0});
+  if(sessionEpoch.current.session!==session)sessionEpoch.current={session,epoch:sessionEpoch.current.epoch+1};
   const [choice,setChoice]=useState(appIds[0]);
   const appId=appIds.includes(choice)?choice:appIds[0];
   const [attempt,setAttempt]=useState(0);
@@ -63,6 +66,7 @@ function UsageForSession({session,language,appIds}:{session:LiveConnectSession;l
       </select>
     </label>
     <MyConnectUsageCard language={language} view={result?.view??{kind:'unavailable'}} loading={!current||current.loading} onRefresh={()=>{setQuestion(null);setAttempt(n=>n+1);}}/>
+    <MyConnectHistoryCard enabled={import.meta.env.VITE_CONNECT_USAGE_HISTORY_READ_ENABLED==='true'} sessionKey={JSON.stringify([session.context.user.uid,orgId,appId,sessionEpoch.current.epoch])} selection={{appId,holder:{kind:'organization',ref:orgId}}} language={language} getIdToken={async()=>session.getIdToken?session.getIdToken():session.idToken}/>
     <section className="max-w-xl space-y-3 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white" aria-label={t.title}>
       <div><h3 className="font-semibold">{t.title}</h3><p className="mt-1 text-xs text-slate-500 dark:text-slate-300">{t.app}: {names[appId]}</p></div>
       <div className="flex flex-wrap gap-2">{(['balance','usage','packages'] as const).map(intent=><button key={intent} type="button" disabled={!!current?.loading} onClick={()=>ask(intent)} className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm disabled:opacity-50 dark:border-slate-600">{t[intent]}</button>)}</div>

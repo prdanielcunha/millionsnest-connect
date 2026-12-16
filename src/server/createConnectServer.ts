@@ -1,4 +1,4 @@
-import { createConnectUsageProxy, CONNECT_USAGE_PROXY_PATH, CONNECT_USAGE_SCOPE_PROXY_PATH } from '../core/runtime/connectUsageProxy';
+import { createConnectUsageProxy, CONNECT_USAGE_PROXY_PATH, CONNECT_USAGE_SCOPE_PROXY_PATH, CONNECT_USAGE_HISTORY_PROXY_PATH } from '../core/runtime/connectUsageProxy';
 import { WhatsAppIdleSessionSweep } from '../core/routing/whatsappSessionLifecycle';
 import { MusicScaleAttendanceHttpTool } from '../core/runtime/musicScaleAttendanceHttpTool';
 import { HubLumeviaPricingStore } from '../core/routing/hubLumeviaPricingStore';
@@ -1011,6 +1011,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
       const usageProxyOptions={hubOrigin,fetchImpl:options.fetchImpl,allowOrganization:allowOrganizationUsage,allowNestBalance:allowNestBalanceUsage};
       app.post(CONNECT_USAGE_PROXY_PATH,createConnectUsageProxy(usageProxyOptions));
       app.post(CONNECT_USAGE_SCOPE_PROXY_PATH,createConnectUsageProxy({...usageProxyOptions,mode:'scope'}));
+      if(env.CONNECT_USAGE_HISTORY_READ_ENABLED==='true')app.post(CONNECT_USAGE_HISTORY_PROXY_PATH,createConnectUsageProxy({...usageProxyOptions,mode:'history'}));
     }catch{logger.warn?.('CONNECT_USAGE_PROXY_CONFIGURATION_INVALID');}
   }
 
