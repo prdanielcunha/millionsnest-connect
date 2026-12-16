@@ -327,9 +327,10 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   assert.equal((await activeThreads.load(scope))?.mode,'human');
   const beforeGreeting=menuReplies.length;
   await send('Oi',undefined,'bot-only-customer');
-  assert.equal(menuReplies.length,beforeGreeting,'bare greeting is not consumed by Lumévia');
-  assert.equal((await activeThreads.load(scope))?.mode,'approval');
-  assert.equal((await activeThreads.load(scope))?.supportContext,undefined);
+  assert.equal(menuReplies.length,beforeGreeting+1,'tracked website greeting stays with Lumévia');
+  assert.equal(currentMenu()?.menuId,'welcome');
+  assert.equal(currentMenu()?.rows.length,3);
+  assert.equal((await activeThreads.load(scope))?.supportContext?.source,'website');
   console.log('Lumévia native WhatsApp navigation passed.');
 }
 
@@ -363,16 +364,27 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   const adContext = (await localThreads.load(adScope))?.supportContext;
   assert.deepEqual(adContext, { product: 'lumevia', source: 'ad', topic: 'sales' });
   assert.match(supportDescription(adContext!, 'pt-BR'), /Lumévia Studio · Anúncio/);
+  assert.deepEqual(replies.at(-1).interactive.rows.map((r:any)=>r.title),['Ver valores','Ver exemplos','Falar com a equipe']);
+  assert.doesNotMatch(replies.at(-1).text,/MusicScale|NestFinance|Millions[Nn]est/);
+  // Repeat greeting without referral metadata: stay with the originating ad.
+  tick=new Date(+tick+2000);
+  const followAd={...adEvt,providerMessageId:'ad-follow-greeting',timestamp:String(+tick/1000),lumeviaAd:undefined,text:'Boa tarde!'};
+  await ingestor.ingest([followAd]);await router.route([followAd]);
+  assert.equal(replies.length,replyCount+2,'one contextual reply, never the ecosystem menu');
+  assert.equal(replies.at(-1).interactive.menuId,'welcome');
+  assert.equal(replies.at(-1).interactive.rows.length,3);
+  assert.doesNotMatch(replies.at(-1).text,/MusicScale|NestFinance|Millions[Nn]est/);
+  assert.deepEqual((await localThreads.load(adScope))?.supportContext,adContext);
   const caption = { ...adEvt, from: 'synthetic-caption', providerMessageId: 'ad-caption', messageType: 'image', text: undefined, userCaption: 'Quanto custa o convite?', displayBody: 'Quanto custa o convite?' };
   await ingestor.ingest([caption]);
   await router.route([caption]);
-  assert.equal(replies.length, replyCount + 2);
+  assert.equal(replies.length, replyCount + 3);
   assert.equal(records.find(record => record.providerMessageId === caption.providerMessageId).messageType, 'image');
   assert.equal(replies.at(-1).interactive.menuId, 'formats');
   const missing = { ...adEvt, from: 'synthetic-ad-without-content', providerMessageId: 'ad-missing', messageType: 'unsupported', text: undefined };
   await ingestor.ingest([missing]);
   await router.route([missing]);
-  assert.equal(replies.length, replyCount + 3);
+  assert.equal(replies.length, replyCount + 4);
   assert.match(replies.at(-1).text, /Equipe Lumévia Studio.*Pode reenviar/);
   await send(fullQuote);
   const sc={organizationId:bindings[0].organizationId,conversationId:createConversationIdFromChannelIdentity({organizationId:bindings[0].organizationId,connectionRef:bindings[0].connectionRef,channel:'whatsapp',channelUserId:user})};
