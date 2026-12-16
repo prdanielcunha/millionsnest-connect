@@ -9,7 +9,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   // Isolated synthetic attachment regression in the real Inbox UI.
   {
    const page=await browser.newPage({viewport:{width:390,height:740},isMobile:true,hasTouch:true});
-   await page.route('**/*',route=>route.request().url().startsWith(origin+'/')&&!route.request().url().includes('/api/')?route.continue():route.abort());
+   await page.route('**/*',route=>{const url=route.request().url();return (url.startsWith(origin+'/')&&!url.includes('/api/'))||url.startsWith('blob:'+origin+'/')?route.continue():route.abort();});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin+'/browser-tests/chat-history.html?attachments=1');
    await page.getByRole('button',{name:/Contato de teste/}).first().click();
@@ -19,7 +19,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    const imageLoad=timeline.getByRole('button',{name:'foto-fixture.png',exact:true});
    if(await imageLoad.isVisible()&&await imageLoad.isEnabled())await imageLoad.click();
    const imageButton=timeline.getByRole('button',{name:'Visualizar na conversa: foto-fixture.png',exact:true});
-   await imageButton.waitFor();
+   try{await imageButton.waitFor({timeout:10000});}catch(error){console.error(name,'attachment diagnostic',await timeline.innerText(),await timeline.locator('img').evaluateAll(nodes=>nodes.map(img=>({src:img.getAttribute('src')?.slice(0,20),complete:img.complete,width:img.naturalWidth}))),errors);throw error;}
    await imageButton.locator('img').evaluate(img=>img.decode());
    await imageButton.click();
    const image=page.getByRole('dialog',{name:'Visualizar na conversa: foto-fixture.png'});
