@@ -63,7 +63,7 @@ await ingest.ingest([{ ...event, providerMessageId: 'support-2', timestamp: Stri
 thread = await threads.load(scope); assert.equal(thread?.assignedTo?.ref, 'existing-operator'); assert.equal(thread?.supportContext?.product, 'musicscale'); assert.equal(thread?.mode, 'human');
 assert.equal((await threads.load({ ...scope, organizationId: 'another-org' })), null);
 assert(!(await threads.readEvents(scope)).some(e => JSON.stringify(e).includes('synthetic-caller')), 'no contact PII in routing events');
-console.log('Support intake passed: seven products, six topics, three locales, public fixed-provider redirect, injection/ambiguity rejection, cached GET-only metadata, durable human queue, retries, existing assignee and tenant isolation.');
+console.log('Support intake passed: nine products, six topics, three locales, public fixed-provider redirect, injection/ambiguity rejection, cached GET-only metadata, durable human queue, retries, existing assignee and tenant isolation.');
 
 const salesCaller = 'sales-test-caller';
 const salesScope = { ...scope, conversationId: createConversationIdFromChannelIdentity({ organizationId: scope.organizationId, connectionRef: 'official', channel: 'whatsapp', channelUserId: salesCaller }) };
@@ -452,3 +452,12 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
  await assert.rejects(()=>loadLumeviaPublicVideo('casal',async()=>new Response(new Uint8Array([1]),{headers:{'content-type':'video/mp4','content-length':String(LUMEVIA_VIDEO_LIMIT+1)}})));
  console.log('Lumévia commercial draft and bounded public video passed.');
 }
+
+for(const [product,name] of [['nestbalance','NestBalance'],['nestlive','NestLive']] as const){
+ const ctx=additionalPublicSupportContext('Olá, preciso de ajuda com '+name);
+ assert.deepEqual(ctx,{product,source:'whatsapp',topic:'help'});
+ assert.match(supportQueueReply(ctx,'Olá'),new RegExp('Equipe '+name));
+ assert.match(supportResendReply(product,'pt-BR'),new RegExp('Equipe '+name));
+}
+assert.equal(additionalPublicSupportContext('NestBalance e NestFinance'),null);
+assert.equal(parseSupportContext('[mn-support:v1:nestbalance:ad:sales]'),null);
