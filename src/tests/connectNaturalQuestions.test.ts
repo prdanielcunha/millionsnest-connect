@@ -15,6 +15,12 @@ for (const text of ['Estou escalado domingo?', 'Qual minha escala de 25/10/2026?
   assert.equal(resolveConnectCoreIntent(text), 'unknown', text);
   assert.equal(understandConnectQuestion(text).clarification, 'scope', text);
 }
+for (const text of ['Minhas próximas escalas', 'Quais são as minhas próximas escalas?', 'What are my upcoming schedules?', 'Cuáles son mis próximos turnos?']) {
+  assert.deepEqual(understandConnectQuestion(text, true), { intent: 'get_next_schedule', scheduleScope: 'upcoming' }, text);
+}
+for (const text of ['Quais são as próximas escalas da equipe?', 'Minhas próximas escalas e as do João', 'Todas as minhas escalas']) {
+  assert.notEqual(understandConnectQuestion(text, true).scheduleScope, 'upcoming', text);
+}
 for (const text of ['Confirme minha presença', 'Confirme a presença', 'Confirma minha presença', 'Não vou conseguir tocar domingo', 'Quero cancelar minha próxima escala']) assert.equal(understandConnectQuestion(text).clarification, 'change', text);
 assert.equal(resolveConnectCoreIntent('Qual o saldo no NestFinance?'), 'unknown');
 assert.equal(resolveConnectCoreIntent('Preciso de um atendente para minha próxima escala'), 'unknown');
@@ -97,6 +103,7 @@ for (const text of ['Qual a escala do João?', 'Confirma minha presença', 'Oi, 
   const result = await scenario({ text, linked: true }); assert.equal(result.toolCalls, 0); assert.equal(result.hubCalls, 0); assert.equal(result.sent.length, 1);
 }
 for (const [text, scope] of [
+  ['Minhas próximas escalas', 'upcoming'],
   ['Qual a escala de hoje?', 'today'],
   ['1', 'today'],
   ['Qual a escala de amanhã?', 'tomorrow'],
