@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createNestFinanceCertifiedBalanceHttpHandler } from '../core/runtime/nestFinancePendingDocumentsHttpHandler';
-import { readFinanceCertifiedBalance } from '../core/client/liveFinanceReadClient';
+import { readFinanceCertifiedBalance, formatFinanceBalanceCents } from '../core/client/liveFinanceReadClient';
 import type { LiveConnectSession } from '../core/client/liveConnectSession';
 
 class Result {
@@ -37,4 +37,7 @@ assert.deepEqual(await readFinanceCertifiedBalance(session,'synthetic-entity',si
 await assert.rejects(()=>readFinanceCertifiedBalance(session,'../other',signal,transport),/INVALID_FINANCE_SCOPE/);
 await assert.rejects(()=>readFinanceCertifiedBalance(session,'synthetic-entity',signal,async()=>Response.json({schemaVersion:1,balance:{state:'available',amountCents:1.5}})),/INVALID_FINANCE_RESPONSE/);
 const abort=new AbortController();abort.abort();await assert.rejects(()=>readFinanceCertifiedBalance(session,'synthetic-entity',abort.signal,async()=>{throw Error('UNEXPECTED_NETWORK');}),/FINANCE_READ_UNAVAILABLE/);
+assert.equal(formatFinanceBalanceCents(12345,'en-US'),'R$123.45');
+assert.equal(formatFinanceBalanceCents(-1,'en-US'),'-R$0.01');
+assert.equal(formatFinanceBalanceCents(Number.MAX_SAFE_INTEGER,'en-US'),'R$90,071,992,547,409.91');
 console.log('Certified finance balance: authorized upstream, exact cents, privacy, revoked access, malformed data, fresh token and cancellation passed.');
