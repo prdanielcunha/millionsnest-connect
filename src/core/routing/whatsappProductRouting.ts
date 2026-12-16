@@ -338,6 +338,20 @@ export class WhatsAppProductRouting {
         'en-US': { human: 'Your {product} request needs human support. It is recorded in this conversation for the team to follow up.' },
         'es-ES': { human: 'Tu solicitud de {product} necesita atención humana. Está registrada en esta conversación para que el equipo la atienda.' },
       };
+      // Acquisition context is a UX hint only, never a grant to domain data.
+      // Ambiguous questions in a tracked app get one focused clarification,
+      // not a fresh ecosystem catalogue. Explicit switch commands above still work.
+      const tracked=thread.supportContext&&['ad','website','app','hub'].includes(thread.supportContext.source)?thread.supportContext:null;
+      if(decision.kind==='clarify'&&tracked){
+        const name=SUPPORT_PRODUCTS[tracked.product];
+        const clarify={
+          'pt-BR':`Só para eu entender direitinho: sua dúvida é sobre ${name}? Pode me contar o que precisa ou dizer se quer falar com a equipe.`,
+          'en-US':`Just to make sure: is your question about ${name}? Tell me what you need or ask to speak with our team.`,
+          'es-ES':`Solo para entenderte bien: ¿tu consulta es sobre ${name}? Cuéntame qué necesitas o pide hablar con el equipo.`,
+        }[locale];
+        if(await send(`product-context-clarify-${id}`,clarify+'\n\n'+supportTeamName(tracked.product,locale)))await this.commands.waitForPerson({...scope,requestId:'wa-20-product-clarify-'+id,evidenceRef,reasonCode:'product_context_clarification_required'});
+        continue;
+      }
       const menu = decision.kind === 'clarify' ? connectProductMenu(id, locale) : null;
       const text = menu?.text ?? labels[locale].human.replace('{product}', CONNECT_PRODUCTS[product!].label) + '\n\n' + supportTeamName(product ?? undefined, locale);
       const delivered = await send(`product-route-${id}`, text, menu?.interactive);
