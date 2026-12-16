@@ -38,7 +38,7 @@ export function InboxMessageAttachment({client,conversationId,message,lang}:{
   const controller=new AbortController();
   let objectUrl:string|undefined;
   const requestScope={client,conversationId,messageId:message.messageId};
-  void client.downloadAttachment(conversationId,message.messageId,controller.signal).then(({blob,filename})=>{
+  void client.downloadAttachment(conversationId, message.messageId, controller.signal).then(({blob,filename})=>{
    if(controller.signal.aborted)return;
    if(!blob.size)throw Error('EMPTY_ATTACHMENT');
    objectUrl=URL.createObjectURL(blob);
