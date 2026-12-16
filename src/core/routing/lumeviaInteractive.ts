@@ -108,7 +108,9 @@ export function lumeviaInteractiveReply(input: {
     } else {menu=formatMenu(catalog);body='Este formato não está disponível no catálogo atual. Escolha outro ou fale com nossa equipe.';}
   } else if (input.welcome || newQuote || (context.source==='ad' && !active && (!choice || choice==='menu'))) {
     menu = 'welcome';
-    body = (greeting || 'Oi! Que alegria ter você aqui. Sou o assistente da Equipe Lumévia Studio. Criamos convites cinematográficos personalizados para celebrar histórias especiais.') + '\n\n' + nextQuoteQuestion;
+    body = input.welcome&&!newQuote
+      ? 'Oi! Estou por aqui para ajudar com seu convite. Pode escrever sua dúvida ou escolher uma opção abaixo.'
+      : (greeting || 'Oi! Que bom ter você aqui. Sou o assistente da Equipe Lumévia Studio. Criamos convites personalizados em forma de filme.') + '\n\n' + nextQuoteQuestion;
   } else if (choice === 'prices' && catalog) {
     menu = formatMenu(catalog);
     const featured = catalog.products.filter(p=>p.id==='cinema'||p.id==='cinema-experience').map(p=>`• ${menuTitle(p)}: a partir de *${lumeviaPrice(p.id,catalog)}*`);
