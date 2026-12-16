@@ -13,7 +13,7 @@ export function classifyCommercialQuestion(text:string,context:'connect_usage'|'
  const buy=/\b(?:recarg[ae]r?|recarregar|comprar|adquirir|top up|recharge|buy|recargar|compra)\b/.test(q);
  const pkg=/\b(?:pacotes?|planos?|precos?|packages?|plans?|pricing|paquetes?|precios?)\b/.test(q);
  const usage=/\b(?:consumo|consumid[oa]s?|utilizad[oa]s?|gastei|usei|usage|used|spent|consumidos|utilizados)\b/.test(q);
- const balance=/\b(?:saldo|creditos?|restam|sobram|disponive[il]+s?|balance|remaining|credits|disponibles|quedan|mensagens|messages|mensajes)\b/.test(q);
+ const balance=/\b(?:saldo|creditos?|restam|sobram|disponive[il]+s?|balance|remaining|credits|disponibles|quedan|mensagens|messages|mensajes|relatorios|reports|informes)\b/.test(q);
  if(buy)return 'topup';
  if(pkg)return 'packages';
  if(usage&&balance)return 'clarify';
@@ -22,9 +22,9 @@ export function classifyCommercialQuestion(text:string,context:'connect_usage'|'
  return 'clarify';
 }
 const copy={
- 'pt-BR':{balance:'Créditos disponíveis do Connect',usage:'Consumo dos lotes atuais do Connect',unavailable:'Não consegui consultar seus créditos agora. Tente novamente pelo Meu Connect.',packages:'Os pacotes e recargas ainda não estão disponíveis para contratação.',clarify:'Você quer consultar os créditos do Connect, o consumo ou os pacotes?',messages:'Mensagens',voiceReplies:'Respostas em áudio',sttSeconds:'Transcrição (segundos)',images:'Imagens',pdfPages:'Páginas de PDF'},
- 'en-US':{balance:'Available Connect credits',usage:'Usage of current Connect lots',unavailable:'I could not check your credits. Please try again in My Connect.',packages:'Packages and top-ups are not available for purchase yet.',clarify:'Would you like to check Connect credits, usage or packages?',messages:'Messages',voiceReplies:'Voice replies',sttSeconds:'Transcription (seconds)',images:'Images',pdfPages:'PDF pages'},
- 'es-ES':{balance:'Créditos disponibles de Connect',usage:'Consumo de los lotes actuales de Connect',unavailable:'No pude consultar tus créditos. Inténtalo nuevamente en Mi Connect.',packages:'Los paquetes y recargas todavía no están disponibles para contratar.',clarify:'¿Quieres consultar los créditos de Connect, el consumo o los paquetes?',messages:'Mensajes',voiceReplies:'Respuestas de voz',sttSeconds:'Transcripción (segundos)',images:'Imágenes',pdfPages:'Páginas PDF'}
+ 'pt-BR':{balance:'Créditos disponíveis do Connect',usage:'Consumo dos lotes atuais do Connect',unavailable:'Não consegui consultar seus créditos agora. Tente novamente pelo Meu Connect.',packages:'Os pacotes e recargas ainda não estão disponíveis para contratação.',clarify:'Você quer consultar os créditos do Connect, o consumo ou os pacotes?',messages:'Mensagens',voiceReplies:'Respostas em áudio',sttSeconds:'Transcrição (segundos)',images:'Imagens',pdfPages:'Páginas de PDF',reports:'Relatórios'},
+ 'en-US':{balance:'Available Connect credits',usage:'Usage of current Connect lots',unavailable:'I could not check your credits. Please try again in My Connect.',packages:'Packages and top-ups are not available for purchase yet.',clarify:'Would you like to check Connect credits, usage or packages?',messages:'Messages',voiceReplies:'Voice replies',sttSeconds:'Transcription (seconds)',images:'Images',pdfPages:'PDF pages',reports:'Reports'},
+ 'es-ES':{balance:'Créditos disponibles de Connect',usage:'Consumo de los lotes actuales de Connect',unavailable:'No pude consultar tus créditos. Inténtalo nuevamente en Mi Connect.',packages:'Los paquetes y recargas todavía no están disponibles para contratar.',clarify:'¿Quieres consultar los créditos de Connect, el consumo o los paquetes?',messages:'Mensajes',voiceReplies:'Respuestas de voz',sttSeconds:'Transcripción (segundos)',images:'Imágenes',pdfPages:'Páginas PDF',reports:'Informes'}
 } satisfies Record<LanguageCode,Record<string,string>>;
 /** Uses the same authorized, fresh projection as the UI. Cannot send or buy. */
 export function composeCommercialReply(input:{intent:CommercialIntent;locale:LanguageCode;snapshot:UsageSnapshot|null;expected:UsageSnapshot['scope']|null;nowMs:number}):{text:string;dispatchAllowed:false}|null{
