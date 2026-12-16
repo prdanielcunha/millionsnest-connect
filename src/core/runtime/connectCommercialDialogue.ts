@@ -37,3 +37,19 @@ export function composeCommercialReply(input:{intent:CommercialIntent;locale:Lan
  const used=input.intent==='usage';
  return reply([used?t.usage:t.balance,...view.meters.map(m=>t[m.id]+': '+(used?m.consumed:m.available).toLocaleString(input.locale))].join('\n'));
 }
+
+/** Explicit in-app commercial surface. Product selection is never inferred
+ * from text. If a different app is named, request a selector change instead.
+ * Only the selected app's freshly authorized snapshot may be rendered. */
+export function classifySelectedCommercialQuestion(text:string,appId:string):CommercialIntent {
+ if(typeof text!=='string'||text.length>512||!text.trim())return 'unrelated';
+ const normalized=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ');
+ const apps=['musicscale','nestfinance','nestbalance','nestlocal','nestjourney','nestlive','lumevia'];
+ if(!apps.includes(appId))return 'unrelated';
+ const compact=normalized.replace(/\s+/g,'');
+ if(apps.some(app=>app!==appId&&compact.includes(app)))return 'clarify';
+ // An explicit financial-domain question is not a request for Connect credits.
+ if(/\b(?:banco|bancario|bancaria|bank|banking|extrato|dizimo|tesouraria|conta|lar|household)\b/.test(normalized)&&
+    !/\b(?:connect|whatsapp|creditos?|credits|mensagens|messages|mensajes)\b/.test(normalized))return 'clarify';
+ return classifyCommercialQuestion(text,'connect_usage');
+}
