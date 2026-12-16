@@ -39,3 +39,12 @@ export async function readFinanceCertifiedBalance(session: LiveConnectSession, e
   if (b?.state === 'unavailable' && b.amountCents === null) return { state: 'unavailable', amountCents: null };
   throw new Error('INVALID_FINANCE_RESPONSE');
 }
+
+/** Preserve exact cents even near the safe-integer limit, including negative sub-real balances. */
+export function formatFinanceBalanceCents(cents:number,locale:string):string {
+  if(!Number.isSafeInteger(cents))throw new Error('INVALID_FINANCE_RESPONSE');
+  const absolute=Math.abs(cents),fraction=absolute%100,whole=(absolute-fraction)/100;
+  const format=new Intl.NumberFormat(locale,{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:2});
+  const digits=new Intl.NumberFormat(locale,{minimumIntegerDigits:2,useGrouping:false}).format(fraction);
+  return format.formatToParts(cents<0?-whole:whole).map(p=>p.type==='fraction'?digits:p.value).join('');
+}
