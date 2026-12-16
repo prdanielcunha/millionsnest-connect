@@ -5,6 +5,7 @@ import { HubLumeviaPricingStore } from '../core/routing/hubLumeviaPricingStore';
 import { type LumeviaCatalog } from '../core/routing/lumeviaPricing';
 import { createPublicSupportContactHttpHandler } from '../core/routing/publicSupportContactHttpHandler';
 import { resolveExecutionSecretBundle } from './executionSecretBundle';
+import { createNestFinanceCountAssistHttpHandler } from '../core/runtime/nestFinanceCountAssistHttpHandler';
 import { createNestFinancePendingDocumentsHttpHandler, createNestFinanceEntitiesHttpHandler, createNestFinanceCertifiedBalanceHttpHandler } from '../core/runtime/nestFinancePendingDocumentsHttpHandler';
 import { homologationReadOnly } from './homologationReadOnly';
 import { createSupportOriginHttpHandler } from '../core/routing/supportOriginHttpHandler';
@@ -763,6 +764,13 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   const financeCertifiedBalance = financeEntities && inboxContextProvider && env.CONNECT_NESTFINANCE_CERTIFIED_BALANCE_ENABLED === 'true'
     ? createNestFinanceCertifiedBalanceHttpHandler({ contextProvider: inboxContextProvider, fetchImpl: options.fetchImpl as typeof fetch,
       audit: event => logger.info?.('CONNECT_FINANCE_TOOL_AUDIT', event) }) : null;
+  const financeCountAssist = inboxContextProvider && env.CONNECT_NESTFINANCE_COUNT_ASSIST_PREVIEW_ENABLED === 'true'
+    ? createNestFinanceCountAssistHttpHandler({contextProvider:inboxContextProvider,fetchImpl:options.fetchImpl as typeof fetch,audit:event=>logger.info?.('CONNECT_FINANCE_TOOL_AUDIT',event)}) : null;
+  app.post('/api/core/tools/nestfinance/count-assist-preview',(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    if(!financeCountAssist)return res.status(404).json({code:'FINANCE_TOOL_DISABLED'});
+    return financeCountAssist(req,res);
+  });
   app.post('/api/core/tools/nestfinance/certified-balance', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!financeCertifiedBalance) return res.status(404).json({ code: 'FINANCE_TOOL_DISABLED' });
