@@ -28,3 +28,15 @@ assert.equal(projectUsageView({...snapshot,meters:{...snapshot.meters,messages:{
 assert.equal(projectUsageView(null,scope,1500).kind,'unavailable');
 assert.equal(projectUsageView({...snapshot,asOfMs:8_640_000_000_000_001,validUntilMs:8_640_000_000_000_003},scope,8_640_000_000_000_002).kind,'unavailable');
 console.log('My Connect usage view: scope, expiry, conservation, localized render and stale-state hiding passed.');
+
+const reportUsage={granted:8,available:5,reserved:1,consumed:2,retired:0};
+const withReports=projectUsageView({...snapshot,reportUsage},scope,1500);
+assert.equal(withReports.kind,'ready');
+if(withReports.kind!=='ready')throw Error('reports not ready');
+assert.deepEqual(withReports.meters.at(-1),{id:'reports',...reportUsage,availablePercent:62});
+assert.match(render(withReports),/Relatórios/);
+assert.match(render(withReports,'en-US'),/Reports/);
+assert.match(render(withReports,'es-ES'),/Informes/);
+assert.ok(!render(ready).includes('Relatórios'),'legacy has no granted report quota');
+for(const report of [{...reportUsage,available:6},{...reportUsage,available:-1},null,undefined])assert.equal(projectUsageView({...snapshot,reportUsage:report as any},scope,1500).kind,'unavailable');
+console.log('Report quota additive contract: legacy, conservation and localized rendering passed.');

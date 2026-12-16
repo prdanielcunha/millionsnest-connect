@@ -2,12 +2,14 @@
  * The host must obtain the snapshot via an authenticated, authorized API.
  * Scope matching is defense in depth, not authentication. No local wallet. */
 export const usageMeters = ['messages','voiceReplies','sttSeconds','images','pdfPages'] as const;
-export type UsageMeter = typeof usageMeters[number];
+type LegacyUsageMeter = typeof usageMeters[number];
+export type UsageMeter = LegacyUsageMeter|'reports';
 export type UsageCounts = Readonly<{granted:number;available:number;reserved:number;consumed:number;retired:number}>;
 type Scope = Readonly<{walletId:string;actorRef:string;appId:string}>;
 export type UsageSnapshot = Readonly<{
   schemaVersion:1; scope:Scope; asOfMs:number; validUntilMs:number;
-  meters:Readonly<Record<UsageMeter,UsageCounts>>;
+  meters:Readonly<Record<LegacyUsageMeter,UsageCounts>>;
+  reportUsage?:UsageCounts;
 }>;
 export type UsageView = {kind:'unavailable'} | {kind:'ready';asOfMs:number;meters:ReadonlyArray<UsageCounts & {id:UsageMeter;availablePercent:number}>};
 const uint=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
@@ -23,9 +25,11 @@ export function projectUsageView(snapshot:UsageSnapshot|null,expected:Scope,nowM
     snapshot.asOfMs>nowMs||nowMs>=snapshot.validUntilMs||!snapshot.meters||
     Object.keys(snapshot.meters).length!==usageMeters.length)return unavailable;
   const meters: Array<UsageCounts & {id:UsageMeter;availablePercent:number}>=[];
-  for(const meter of usageMeters){
-    const m=snapshot.meters[meter];
-    if(!m||!Object.hasOwn(snapshot.meters,meter)||Object.keys(m).length!==counts.length||
+  const reportAware=Object.hasOwn(snapshot,'reportUsage');
+  const selected:readonly UsageMeter[]=reportAware?[...usageMeters,'reports']:usageMeters;
+  for(const meter of selected){
+    const m=meter==='reports'?snapshot.reportUsage:snapshot.meters[meter];
+    if(!m||(meter!=='reports'&&!Object.hasOwn(snapshot.meters,meter))||Object.keys(m).length!==counts.length||
       !counts.every(k=>Object.hasOwn(m,k)&&uint(m[k])))return unavailable;
     const parts=BigInt(m.available)+BigInt(m.reserved)+BigInt(m.consumed)+BigInt(m.retired);
     if(parts!==BigInt(m.granted))return unavailable;
