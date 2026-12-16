@@ -24,7 +24,7 @@ export function lumeviaSupportContext(text: string): SupportContext | null {
   const marked = parseSupportContext(text);
   if (marked || text.includes('[mn-support:')) return marked?.product === 'lumevia' ? marked : null;
   const clean = normalize(text);
-  const referencesOtherApp = /\b(?:music[ -]?scale|nest[ -]?(?:finance|journey|local|affiliate)|millionsnest)\b/.test(clean);
+  const referencesOtherApp = /\b(?:music[ -]?scale|nest[ -]?(?:finance|journey|local|affiliate|balance|live)|millionsnest)\b/.test(clean);
   const invitation = /\b(?:convite (?:interativo|digital|em video|cinematografico)|filme de convite)\b/.test(clean) ||
     /\b(?:orcamento|quanto custa|quanto fica|preco|valor|quero|gostaria de)\b[\s\S]{0,90}\bconvite (?:de|para)(?: um| uma| meu| minha)? (?:aniversario|casamento|festa|cha de bebe|formatura)\b/.test(clean);
   if (referencesOtherApp || !invitation && !/\blumevia\b/.test(clean)) return null;
@@ -181,6 +181,6 @@ export function lumeviaQuoteGreeting(text: string) {
 export function lumeviaContinuationAllowed(text: string): boolean {
   const clean = normalize(text).trim();
   return !/\[mn-(?:origin|support):/i.test(text) &&
-    !/\b(?:music[ -]?scale|nest[ -]?(?:finance|journey|local|affiliate)|millionsnest)\b/.test(clean) &&
+    !/\b(?:music[ -]?scale|nest[ -]?(?:finance|journey|local|affiliate|balance|live)|millionsnest)\b/.test(clean) &&
     !/^(?:trocar (?:de )?(?:app|aplicativo)|escolher (?:outro )?aplicativo|change app|cambiar de aplicacion)\b/.test(clean);
 }
