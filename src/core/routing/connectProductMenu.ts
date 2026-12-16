@@ -3,7 +3,10 @@ import type { WhatsAppInteractive } from '../channels/metaWhatsAppProvider';
 import { SUPPORT_PRODUCTS, supportTeamName, type SupportLocale } from './supportIntake';
 export type ProductMenuChoice = keyof typeof SUPPORT_PRODUCTS;
 const choices = ['lumevia','musicscale','hub'] as const;
-export type PublicMenuChoice = typeof choices[number] | 'human';
+const extendedChoices=['nestfinance','nestbalance','nestjourney','nestlocal','nestaffiliate','nestlive'] as const;
+const v2Choices=[...choices,'human'] as const;
+const v3Choices=[...v2Choices,...extendedChoices] as const;
+export type PublicMenuChoice = typeof v3Choices[number];
 const copy = {
   'pt-BR': { body: `Olá! Sou o assistente da ${supportTeamName(undefined, 'pt-BR')}. Sobre qual aplicativo ou serviço você precisa de ajuda? Escolha uma opção ou escreva sua dúvida.`, button: 'Como podemos ajudar?', human: 'Falar com atendente', descriptions: ['Convites digitais interativos, filmes personalizados, temas e orçamentos','Escalas de louvor, repertórios, cifras, tons e confirmação de presença','Portal Hub: acesso à conta, aplicativos, organizações e assinaturas','Não sabe qual opção escolher ou precisa de ajuda? Fale com nossa equipe.'] },
   'en-US': { body: `Hello! I’m the assistant for the ${supportTeamName(undefined, 'en-US')}. Which app or service can I help you with? Select an option or type your question.`, button: 'How can we help?', human: 'Talk to an agent', descriptions: ['Interactive digital invitations, custom films, themes and quotes','Worship schedules, setlists, chords, keys and attendance','Hub portal: account access, apps, organizations and subscriptions','Not sure which option to choose? Our team can help.'] },
@@ -15,21 +18,21 @@ export function connectProductMenu(eventId: string, locale: SupportLocale): {tex
   const c = copy[locale], token = eventId.slice(0,32);
   const rows = choices.map((choice,index) => ({ id: 'cn:' + token + ':' + choice,
     title: SUPPORT_PRODUCTS[choice], description: c.descriptions[index] }));
-  const allRows=[...rows,{id:'cn:'+token+':human',title:c.human,description:c.descriptions[3]}];
+  const allRows=[...rows,{id:'cn:'+token+':human',title:c.human,description:c.descriptions[3]},...extendedChoices.map(choice=>({id:'cn:'+token+':'+choice,title:SUPPORT_PRODUCTS[choice],description:''}))];
   return {text: c.body + '\n\n' + allRows.map((row,index) => (index+1)+'. '+row.title+(row.description?' · '+row.description:'')).join('\n'),
-    interactive:{menuId:'cn-'+token+'-'+locales[locale]+'-v2',body:c.body,listButton:c.button,rows:allRows}};
+    interactive:{menuId:'cn-'+token+'-'+locales[locale]+'-v3',body:c.body,listButton:c.button,rows:allRows}};
 }
 export function parseConnectMenu(messageType: string) {
-  const match = /^cn-menu:cn-([a-f0-9]{32})-(pt|en|es)(-v2)?$/.exec(messageType);
+  const match = /^cn-menu:cn-([a-f0-9]{32})-(pt|en|es)(-v[23])?$/.exec(messageType);
   if (!match) return null;
   const locale:SupportLocale = match[2] === 'en' ? 'en-US' : match[2] === 'es' ? 'es-ES' : 'pt-BR';
-  return {token:match[1],locale,version:match[3] ? 2 : 1};
+  return {token:match[1],locale,version:match[3]==='-v3'?3:match[3]==='-v2'?2:1};
 }
 export function connectMenuChoice(menu: NonNullable<ReturnType<typeof parseConnectMenu>>, value: string, native: boolean): PublicMenuChoice | undefined {
-  if (menu.version !== 2) return undefined;
-  const options = [...choices, 'human'] as const;
+  if (menu.version !== 2 && menu.version !== 3) return undefined;
+  const options = menu.version===3?v3Choices:v2Choices;
   if (native) return options.find(choice => value === 'cn:'+menu.token+':'+choice);
-  const number = /^([1-4])[.)]?$/.exec(value.trim())?.[1];
+  const number = /^(10|[1-9])[.)]?$/.exec(value.trim())?.[1];
   return number ? options[Number(number)-1] : undefined;
 }
 
