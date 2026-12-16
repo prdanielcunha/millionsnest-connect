@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {projectUsageIndicators} from '../core/client/connectUsageAlertView';
+import type {UsageView,UsageMeter} from '../core/client/connectUsageViewModel';
+const view=(consumed:number,available:number,reserved=0,retired=0,id:UsageMeter='messages'):UsageView=>({kind:'ready',asOfMs:1,meters:[{id,granted:100,consumed,available,reserved,retired,availablePercent:available}]});
+assert.deepEqual(projectUsageIndicators({kind:'unavailable'}),[]);
+assert.deepEqual(projectUsageIndicators(view(49,51)),[]);
+for(const level of [50,80,95] as const)assert.deepEqual(projectUsageIndicators(view(level,100-level)),[{id:'messages',level,state:'threshold'}]);
+assert.deepEqual(projectUsageIndicators(view(100,0)),[{id:'messages',level:100,state:'exhausted'}]);
+assert.deepEqual(projectUsageIndicators(view(40,0,60)),[{id:'messages',level:0,state:'unavailable_units'}]);
+assert.deepEqual(projectUsageIndicators(view(80,0,0,20,'reports')),[{id:'reports',level:80,state:'unavailable_units'}]);
+console.log('Usage indicators distinguish actual exhaustion from reservations and retired credits.');
