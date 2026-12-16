@@ -9,6 +9,7 @@ export function pushSupported(): boolean {
     'PushManager' in window && 'Notification' in window;
 }
 export function pushNeedsHomeScreen(): boolean {
+  if(typeof navigator==='undefined'||typeof window==='undefined')return false;
   return (/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) && !window.matchMedia('(display-mode: standalone)').matches &&
     !(navigator as Navigator & { standalone?: boolean }).standalone;
 }
@@ -61,6 +62,12 @@ export class ConnectPushClient {
     const subscription = await registration?.pushManager.getSubscription();
     return subscription ? localDeviceId(subscription.endpoint) : null;
   }
+  async inspectDevice():Promise<{id:string|null;permission:NotificationPermission|'unsupported';hasSubscription:boolean}>{
+    if(!pushSupported())return {id:null,permission:'unsupported',hasSubscription:false};
+    const registration=await navigator.serviceWorker.getRegistration('/');
+    const subscription=await registration?.pushManager.getSubscription();
+    return {id:subscription?await localDeviceId(subscription.endpoint):null,permission:Notification.permission,hasSubscription:!!subscription};
+  }
   async renew(device: PushDeviceView): Promise<boolean> {
     if (!pushSupported() || Notification.permission !== 'granted' || !device.enabled ||
         Date.parse(device.expiresAt) - Date.now() > 7 * 86400000) return false;
@@ -69,7 +76,7 @@ export class ConnectPushClient {
     const subscription = await registration?.pushManager.getSubscription();
     if (!subscription || await localDeviceId(subscription.endpoint) !== device.id || epoch !== pushSessionEpoch) return false;
     await this.request('POST', { deviceId: device.id, subscription: subscription.toJSON() }, 'renew');
-    return true;
+    return epoch===pushSessionEpoch;
   }
   /** Call only from a click, with key preloaded; permission request precedes all awaited work. */
   async enable(publicKey: string, quietStart: number, quietEnd: number, replaceSubscription = false): Promise<void> {
@@ -79,10 +86,14 @@ export class ConnectPushClient {
     const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (permission !== 'granted') throw new Error('PUSH_PERMISSION_DENIED');
     const registration = await navigator.serviceWorker.register('/connect-push-sw.js', { scope: '/', updateViaCache: 'none' });
-    await navigator.serviceWorker.ready;
+    // A stale/installing worker must not leave the activation button spinning forever.
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    try{await Promise.race([navigator.serviceWorker.ready,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('PUSH_WORKER_NOT_READY')),12000);})]);}
+    finally{if(timer!==undefined)clearTimeout(timer);}
     if (epoch !== pushSessionEpoch) throw new Error('PUSH_SESSION_CHANGED');
     let subscription = await registration.pushManager.getSubscription();
-    const bytes = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const normalized=publicKey.replace(/-/g,'+').replace(/_/g,'/');
+    const bytes=Uint8Array.from(atob(normalized.padEnd(Math.ceil(normalized.length/4)*4,'=')),c=>c.charCodeAt(0));
     if (subscription) {
       const previous = subscription.options.applicationServerKey;
       if (replaceSubscription || previous && (new Uint8Array(previous).length !== bytes.length || new Uint8Array(previous).some((b, i) => b !== bytes[i]))) {
