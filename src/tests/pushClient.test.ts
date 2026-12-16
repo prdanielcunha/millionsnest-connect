@@ -36,9 +36,23 @@ try {
   grant!('granted');
   await assert.rejects(() => activating, /PUSH_SESSION_CHANGED/);
   await client.disableThisDevice();
+  const inspection=await client.inspectDevice();
+  assert.equal(inspection.hasSubscription,true);
+  assert.match(inspection.id!,/^[a-f0-9]{64}$/);
+  assert.equal(inspection.permission,'default');
+  const worker=navigator.serviceWorker as unknown as {getRegistration:()=>Promise<unknown>};
+  const getRegistration=worker.getRegistration;
+  worker.getRegistration=async()=>undefined;
+  assert.deepEqual(await client.inspectDevice(),{id:null,permission:'default',hasSubscription:false});
+  worker.getRegistration=getRegistration;
 
 } finally { globalThis.fetch = originalFetch; }
 
+const controls=readFileSync('src/features/notifications/InboxPushControls.tsx','utf8');
+assert(controls.includes('visibilitychange'),'foreground refresh must reconcile browser registration');
+assert(controls.includes('inspection.hasSubscription&&!local'),'orphaned browser subscription must be repairable');
+assert(controls.includes('devicePermission===\'granted\''),'permission must be granted before showing active state');
+assert(controls.includes('refreshEpoch.current===request'),'stale refresh result must be rejected');
 const handlers: Record<string, any> = {}; const shown: any[] = []; const opened: string[] = [];
 const origin = 'https://connect.example';
 const self = { location: { origin }, addEventListener(name: string, handler: any) { handlers[name] = handler; },
