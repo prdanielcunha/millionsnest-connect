@@ -15,6 +15,9 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    await page.getByRole('button',{name:/Contato de teste/}).first().click();
    const timeline=page.locator('[data-inbox-scroll="timeline"]');
    await timeline.getByText('Foto de teste',{exact:true}).last().waitFor();
+   await timeline.getByText('Foto de teste',{exact:true}).last().scrollIntoViewIfNeeded();
+   const imageLoad=timeline.getByRole('button',{name:'foto-fixture.png',exact:true});
+   if(await imageLoad.isVisible()&&await imageLoad.isEnabled())await imageLoad.click();
    await timeline.getByRole('button',{name:'Visualizar na conversa: foto-fixture.png',exact:true}).click();
    const image=page.getByRole('dialog',{name:'Visualizar na conversa: foto-fixture.png'});
    await image.waitFor();
