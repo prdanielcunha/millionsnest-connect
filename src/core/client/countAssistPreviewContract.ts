@@ -19,3 +19,14 @@ export function parseCountAssistPreview(v:unknown,countSessionId:string,expected
  if(new Set(lines.map(l=>l.purpose)).size!==2||(v.status==='review')!==lines.every(l=>l.receiptMethod!==null))return fail() as never;
  return {...base,status:v.status,candidates:{lines}};
 }
+
+export type CountSessionOption={id:string;version:number;serviceLabel:string;serviceDate:string|null};
+export function parseCountSessions(v:unknown,org:string,entity:string):{sessions:CountSessionOption[];limited:boolean}{
+ if(!record(v)||!exact(v,['schemaVersion','organizationId','financeEntityId','sessions','limited'])||v.schemaVersion!==1||v.organizationId!==org||v.financeEntityId!==entity||typeof v.limited!=='boolean'||!Array.isArray(v.sessions)||v.sessions.length>25)throw Error('COUNT_ASSIST_INVALID_RESPONSE');
+ const sessions:CountSessionOption[]=v.sessions.map(s=>{
+  if(!record(s)||!exact(s,['id','version','serviceLabel','serviceDate'])||typeof s.id!=='string'||!/^cnt_[a-f0-9]{24}$/.test(s.id)||typeof s.version!=='number'||!Number.isSafeInteger(s.version)||s.version<1||typeof s.serviceLabel!=='string'||s.serviceLabel.length>120||/[\u0000-\u001f]/.test(s.serviceLabel)||(s.serviceDate!==null&&(typeof s.serviceDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s.serviceDate))))throw Error('COUNT_ASSIST_INVALID_RESPONSE');
+  return {id:s.id,version:s.version,serviceLabel:s.serviceLabel,serviceDate:s.serviceDate as string|null};
+ });
+ if(new Set(sessions.map(s=>s.id)).size!==sessions.length)throw Error('COUNT_ASSIST_INVALID_RESPONSE');
+ return {sessions,limited:v.limited};
+}
