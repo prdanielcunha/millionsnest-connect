@@ -102,6 +102,18 @@ assert.match(english?.kind === 'prompt' ? english.text : '', /next schedule.*Yes
 const spanish = applyMusicDialogue(null, input('Cuál es mi próximo turno?', 'spanish', 'es-ES'), nowMs).decision;
 assert.match(spanish?.kind === 'prompt' ? spanish.text : '', /próximo turno.*Sí o No/);
 
+for (const [question, language, label, confirmation] of [
+  ['Minhas próximas escalas', 'pt-BR', /suas próximas escalas/i, 'sim'],
+  ['What are my upcoming schedules?', 'en-US', /your upcoming schedules/i, 'yes'],
+  ['Cuáles son mis próximos turnos?', 'es-ES', /tus próximos turnos/i, 'sí'],
+] as const) {
+  const result = applyMusicDialogue(null, input(question, 'upcoming-request', language), nowMs);
+  assert.equal(result.decision?.kind, 'prompt', question);
+  assert.match(result.decision?.kind === 'prompt' ? result.decision.text : '', label);
+  const confirmed = applyMusicDialogue(result.state, { ...input(confirmation, 'upcoming-confirm', language), occurredAt: new Date(nowMs + 1000).toISOString() }, nowMs + 1000);
+  assert.deepEqual(confirmed.decision, { kind: 'query', question: 'minhas próximas escalas', locale: language });
+}
+
 const sender = '5543999000000';
 const phoneNumberId = '87940';
 const channelOrg = 'test-connection-org';
