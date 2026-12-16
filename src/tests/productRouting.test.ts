@@ -211,7 +211,7 @@ deliveryUnavailable = false;
   await routing.route([start.event]);
   const menu=menuOutbox.at(-1);
   assert.equal(menu.interactive.rows.length,10);
-  assert.deepEqual(menu.interactive.rows.map((row:any)=>row.title),['Lumévia Studio','MusicScale','MillionsNest','Falar com atendente']);
+  assert.deepEqual(menu.interactive.rows.map((row:any)=>row.title),['Lumévia Studio','MusicScale','MillionsNest','Falar com atendente','NestFinance','NestBalance','NestJourney','NestLocal','NestAffiliate','NestLive']);
   const invalid=await receive('',19,undefined,phone);
   const before=sent.size;
   await routing.route([{...invalid.event,messageType:'interactive',interactiveReply:{id:menu.interactive.rows[3].id,title:'untrusted',parentMessageId:'wrong-parent'}}]);
