@@ -14,6 +14,20 @@ const session={idToken:'fixture-not-a-real-token',expectedOrganizationId:org.id,
 const thread:LiveInboxConversation={schemaVersion:1,organizationId:org.id,conversationId:'fixture-thread',contact:{displayName:'Contato de teste',source:'whatsapp_profile'},status:'in_progress',mode:'human',automationPaused:true,assignedTo:{type:'user',ref:'fixture-user'},openedAt:'2026-12-12T12:00:00Z',updatedAt:'2026-12-13T12:00:00Z',lastEventId:'fixture-last',sourceEventCount:41,lastEvidenceRef:'fixture-evidence',supportContext:{product:'lumevia',source:'whatsapp',topic:'sales'}};
 const message=(n:number):LiveInboxMessage=>({messageId:'fixture-'+n,channel:'whatsapp',direction:n%2?'inbound':'outbound',messageType:'text',body:'Mensagem de teste '+n+' · Histórico de conversa para medir espaço e rolagem.',occurredAt:new Date(Date.UTC(2026,11,13,12,n+5)).toISOString(),deliveryStatus:n%2?'received':'delivered',deliveryUpdatedAt:null});
 const messages=Array.from({length:40},(_,i)=>message(i+1));
+if(new URLSearchParams(location.search).has('attachments')){
+ messages.push({...message(41),messageType:'image',attachment:{filename:'foto-fixture.png'},body:'Foto de teste'});
+ messages.push({...message(42),messageType:'document',attachment:{filename:'documento-fixture.pdf'},body:'Documento de teste'});
+}
+LiveInboxClient.prototype.downloadAttachment=async(_thread,id)=>{
+ if(id==='fixture-41'){
+  const canvas=document.createElement('canvas');canvas.width=32;canvas.height=24;
+  const ctx=canvas.getContext('2d')!;ctx.fillStyle='#2463a0';ctx.fillRect(0,0,32,24);
+  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('fixture image encoding')),'image/png'));
+  return {blob,filename:'foto-fixture.png'};
+ }
+ if(id==='fixture-42')return {blob:new Blob(['%PDF-1.4\n% fixture only\n%%EOF'],{type:'application/pdf'}),filename:'documento-fixture.pdf'};
+ throw Error('fixture attachment not found');
+};
 LiveInboxClient.prototype.getReadiness=async()=>({organizationId:org.id,authoritySource:'fixture',state:'available',durableInboxEnabled:true,storageState:'read_write_confirmed',foundations:[{id:'message_content_store',status:'ready'},{id:'human_reply',status:'ready'}],blockers:[]});
 LiveInboxClient.prototype.listConversationsPage=async()=>({conversations:[thread],nextCursor:null,canSupervise:false});
 LiveInboxClient.prototype.listConversations=async()=>[thread];
