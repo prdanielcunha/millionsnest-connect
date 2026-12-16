@@ -19,7 +19,7 @@ if(new URLSearchParams(location.search).has('attachments')){
  messages.push({...message(42),messageType:'document',attachment:{filename:'documento-fixture.pdf'},body:'Documento de teste'});
 }
 LiveInboxClient.prototype.downloadAttachment=async(_thread,id)=>{
- if(id==='fixture-41')return {blob:new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGZkAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],{type:'image/png'}),filename:'foto-fixture.png'};
+ if(id==='fixture-41')return {blob:new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],{type:'image/png'}),filename:'foto-fixture.png'};
  if(id==='fixture-42')return {blob:new Blob(['%PDF-1.4\n% fixture only\n%%EOF'],{type:'application/pdf'}),filename:'documento-fixture.pdf'};
  throw Error('fixture attachment not found');
 };
