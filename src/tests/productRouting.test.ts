@@ -210,8 +210,8 @@ deliveryUnavailable = false;
   const start=await receive('Olá',18,undefined,phone);
   await routing.route([start.event]);
   const menu=menuOutbox.at(-1);
-  assert.equal(menu.interactive.rows.length,10);
-  assert.deepEqual(menu.interactive.rows.map((row:any)=>row.title),['Lumévia Studio','MusicScale','MillionsNest','Falar com atendente','NestFinance','NestBalance','NestJourney','NestLocal','NestAffiliate','NestLive']);
+  assert.equal(menu.interactive.rows.length,4);
+  assert.deepEqual(menu.interactive.rows.map((row:any)=>row.title),['Lumévia Studio','MusicScale','MillionsNest','Falar com atendente']);
   const invalid=await receive('',19,undefined,phone);
   const before=sent.size;
   await routing.route([{...invalid.event,messageType:'interactive',interactiveReply:{id:menu.interactive.rows[3].id,title:'untrusted',parentMessageId:'wrong-parent'}}]);
@@ -240,11 +240,11 @@ deliveryUnavailable = false;
   const old=await receive('Olá',25,undefined,'obsolete-menu-phone');
   await routing.route([old.event]);
   const oldMenu=menuOutbox.at(-1);
-  oldMenu.messageType=oldMenu.messageType.replace(/-v[23]$/,'');
+  oldMenu.messageType=oldMenu.messageType.replace(/-v2$/,'');
   const stale=await receive('2',26,undefined,'obsolete-menu-phone');
   await routing.route([stale.event]);
   assert.equal((await threads.load(stale.scope))?.supportContext?.product,undefined);
-  assert.match(menuOutbox.at(-1).messageType,/-v3$/);
+  assert.match(menuOutbox.at(-1).messageType,/-v2$/);
   const {connectProductMenu,parseConnectMenu,connectMenuChoice}=await import('../core/routing/connectProductMenu');
   for(const locale of ['pt-BR','en-US','es-ES'] as const){
     const fresh=connectProductMenu('a'.repeat(64),locale);
@@ -252,13 +252,7 @@ deliveryUnavailable = false;
     assert.ok(fresh.interactive.rows.every(row=>row.title.length<=24&&(row.description?.length??0)<=72));
     const parsed=parseConnectMenu('cn-menu:'+fresh.interactive.menuId)!;
     assert.deepEqual(['1','2','3','4'].map(n=>connectMenuChoice(parsed,n,false)),['lumevia','musicscale','hub','human']);
-    assert.deepEqual(['5','6','7','8','9','10'].map(n=>connectMenuChoice(parsed,n,false)),['nestfinance','nestbalance','nestjourney','nestlocal','nestaffiliate','nestlive']);
-    assert.equal(connectMenuChoice(parsed,'11',false),undefined);
-    assert.equal(new Set(fresh.interactive.rows.map(row=>row.id)).size,10);
-    const previous=parseConnectMenu('cn-menu:cn-'+'a'.repeat(32)+'-pt-v2')!;
-    assert.equal(connectMenuChoice(previous,'4',false),'human');
-    assert.equal(connectMenuChoice(previous,'5',false),undefined);
-    assert.equal(connectMenuChoice(previous,'cn:'+'a'.repeat(32)+':nestbalance',true),undefined);
+    assert.equal(connectMenuChoice(parsed,'5',false),undefined);
   }
 }
 {
@@ -267,7 +261,7 @@ deliveryUnavailable = false;
   await routing.route([first.event]);
   const greeting=await receive('Oi',31,undefined,phone);
   await routing.route([greeting.event]);
-  assert.equal(menuOutbox.at(-1).interactive.rows.length,10);
+  assert.equal(menuOutbox.at(-1).interactive.rows.length,4);
   assert.equal(states.get(routingId(greeting.scope.organizationId,greeting.scope.conversationId))?.product,null);
   const next=await receive('2',32,undefined,phone);
   await routing.route([next.event]);
