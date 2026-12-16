@@ -176,7 +176,7 @@ export class WhatsAppProductRouting {
       if (selected && supportAction && supportAction!=='back') {
         const locale=selectedLocale??'pt-BR', context:SupportContext={product:selected,source:'whatsapp',topic:supportAction==='error'?'error':supportAction==='billing'?'billing':supportAction==='access'?'access':'help'};
         if (supportAction==='overview'||supportAction==='access') {
-          const official:Partial<Record<ProductMenuChoice,string>>={musicscale:'https://musicscale.millionsnest.com',nestfinance:'https://nestfinance.millionsnest.com',nestjourney:'https://nestjourney.millionsnest.com',lumevia:'https://lumevia.millionsnest.com',hub:'https://www.millionsnest.com'};
+          const official:Partial<Record<ProductMenuChoice,string>>={musicscale:'https://musicscale.millionsnest.com',nestfinance:'https://nestfinance.millionsnest.com',nestjourney:'https://nestjourney.millionsnest.com',nestbalance:'https://nestbalance.millionsnest.com',lumevia:'https://lumevia.millionsnest.com',hub:'https://www.millionsnest.com'};
           const url=official[selected]??official.hub!;
           const answer=supportAction==='overview'
             ? (Object.hasOwn(CONNECT_PRODUCTS,selected)?publicProductSupportReply(selected as ConnectProduct,'O que é '+SUPPORT_PRODUCTS[selected],locale):publicSupportOverview(selected,locale))??SUPPORT_PRODUCTS[selected]+' · '+url
