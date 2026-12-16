@@ -80,6 +80,7 @@ export function lumeviaInteractiveReply(input: {
   newQuote: boolean;
   catalog: LumeviaCatalog | null;
   recentQuote?: string;
+  welcome?: boolean;
 }) {
   const { text, context, choice, action, active, stale, newQuote, catalog } = input;
   let menu: LumeviaMenu = 'home';
@@ -105,7 +106,7 @@ export function lumeviaInteractiveReply(input: {
         `A partir de *${lumeviaPrice(format, catalog)}* no lançamento. ${product.scope}`,
         'A equipe confirma valor e disponibilidade na proposta.', newQuote ? nextQuoteQuestion : 'Pode contar mais sobre sua ideia ou falar com nossa equipe.'].filter(Boolean).join('\n\n');
     } else {menu=formatMenu(catalog);body='Este formato não está disponível no catálogo atual. Escolha outro ou fale com nossa equipe.';}
-  } else if (newQuote || (context.source==='ad' && !active && (!choice || choice==='menu'))) {
+  } else if (input.welcome || newQuote || (context.source==='ad' && !active && (!choice || choice==='menu'))) {
     menu = 'welcome';
     body = (greeting || 'Oi! Que alegria ter você aqui. Sou o assistente da Equipe Lumévia Studio. Criamos convites cinematográficos personalizados para celebrar histórias especiais.') + '\n\n' + nextQuoteQuestion;
   } else if (choice === 'prices' && catalog) {
