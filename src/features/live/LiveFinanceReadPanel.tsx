@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {LiveCountAssistPanel} from './LiveCountAssistPanel';
 import type { LanguageCode } from '../../types';
 import type { LiveConnectSession } from '../../core/client/liveConnectSession';
 import { listFinanceEntities, readFinancePendingDocuments, readFinanceCertifiedBalance, formatFinanceBalanceCents, type FinanceEntityOption, type FinanceSummary, type FinanceCertifiedBalance } from '../../core/client/liveFinanceReadClient';
@@ -67,6 +68,7 @@ export function LiveFinanceReadPanel({ session, currentLang }: { session: LiveCo
       <p className="text-xs text-[#C8D4DE]">{bt.title}</p>
       {current.balance.state === 'available' ? <><p className="mt-1 text-2xl font-semibold tabular-nums text-[#EEF4F8]">{formatFinanceBalanceCents(current.balance.amountCents,currentLang)}</p><p className="mt-1 text-xs text-[#8093A6]">{bt.hint}</p></> : <p className="mt-1 text-sm text-[#C8D4DE]">{bt.unavailable}</p>}
     </div>}
+    {import.meta.env.VITE_CONNECT_NESTFINANCE_COUNT_ASSIST_PREVIEW_ENABLED==='true'&&current?.selected&&!current.busy&&<LiveCountAssistPanel session={session} entity={current.selected} language={currentLang}/>}
     <a href="https://nestfinance.millionsnest.com" target="_blank" rel="noopener noreferrer" className="connect-focus inline-block text-xs text-[#8FE6F3] underline">{t.open}</a>
   </section>;
 }
