@@ -63,7 +63,7 @@ await ingest.ingest([{ ...event, providerMessageId: 'support-2', timestamp: Stri
 thread = await threads.load(scope); assert.equal(thread?.assignedTo?.ref, 'existing-operator'); assert.equal(thread?.supportContext?.product, 'musicscale'); assert.equal(thread?.mode, 'human');
 assert.equal((await threads.load({ ...scope, organizationId: 'another-org' })), null);
 assert(!(await threads.readEvents(scope)).some(e => JSON.stringify(e).includes('synthetic-caller')), 'no contact PII in routing events');
-console.log('Support intake passed: seven products, six topics, three locales, public fixed-provider redirect, injection/ambiguity rejection, cached GET-only metadata, durable human queue, retries, existing assignee and tenant isolation.');
+console.log('Support intake passed: nine products, six topics, three locales, public fixed-provider redirect, injection/ambiguity rejection, cached GET-only metadata, durable human queue, retries, existing assignee and tenant isolation.');
 
 const salesCaller = 'sales-test-caller';
 const salesScope = { ...scope, conversationId: createConversationIdFromChannelIdentity({ organizationId: scope.organizationId, connectionRef: 'official', channel: 'whatsapp', channelUserId: salesCaller }) };
@@ -327,9 +327,10 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   assert.equal((await activeThreads.load(scope))?.mode,'human');
   const beforeGreeting=menuReplies.length;
   await send('Oi',undefined,'bot-only-customer');
-  assert.equal(menuReplies.length,beforeGreeting,'bare greeting is not consumed by Lumévia');
-  assert.equal((await activeThreads.load(scope))?.mode,'approval');
-  assert.equal((await activeThreads.load(scope))?.supportContext,undefined);
+  assert.equal(menuReplies.length,beforeGreeting+1,'tracked website greeting stays with Lumévia');
+  assert.equal(currentMenu()?.menuId,'welcome');
+  assert.equal(currentMenu()?.rows.length,3);
+  assert.equal((await activeThreads.load(scope))?.supportContext?.source,'website');
   console.log('Lumévia native WhatsApp navigation passed.');
 }
 
@@ -363,16 +364,42 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
   const adContext = (await localThreads.load(adScope))?.supportContext;
   assert.deepEqual(adContext, { product: 'lumevia', source: 'ad', topic: 'sales' });
   assert.match(supportDescription(adContext!, 'pt-BR'), /Lumévia Studio · Anúncio/);
+  assert.deepEqual(replies.at(-1).interactive.rows.map((r:any)=>r.title),['Ver valores','Ver exemplos','Falar com a equipe']);
+  assert.doesNotMatch(replies.at(-1).text,/MusicScale|NestFinance|Millions[Nn]est/);
+  // Repeat greeting without referral metadata: stay with the originating ad.
+  tick=new Date(+tick+2000);
+  const followAd={...adEvt,providerMessageId:'ad-follow-greeting',timestamp:String(+tick/1000),lumeviaAd:undefined,text:'Boa tarde!'};
+  await ingestor.ingest([followAd]);await router.route([followAd]);
+  assert.equal(replies.length,replyCount+2,'one contextual reply, never the ecosystem menu');
+  assert.equal(replies.at(-1).interactive.menuId,'welcome');
+  assert.equal(replies.at(-1).interactive.rows.length,3);
+  assert.doesNotMatch(replies.at(-1).text,/MusicScale|NestFinance|Millions[Nn]est/);
+  assert.deepEqual((await localThreads.load(adScope))?.supportContext,adContext);
+  // An explicit app entry likewise stays with the named product on greetings.
+  const appFrom='synthetic-app-visitor';
+  const appMessage={...event,from:appFrom,providerMessageId:'app-tracked-entry',timestamp:String(+tick/1000),text:'Olá! Preciso de atendimento sobre MusicScale.\n[mn-support:v1:musicscale:app:help]'};
+  await ingestor.ingest([appMessage]);await router.route([appMessage]);
+  const appScope={organizationId:bindings[0].organizationId,conversationId:createConversationIdFromChannelIdentity({organizationId:bindings[0].organizationId,connectionRef:bindings[0].connectionRef,channel:'whatsapp',channelUserId:appFrom})};
+  assert.equal((await localThreads.load(appScope))?.supportContext?.product,'musicscale');
+  assert.equal((await localThreads.load(appScope))?.supportContext?.source,'app');
+  const appReplyCount=replies.length;
+  tick=new Date(+tick+2000);
+  const appGreeting={...appMessage,providerMessageId:'app-tracked-greeting',timestamp:String(+tick/1000),text:'Oi!'};
+  await ingestor.ingest([appGreeting]);await router.route([appGreeting]);
+  assert.equal((await localThreads.load(appScope))?.supportContext?.product,'musicscale');
+  assert.equal((await localThreads.load(appScope))?.supportContext?.source,'app');
+  assert.ok(replies.slice(appReplyCount).every(r=>!r.interactive?.menuId?.startsWith('cn-')||r.interactive.menuId.endsWith('-musicscale')));
+  const beforeMedia=replies.length;
   const caption = { ...adEvt, from: 'synthetic-caption', providerMessageId: 'ad-caption', messageType: 'image', text: undefined, userCaption: 'Quanto custa o convite?', displayBody: 'Quanto custa o convite?' };
   await ingestor.ingest([caption]);
   await router.route([caption]);
-  assert.equal(replies.length, replyCount + 2);
+  assert.equal(replies.length, beforeMedia + 1);
   assert.equal(records.find(record => record.providerMessageId === caption.providerMessageId).messageType, 'image');
   assert.equal(replies.at(-1).interactive.menuId, 'formats');
   const missing = { ...adEvt, from: 'synthetic-ad-without-content', providerMessageId: 'ad-missing', messageType: 'unsupported', text: undefined };
   await ingestor.ingest([missing]);
   await router.route([missing]);
-  assert.equal(replies.length, replyCount + 3);
+  assert.equal(replies.length, beforeMedia + 2);
   assert.match(replies.at(-1).text, /Equipe Lumévia Studio.*Pode reenviar/);
   await send(fullQuote);
   const sc={organizationId:bindings[0].organizationId,conversationId:createConversationIdFromChannelIdentity({organizationId:bindings[0].organizationId,connectionRef:bindings[0].connectionRef,channel:'whatsapp',channelUserId:user})};
@@ -452,3 +479,12 @@ assert.equal(replies.length, beforeCrossApp, 'explicit different product must no
  await assert.rejects(()=>loadLumeviaPublicVideo('casal',async()=>new Response(new Uint8Array([1]),{headers:{'content-type':'video/mp4','content-length':String(LUMEVIA_VIDEO_LIMIT+1)}})));
  console.log('Lumévia commercial draft and bounded public video passed.');
 }
+
+for(const [product,name] of [['nestbalance','NestBalance'],['nestlive','NestLive']] as const){
+ const ctx=additionalPublicSupportContext('Olá, preciso de ajuda com '+name);
+ assert.deepEqual(ctx,{product,source:'whatsapp',topic:'help'});
+ assert.match(supportQueueReply(ctx,'Olá'),new RegExp('Equipe '+name));
+ assert.match(supportResendReply(product,'pt-BR'),new RegExp('Equipe '+name));
+}
+assert.equal(additionalPublicSupportContext('NestBalance e NestFinance'),null);
+assert.equal(parseSupportContext('[mn-support:v1:nestbalance:ad:sales]'),null);

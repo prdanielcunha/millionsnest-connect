@@ -12,7 +12,7 @@ import { requestsScaleHistory } from '../runtime/whatsappScaleHistory';
 import { understandConnectQuestion, questionGuidance, musicScheduleShortcut, requestsWhatsAppLink } from '../runtime/connectQuestionUnderstanding';
 import { CONNECT_PRODUCTS, routingId, type ConnectProduct, type ProductRouteStore } from './productRouting';
 import { parseSupportContext, supportQueueReply, supportResendReply, supportTeamName, SUPPORT_PRODUCTS, publicSupportOverview, type SupportContext } from './supportIntake';
-import { connectProductMenu, isEcosystemNavigation, parseConnectMenu, connectMenuChoice, productSupportMenu, parseProductSupportMenu, productSupportChoice, type ProductMenuChoice, type ProductSupportAction } from './connectProductMenu';
+import { connectProductMenu, isEcosystemNavigation, isBareGreeting, parseConnectMenu, connectMenuChoice, productSupportMenu, parseProductSupportMenu, productSupportChoice, type ProductMenuChoice, type ProductSupportAction } from './connectProductMenu';
 import { lumeviaInteractiveReply } from './lumeviaInteractive';
 import type { WhatsAppInteractive } from '../channels/metaWhatsAppProvider';
 import { publicProductSupportReply } from '../agents/productAgentProfiles';
@@ -100,13 +100,17 @@ export class WhatsAppProductRouting {
         if(closeTap)continue;
       }
       const justReopened=thread.automatedSessionReopenedEvidenceRef===evidenceRef;
+      const trackedGreeting=!justReopened&&event.messageType==='text'&&isBareGreeting(original.body??'')&&!!thread.supportContext&&['ad','website','app','hub'].includes(thread.supportContext.source);
+      // The branded intake owns follow-up greetings from tracked sales leads.
+      // Never interrupt it with a generic app picker or a second queue message.
+      if(trackedGreeting&&(thread.supportContext?.product==='lumevia'||thread.mode==='human'||thread.assignedTo))continue;
       // An unassigned human queue is not a black hole. Preserve the request
       // while offering an explicit, reversible way to end this chat.
       if(event.messageType==='text'&&isEcosystemNavigation(original.body??'')&&thread.mode==='human'&&!thread.assignedTo){
         await send('session-pending-'+id,closeCopy[localeFromText(original.body??'')].pending);
         continue;
       }
-      if(event.messageType==='text' && (isEcosystemNavigation(original.body??'')||justReopened) && thread.mode!=='human' && !thread.assignedTo) {
+      if(!trackedGreeting&&event.messageType==='text' && (isEcosystemNavigation(original.body??'')||justReopened) && thread.mode!=='human' && !thread.assignedTo) {
         const decision=await this.options.routes.decide({...scope,eventId:id,occurredAt:original.occurredAt,text:justReopened?'menu geral':original.body??''},now.getTime(),this.options.originSecret);
         if(!decision||decision.kind!=='clarify')continue;
         if(justReopened)await this.options.routes.resetMusicDialogue?.({...scope,eventId:id,occurredAt:original.occurredAt},now.getTime());
@@ -115,8 +119,8 @@ export class WhatsAppProductRouting {
         continue;
       }
       const ecosystemSelection = event.interactiveReply?.id.startsWith('cn:');
-      let selected: ProductMenuChoice | undefined;
-      let selectedLocale: ReturnType<typeof localeFromText> | undefined;
+      let selected: ProductMenuChoice | undefined=trackedGreeting?thread.supportContext?.product:undefined;
+      let selectedLocale: ReturnType<typeof localeFromText> | undefined=trackedGreeting?localeFromText(original.body??''):undefined;
       let supportAction: ProductSupportAction | undefined;
       let musicHuman = false;
       // A native reply is a public routing choice only. Bind it to the actual
@@ -174,9 +178,9 @@ export class WhatsAppProductRouting {
         continue;
       }
       if (selected && supportAction && supportAction!=='back') {
-        const locale=selectedLocale??'pt-BR', context:SupportContext={product:selected,source:'whatsapp',topic:supportAction==='error'?'error':supportAction==='billing'?'billing':supportAction==='access'?'access':'help'};
+        const locale=selectedLocale??'pt-BR', context:SupportContext={product:selected,source:thread.supportContext?.product===selected?thread.supportContext.source:'whatsapp',topic:supportAction==='error'?'error':supportAction==='billing'?'billing':supportAction==='access'?'access':'help'};
         if (supportAction==='overview'||supportAction==='access') {
-          const official:Partial<Record<ProductMenuChoice,string>>={musicscale:'https://musicscale.millionsnest.com',nestfinance:'https://nestfinance.millionsnest.com',nestjourney:'https://nestjourney.millionsnest.com',lumevia:'https://lumevia.millionsnest.com',hub:'https://www.millionsnest.com'};
+          const official:Partial<Record<ProductMenuChoice,string>>={musicscale:'https://musicscale.millionsnest.com',nestfinance:'https://nestfinance.millionsnest.com',nestjourney:'https://nestjourney.millionsnest.com',nestbalance:'https://nestbalance.millionsnest.com',lumevia:'https://lumevia.millionsnest.com',hub:'https://www.millionsnest.com'};
           const url=official[selected]??official.hub!;
           const answer=supportAction==='overview'
             ? (Object.hasOwn(CONNECT_PRODUCTS,selected)?publicProductSupportReply(selected as ConnectProduct,'O que é '+SUPPORT_PRODUCTS[selected],locale):publicSupportOverview(selected,locale))??SUPPORT_PRODUCTS[selected]+' · '+url
@@ -197,7 +201,7 @@ export class WhatsAppProductRouting {
       }
       if (selected && !Object.hasOwn(CONNECT_PRODUCTS, selected)) {
         const locale = selectedLocale ?? 'pt-BR';
-        const context: SupportContext = { product: selected, source:'whatsapp', topic:'help' };
+        const context: SupportContext = thread.supportContext?.product===selected?thread.supportContext:{ product: selected, source:'whatsapp', topic:'help' };
         if (context) await this.commands.recordSupportContext({...scope,requestId:'wa-20-menu-context-'+id,evidenceRef,supportContext:context});
         if (context.product === 'lumevia' && locale === 'pt-BR' && this.options.registry.size === 1) {
           await this.commands.requestHumanReview({...scope,requestId:'wa-20-menu-review-'+id,evidenceRef,reasonCode:'support_lumevia_help'});
@@ -334,6 +338,20 @@ export class WhatsAppProductRouting {
         'en-US': { human: 'Your {product} request needs human support. It is recorded in this conversation for the team to follow up.' },
         'es-ES': { human: 'Tu solicitud de {product} necesita atención humana. Está registrada en esta conversación para que el equipo la atienda.' },
       };
+      // Acquisition context is a UX hint only, never a grant to domain data.
+      // Ambiguous questions in a tracked app get one focused clarification,
+      // not a fresh ecosystem catalogue. Explicit switch commands above still work.
+      const tracked=thread.supportContext&&['ad','website','app','hub'].includes(thread.supportContext.source)?thread.supportContext:null;
+      if(decision.kind==='clarify'&&tracked){
+        const name=SUPPORT_PRODUCTS[tracked.product];
+        const clarify={
+          'pt-BR':`Só para eu entender direitinho: sua dúvida é sobre ${name}? Pode me contar o que precisa ou dizer se quer falar com a equipe.`,
+          'en-US':`Just to make sure: is your question about ${name}? Tell me what you need or ask to speak with our team.`,
+          'es-ES':`Solo para entenderte bien: ¿tu consulta es sobre ${name}? Cuéntame qué necesitas o pide hablar con el equipo.`,
+        }[locale];
+        if(await send(`product-context-clarify-${id}`,clarify+'\n\n'+supportTeamName(tracked.product,locale)))await this.commands.waitForPerson({...scope,requestId:'wa-20-product-clarify-'+id,evidenceRef,reasonCode:'product_context_clarification_required'});
+        continue;
+      }
       const menu = decision.kind === 'clarify' ? connectProductMenu(id, locale) : null;
       const text = menu?.text ?? labels[locale].human.replace('{product}', CONNECT_PRODUCTS[product!].label) + '\n\n' + supportTeamName(product ?? undefined, locale);
       const delivered = await send(`product-route-${id}`, text, menu?.interactive);

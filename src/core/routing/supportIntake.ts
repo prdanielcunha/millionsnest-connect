@@ -1,5 +1,5 @@
 /** Public, self-reported routing metadata. Never identity, tenant or permission evidence. */
-export const SUPPORT_PRODUCTS = { hub: 'MillionsNest', musicscale: 'MusicScale', nestfinance: 'NestFinance', nestjourney: 'NestJourney', nestlocal: 'NestLocal', nestaffiliate: 'NestAffiliate', lumevia: 'Lumévia Studio' } as const;
+export const SUPPORT_PRODUCTS = { hub: 'MillionsNest', musicscale: 'MusicScale', nestfinance: 'NestFinance', nestjourney: 'NestJourney', nestlocal: 'NestLocal', nestaffiliate: 'NestAffiliate', nestbalance: 'NestBalance', nestlive: 'NestLive', lumevia: 'Lumévia Studio' } as const;
 export const SUPPORT_SOURCES = ['website', 'app', 'hub', 'whatsapp', 'ad'] as const;
 export const SUPPORT_TOPICS = ['help', 'error', 'access', 'billing', 'sales', 'other'] as const;
 export type SupportContext = {
@@ -55,6 +55,8 @@ export function additionalPublicSupportContext(text: string): SupportContext | n
     ['hub', /\b(?:millionsnest(?:\s+hub|\s+connect)?|hub millionsnest)\b/],
     ['nestlocal', /\bnest[ -]?local\b/],
     ['nestaffiliate', /\bnest[ -]?affiliate\b/],
+    ['nestbalance', /\bnest[ -]?balance\b/],
+    ['nestlive', /\bnest[ -]?live\b/],
     ['musicscale', /\bmusic[ -]?scale\b/],
     ['nestfinance', /\bnest[ -]?finance\b/],
     ['nestjourney', /\bnest[ -]?journey\b/],
@@ -62,7 +64,7 @@ export function additionalPublicSupportContext(text: string): SupportContext | n
   ] as const;
   const found = matches.filter(([, pattern]) => pattern.test(clean));
   const product = found[0]?.[0];
-  if (found.length !== 1 || (product !== 'hub' && product !== 'nestlocal' && product !== 'nestaffiliate')) return null;
+  if (found.length !== 1 || (product !== 'hub' && product !== 'nestlocal' && product !== 'nestaffiliate' && product !== 'nestbalance' && product !== 'nestlive')) return null;
   const topic = /\b(?:preco|planos?|orcamento|pricing|price|precio)\b/.test(clean) ? 'sales'
     : /\b(?:cobranca|assinatura|pagamento|billing|subscription|pago)\b/.test(clean) ? 'billing'
     : /\b(?:erro|falha|nao funciona|error|failed)\b/.test(clean) ? 'error'
