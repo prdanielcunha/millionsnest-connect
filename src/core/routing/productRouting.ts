@@ -102,6 +102,7 @@ export type ProductRoutingState = {
   history: Array<{ eventId: string; product: ConnectProduct; occurredAt: string }>;
 };
 export interface ProductRouteStore {
+  advanceFinanceIntake?: import('./nestFinanceIntakeContinuation').FinanceIntakeContinuationStore['advanceFinanceIntake'];
   resetMusicDialogue?(input:{organizationId:string;conversationId:string;eventId:string;occurredAt:string},nowMs:number):Promise<unknown>;
   decide(input: { organizationId: string; conversationId: string; eventId: string; occurredAt: string; text: string }, nowMs: number, originSecret?: string): Promise<ProductRouteDecision | null>;
 }
