@@ -20,6 +20,7 @@ assert.ok(config);
 assert.equal(readInstagramDirectConfig({ ...env, CONNECT_HOMOLOGATION_READ_ONLY: 'true' }), null);
 assert.equal(readInstagramDirectConfig({ ...env, CONNECT_INSTAGRAM_ORGANIZATION_ID: '' }), null);
 assert.equal(createInstagramHumanReplyChannel(env), undefined);
+assert.equal(createInstagramHumanReplyChannel({...env,CONNECT_INSTAGRAM_ACCESS_TOKEN:'mock-token',CONNECT_INSTAGRAM_GRAPH_API_VERSION:'v27.0'}),undefined,'independent outbound opt-in required');
 
 const threads = new InMemoryConnectThreadStore();
 const stored = new Map<string, ConnectMessageContentRecord>();
@@ -88,7 +89,7 @@ try {
 
 let requests = 0;
 const channel = createInstagramHumanReplyChannel({
-  ...env, CONNECT_INSTAGRAM_ACCESS_TOKEN: 'mock-token', CONNECT_INSTAGRAM_GRAPH_API_VERSION: 'v27.0',
+  ...env, CONNECT_INSTAGRAM_REPLY_ENABLED:'true', CONNECT_INSTAGRAM_ACCESS_TOKEN: 'mock-token', CONNECT_INSTAGRAM_GRAPH_API_VERSION: 'v27.0',
 }, async (url, init) => {
   requests++;
   assert.equal(url, 'https://graph.instagram.com/v27.0/111111/messages');
