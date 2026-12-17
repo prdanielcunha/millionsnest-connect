@@ -144,4 +144,18 @@ console.log('--- Running Connect Channel Readiness Tests ---');
   equal(res.body.code, 'CHANNELS_ACCESS_DENIED', 'channel administration denial is explicit');
 }
 
+{
+  const env={CONNECT_INSTAGRAM_DIRECT_ENABLED:'true',CONNECT_INSTAGRAM_ACCOUNT_ID:'123456',CONNECT_INSTAGRAM_ORGANIZATION_ID:'org-1',CONNECT_INSTAGRAM_APP_SECRET:'a'.repeat(32),CONNECT_INSTAGRAM_VERIFY_TOKEN:'b'.repeat(32),CONNECT_INBOX_DURABLE_ENABLED:'true',CONNECT_INBOX_MESSAGE_CONTENT_ENABLED:'true'};
+  const ig=(e:NodeJS.ProcessEnv=env,org='org-1',storage:'read_write_confirmed'|'unknown'='read_write_confirmed')=>evaluateConnectChannelReadiness(e,storage,org).channels.find(c=>c.id==='instagram')!;
+  equal(ig().receiveReady,true,'Instagram signed inbound configured in own org');
+  equal(ig().sendReady,false,'inbound alone never enables Instagram sending');
+  equal(ig(env,'other').configured,false,'foreign organization sees no account configuration');
+  equal(ig(env,'other').receiveReady,false,'foreign organization cannot receive');
+  equal(ig(env,'org-1','unknown').receiveReady,false,'storage gate remains required');
+  equal(ig({...env,CONNECT_HOMOLOGATION_READ_ONLY:'true'}).receiveReady,false,'read-only environment blocks channel');
+  const send={...env,CONNECT_INSTAGRAM_REPLY_ENABLED:'true',CONNECT_INSTAGRAM_ACCESS_TOKEN:'synthetic-token',CONNECT_INSTAGRAM_GRAPH_API_VERSION:'v27.0'};
+  equal(ig(send).sendReady,true,'separate text reply opt-in');
+  equal(ig(send,'other').sendReady,false,'foreign org cannot send');
+  equal(JSON.stringify(ig(send,'other')),JSON.stringify(ig({...env,CONNECT_INSTAGRAM_DIRECT_ENABLED:'false'},'other')),'foreign org cannot infer another tenant activation');
+}
 console.log(`✅ Passed ${passed} / ${total} tests.`);
