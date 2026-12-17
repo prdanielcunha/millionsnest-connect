@@ -39,6 +39,8 @@ function mockRes() {
       {id: 'list', from: '123', type: 'interactive', interactive: {type: 'list_reply', list_reply: {id: 'list-test', title: 'Opção escolhida'}}},
       {id: 'ad-url', from: '123', type: 'unsupported', referral: {source_type: 'ad', source_url: 'https://lumevia.millionsnest.com/#trabalhos'}},
       {id: 'ad-unrelated-url', from: '123', type: 'text', referral: {source_type: 'ad', source_url: 'https://lumevia.millionsnest.com.example.test/'}},
+      {id: 'unknown-format', from: '123', type: 'unknown', errors: [{code: 131051}]},
+      {id: 'temporarily-unavailable', from: '123', type: 'unsupported', errors: [{code: 131060}]},
 
     ],
   }}]}]});
@@ -54,6 +56,9 @@ function mockRes() {
   equal(events[5].kind === 'message' && events[5].interactiveReply, undefined, 'unbound choice does not authorize navigation');
   equal(events[6].kind === 'message' && events[6].lumeviaAd, true, 'official ad destination identifies Lumévia without message text');
   equal(events[7].kind === 'message' && events[7].lumeviaAd, undefined, 'lookalike ad destination does not identify Lumévia');
+  equal(events[8].kind === 'message' && events[8].contentIssue?.code, 131051, 'unknown format is recorded as a provider diagnostic');
+  equal(events[8].kind === 'message' && events[8].text, undefined, 'unknown format never manufactures text');
+  equal(events[9].kind === 'message' && events[9].contentIssue?.code, 131060, 'temporary unavailability remains distinct');
 }
 
 console.log('--- Running Official WhatsApp Adapter Tests ---');

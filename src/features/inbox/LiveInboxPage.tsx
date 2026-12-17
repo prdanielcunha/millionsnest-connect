@@ -488,21 +488,24 @@ const typeLabels: Record<string, [string, string, string]> = {
 const incompleteMessageCopy = {
   'pt-BR': {
     unavailable: 'Mensagem sem conteúdo disponível',
-    unsupported: 'Formato incompatível com a API do WhatsApp',
-    missing: 'O WhatsApp registrou a mensagem, mas o conteúdo não chegou. Se precisar, peça o reenvio.',
-    resend: 'Pedir reenvio',
+    unsupported: 'Conteúdo não recebido do WhatsApp',
+    unsupportedDetail: 'A Meta notificou um formato incompatível sem entregar o conteúdo. Você pode solicitar um reenvio se necessário.',
+    missing: 'O conteúdo da mensagem não está disponível. Você pode solicitar um reenvio se necessário.',
+    resend: 'Preparar pedido de reenvio',
   },
   'en-US': {
     unavailable: 'Message content unavailable',
-    unsupported: 'Format unsupported by the WhatsApp API',
-    missing: 'WhatsApp reported the message, but its content did not come through. Request a resend if needed.',
-    resend: 'Request a resend',
+    unsupported: 'Content not received from WhatsApp',
+    unsupportedDetail: 'Meta reported an unsupported format without delivering its content. You can request a resend if needed.',
+    missing: 'The message content is unavailable. You can request a resend if needed.',
+    resend: 'Prepare resend request',
   },
   'es-ES': {
     unavailable: 'Mensaje sin contenido disponible',
-    unsupported: 'Formato incompatible con la API de WhatsApp',
-    missing: 'WhatsApp registró el mensaje, pero el contenido no llegó. Solicita un reenvío si hace falta.',
-    resend: 'Pedir reenvío',
+    unsupported: 'Contenido no recibido de WhatsApp',
+    unsupportedDetail: 'Meta notificó un formato incompatible sin entregar su contenido. Puedes solicitar un reenvío si hace falta.',
+    missing: 'El contenido del mensaje no está disponible. Puedes solicitar un reenvío si hace falta.',
+    resend: 'Preparar solicitud de reenvío',
   },
 };
 
@@ -513,6 +516,7 @@ function isIncompleteWhatsAppMessage(message: LiveInboxMessage) {
 
 function inboxMessageLabel(message: LiveInboxMessage, lang: LanguageCode) {
   if (message.body && message.body !== '[unsupported]') return message.body;
+  if (isIncompleteWhatsAppMessage(message) && message.contentIssue?.code === 131051) return incompleteMessageCopy[lang].unsupported;
   const labels = Object.hasOwn(typeLabels, message.messageType) ? typeLabels[message.messageType] : undefined;
   if (labels) return labels[lang === 'pt-BR' ? 0 : lang === 'en-US' ? 1 : 2];
   const copy = incompleteMessageCopy[lang];
@@ -1809,7 +1813,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                               </div>
                             )}
                             <div className={`flex ${outbound ? 'justify-end' : 'justify-start'}`}>
-                              <article {...pressActions('message:'+message.messageId,()=>openMessageActions(message.messageId))} data-direction={message.direction} className={`connect-chat-bubble min-w-0 touch-pan-y select-none [-webkit-touch-callout:none] max-w-[94%] rounded-2xl px-3.5 py-2.5 sm:max-w-[82%] ${outbound
+                              <article {...pressActions('message:'+message.messageId,()=>openMessageActions(message.messageId))} data-direction={message.direction} data-content-unavailable={incomplete} className={`connect-chat-bubble min-w-0 touch-pan-y select-none [-webkit-touch-callout:none] max-w-[94%] rounded-2xl px-3.5 py-2.5 sm:max-w-[82%] ${outbound
                                 ? 'rounded-br-md bg-[#423063]'
                                 : incomplete ? 'rounded-bl-md border border-[#F1C77A]/22 bg-[#25241F]'
                                   : 'rounded-bl-md bg-[#192635]'}`}>
@@ -1824,7 +1828,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                 </p>
                                 {incomplete && (
                                   <div className="mt-1 space-y-1.5 text-xs leading-5 text-[#D3C9B4]">
-                                    <p>{incompleteMessageCopy[currentLang].missing}</p>
+                                    <p>{message.contentIssue?.code === 131051 ? incompleteMessageCopy[currentLang].unsupportedDetail : incompleteMessageCopy[currentLang].missing}</p>
                                     {message.contentIssue && (
                                       <p className="text-[10px]">
                                         {[message.contentIssue.originalType, message.contentIssue.code].filter(Boolean).join(' · ')}
@@ -1867,7 +1871,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
 
                 <div className="connect-composer-area max-h-[42%] shrink-0 overflow-y-auto overscroll-contain border-t connect-divider bg-[#191923] p-2 sm:p-3">
                   {humanReplyReady && isOpenConversation(selected) ? (
-                    <div className="mx-auto max-w-3xl">
+                    <div className="connect-composer-shell mx-auto w-full max-w-3xl">
                       {suggestionError?.scopeKey === draftKey && (
                         <div role="alert" className="mb-3 rounded-lg border border-[#FF9AA7]/30 p-3 text-xs text-[#FFD0D5]">
                           {currentLang === 'pt-BR' ? 'Não foi possível gerar uma sugestão agora. Seu rascunho foi preservado. Tente novamente.' : currentLang === 'es-ES' ? 'No se pudo generar una sugerencia. Tu borrador se conserva. Inténtalo de nuevo.' : 'Could not generate a suggestion. Your draft is preserved. Try again.'}

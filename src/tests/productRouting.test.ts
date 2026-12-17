@@ -397,15 +397,19 @@ deliveryUnavailable = false;
   assert.deepEqual(rows.map(x=>x.conversationId),['due']);
 }
 
-for (const [index, messageType, body, media, reason] of [
-  [201, 'unsupported', undefined, undefined, 'whatsapp_content_missing'],
-  [202, 'location', '0, -51.2', undefined, 'whatsapp_content_human_review'],
-  [203, 'reaction', '👍', undefined, undefined],
+for (const [index, messageType, body, media, issue, reason] of [
+  [201, 'unsupported', undefined, undefined, undefined, undefined],
+  [202, 'location', '0, -51.2', undefined, undefined, 'whatsapp_content_human_review'],
+  [203, 'reaction', '👍', undefined, undefined, undefined, undefined],
+  [204, 'unknown', undefined, undefined, 131051, undefined],
+  [205, 'unsupported', '[unsupported]', undefined, 131051, undefined],
+  [206, 'unsupported', undefined, undefined, 131060, 'whatsapp_content_missing'],
+  [207, 'image', undefined, { id: '1234' }, undefined, 'whatsapp_content_human_review'],
 ] as const) {
   const incoming = await receive('', index, undefined, `contact-${index}`);
   const { text: _text, ...base } = incoming.event;
-  const event = { ...base, messageType };
-  stored = { ...stored, messageType, body, media };
+  const event = { ...base, messageType, ...(issue ? { contentIssue: { code: issue } } : {}) };
+  stored = { ...stored, messageType, body, media, contentIssue: event.contentIssue };
   const before = sent.size;
   await routing.route([event]);
   await routing.route([event]);
@@ -413,6 +417,29 @@ for (const [index, messageType, body, media, reason] of [
   assert.equal(thread?.status === 'waiting_team', Boolean(reason), messageType);
   assert.equal(sent.size - before, reason === 'whatsapp_content_missing' ? 1 : 0, messageType);
   if (reason === 'whatsapp_content_missing') assert.match([...sent.values()].at(-1) ?? '', /Pode reenviar/);
+  if (messageType === 'unknown' || issue === 131051) {
+    assert.notEqual(thread?.mode, 'human', 'unsupported diagnostic must not disable routing');
+    const next = await receive('Olá', index + 30, undefined, event.from);
+    await routing.route([next.event]);
+    assert.equal(sent.size, before + 1, 'valid follow-up still receives the usual menu');
+  }
+}
+
+// A signed referral is retained for sales, but an unsupported notification is
+// not an invitation to send a generic message, even if Meta redelivers it.
+{
+  const incoming = await receive('', 250, undefined, 'unsupported-tracked-ad-fixture');
+  const evidenceRef = createMessageEvidenceRef('whatsapp', incoming.event.providerMessageId);
+  await commands.recordSupportContext({...incoming.scope,requestId:'unsupported-ad-context',evidenceRef,supportContext:{product:'lumevia',source:'ad',topic:'sales'}});
+  await commands.requestHumanReview({...incoming.scope,requestId:'unsupported-ad-review',evidenceRef,reasonCode:'support_lumevia_sales'});
+  const event={...incoming.event,messageType:'unknown',text:undefined,lumeviaAd:true as const,contentIssue:{code:131051}};
+  stored={...stored,messageType:'unknown',body:undefined,contentIssue:event.contentIssue};
+  const before=sent.size;
+  await routing.route([event]);
+  await routing.route([event]);
+  assert.equal(sent.size,before,'provider-only ad notice does not send an automatic reply');
+  assert.equal((await threads.load(incoming.scope))?.supportContext?.product,'lumevia');
+  assert.equal((await threads.load(incoming.scope))?.status,'waiting_team','tracked lead remains visible for human review');
 }
 
 // Calendar boundary regression: UTC rollover is not the Sao Paulo weekday rollover.
