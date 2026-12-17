@@ -538,6 +538,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                 productRouting = new WhatsAppProductRouting({
                   registry, routes: musicDialogue, musicDialogueEnabled: true,
                   financeContextualIntakeEnabled: env.CONNECT_NESTFINANCE_CONTEXTUAL_INTAKE_ENABLED === 'true',
+                  financeCountPreview: env.CONNECT_NESTFINANCE_WHATSAPP_COUNT_ADVISORY_ENABLED === 'true' ? async event => whatsappAssistOrchestrator?.previewOwnFinanceCount(event) ?? null : undefined,
                   messages: messageStore, threads: gatedStore, replies: assistReplyService,
                   directory: operatorDirectory, owners, settingsStore, findApprovedAutomatic:(scope,question)=>knowledgeStore.findAutomatic(scope,question), originSecret: env.CONNECT_SUPPORT_ORIGIN_SECRET,
                 });
@@ -550,6 +551,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
               whatsappAssistOrchestrator = new WhatsAppAssistOrchestrator({
                 registry,
                 musicDialogue,
+                financeCountAdvisory: env.CONNECT_NESTFINANCE_WHATSAPP_COUNT_ADVISORY_ENABLED === 'true' && env.CONNECT_NESTFINANCE_COUNT_ASSIST_PREVIEW_ENABLED === 'true' ? {contextProvider:inboxContextProvider,fetchImpl:options.fetchImpl} : undefined,
                 attendance: musicDialogue && env.MUSICSCALE_ORIGIN?.trim()
                   ? new MusicScaleAttendanceHttpTool(env.MUSICSCALE_ORIGIN.trim(),
                     new HubSessionContextHttpProvider({ hubOrigin, fetchImpl: options.fetchImpl }), options.fetchImpl)
