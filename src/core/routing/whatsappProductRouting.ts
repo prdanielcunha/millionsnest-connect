@@ -104,7 +104,7 @@ export class WhatsAppProductRouting {
       // Financial intake precedes generic media fallback and reopened-session menus.
       // Only signed, durably recorded current inbound and same-contact history
       // inform a question; no domain read, amount disclosure or write is allowed.
-      if(this.options.financeContextualIntakeEnabled && !event.lumeviaAd && !event.interactiveReply &&
+      if(this.options.financeContextualIntakeEnabled && !numeric && !event.lumeviaAd && !event.interactiveReply &&
           thread.mode!=='human' && !thread.automationPaused && !thread.assignedTo &&
           (!thread.supportContext || thread.supportContext.product==='nestfinance') &&
           !isEcosystemNavigation(original.body??'') &&
