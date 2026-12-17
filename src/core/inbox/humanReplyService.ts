@@ -2,6 +2,7 @@ import type { WhatsAppMediaUpload } from '../channels/whatsappMedia';
 import {normalizeWhatsAppAttachment} from '../channels/normalizeWhatsAppAttachment';
 import {inboxQueueAllowed} from './inboxAuthority';
 import { createHash } from 'node:crypto';
+import type { TelegramReplyChannel } from '../channels/telegram';
 import type { InstagramHumanReplyChannel } from '../channels/instagramReply';
 import type { WhatsAppProvider } from '../channels/metaWhatsAppProvider';
 import type { WhatsAppConnectionRegistry } from '../channels/whatsappConnectionRegistry';
@@ -33,6 +34,7 @@ export interface HumanReplyServiceOptions {
   threadStore: ConnectThreadStore;
   provider?: WhatsAppProvider;
   instagram?: InstagramHumanReplyChannel;
+  telegram?:TelegramReplyChannel;
   now?: () => Date;
   normalizeAttachment?: typeof normalizeWhatsAppAttachment;
 }
@@ -85,6 +87,7 @@ export class HumanReplyService {
     if(thread.status==='resolved'||thread.status==='archived')throw Error('THREAD_MUST_REOPEN');
     if(thread.assignedTo?.type!=='user'||thread.assignedTo.ref!==input.actorUid)throw Error('THREAD_CLAIM_REQUIRED');
     if(input.conversationId.startsWith('instagram_'))throw Error('INSTAGRAM_TEXT_ONLY');
+    if(input.conversationId.startsWith('telegram_'))throw Error('TELEGRAM_TEXT_ONLY');
     if(input.file.kind==='document')throw Error('WHATSAPP_MEDIA_FORMAT_UNSUPPORTED');
     return (this.options.normalizeAttachment??normalizeWhatsAppAttachment)(input.file);
   }
@@ -125,8 +128,9 @@ export class HumanReplyService {
       conversationId: input.conversationId,
       limit: 200,
     });
-    const channel = input.conversationId.startsWith('instagram_') ? 'instagram' : 'whatsapp';
+    const channel = input.conversationId.startsWith('instagram_') ? 'instagram' : input.conversationId.startsWith('telegram_')?'telegram':'whatsapp';
     if(channel==='instagram'&&(file||reacting||input.replyToMessageId))throw Error('INSTAGRAM_TEXT_ONLY');
+    if(channel==='telegram'&&(file||reacting||input.replyToMessageId))throw Error('TELEGRAM_TEXT_ONLY');
     const latestInbound = [...messages]
       .reverse()
       .find((message) =>
@@ -137,12 +141,15 @@ export class HumanReplyService {
         Boolean(message.recipientRef));
 
     if (!latestInbound?.recipientRef) {
-      throw new Error(channel === 'instagram' ? 'INSTAGRAM_RECIPIENT_CONTEXT_MISSING' : 'WHATSAPP_RECIPIENT_CONTEXT_MISSING');
+      throw new Error(channel.toUpperCase()+'_RECIPIENT_CONTEXT_MISSING');
     }
 
     const provider=this.options.provider;
     const instagram=this.options.instagram;
-    if(channel==='instagram'){
+    const telegram=this.options.telegram;
+    if(channel==='telegram'){
+      if(!telegram||telegram.organizationId!==input.organizationId||telegram.botId!==latestInbound.recipientRef)throw Error('TELEGRAM_CONNECTION_NOT_MAPPED');
+    }else if(channel==='instagram'){
       if(!instagram||instagram.organizationId!==input.organizationId||instagram.accountId!==latestInbound.recipientRef)throw Error('INSTAGRAM_CONNECTION_NOT_MAPPED');
       const age=+this.now()-Date.parse(latestInbound.occurredAt);
       if(!(age>=0&&age<24*60*60_000))throw Error('INSTAGRAM_REPLY_WINDOW_CLOSED');
@@ -196,7 +203,10 @@ export class HumanReplyService {
     try {
       const phoneNumberId = latestInbound.recipientRef;
       const recipientPhone = latestInbound.senderRef;
-      if(channel==='instagram') {
+      if(channel==='telegram'){
+        if(!telegram)throw Error('HUMAN_REPLY_NOT_READY');
+        providerMessageId=(await telegram.sendText({recipientId:recipientPhone,text:text!})).providerMessageId;
+      }else if(channel==='instagram') {
         if(!instagram)throw Error('HUMAN_REPLY_NOT_READY');
         const age=+this.now()-Date.parse(latestInbound.occurredAt);
         if(!(age>=0&&age<24*60*60_000))throw Error('INSTAGRAM_REPLY_WINDOW_CLOSED');

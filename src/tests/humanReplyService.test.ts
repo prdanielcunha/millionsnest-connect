@@ -404,3 +404,27 @@ console.log(`✅ Passed ${passed} / ${total} tests.`);
   await rejects(()=>svc.send({...request,requestId:'ig-expired'}),'INSTAGRAM_REPLY_WINDOW_CLOSED','expired window blocks provider');
   equal(calls,1,'no provider call after expiry');
 }
+
+
+// Telegram private reply uses the canonical actor claim and exact inbound bot/chat binding.
+{
+ const scope={organizationId:'telegram-org',conversationId:'telegram_synthetic'},at=new Date('2026-12-17T11:00:00Z');
+ const store=new InMemoryConnectThreadStore(),commands=new ConnectThreadCommandService(store,()=>at);
+ const content=new MemoryMessageStore(),dispatch=new MemoryDispatchStore();
+ await commands.open({...scope,requestId:'tg-open',evidenceRef:'tg-evidence',channel:'telegram'});
+ await commands.recordPersonReply({...scope,requestId:'tg-in',evidenceRef:'tg-evidence'});
+ await commands.assign({...scope,requestId:'tg-claim',evidenceRef:'tg-evidence',assigneeType:'user',assigneeRef:'operator'});
+ await content.put({...scope,schemaVersion:1,messageId:createProviderMessageIndexId('telegram','111:222:1'),channel:'telegram',direction:'inbound',providerMessageId:'111:222:1',senderRef:'222',recipientRef:'111',messageType:'text',body:'Oi',occurredAt:at.toISOString(),recordedAt:at.toISOString(),deliveryStatus:'received',evidenceRef:'tg-evidence'});
+ let calls=0;
+ const telegram={botId:'111',organizationId:scope.organizationId,async sendText(input:{recipientId:string;text:string}){calls++;equal(input.recipientId,'222','Telegram recipient pinned to inbound chat');return {providerMessageId:'111:222:2'};}};
+ const svc=new HumanReplyService({messageStore:content,dispatchStore:dispatch,threadStore:store,telegram,now:()=>new Date(+at+1000)});
+ const request={...scope,requestId:'tg-reply',text:'Olá!',actorUid:'operator',queueScope:null};
+ await rejects(()=>svc.send({...request,actorUid:'other'}),'THREAD_CLAIM_REQUIRED','Telegram operator claim required');
+ await rejects(()=>svc.send({...request,replyToMessageId:'111:222:1'}),'TELEGRAM_TEXT_ONLY','unsupported quotes blocked');
+ const wrong=new HumanReplyService({messageStore:content,dispatchStore:dispatch,threadStore:store,telegram:{...telegram,botId:'333'},now:()=>at});
+ await rejects(()=>wrong.send(request),'TELEGRAM_CONNECTION_NOT_MAPPED','foreign bot blocked');
+ equal((await svc.send(request)).kind,'sent','Telegram durable text send');
+ equal((await svc.send(request)).kind,'duplicate','Telegram duplicate request converges');
+ equal(calls,1,'one Telegram provider call');
+ equal((await content.getByProviderMessageId({channel:'telegram',providerMessageId:'111:222:2'}))?.body,'Olá!','Telegram persisted outbound text');
+}

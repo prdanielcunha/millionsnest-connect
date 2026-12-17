@@ -6,7 +6,8 @@ import { classifySelectedCommercialQuestion,composeCommercialReply,type Commerci
 import { MyConnectHistoryCard } from './MyConnectHistoryCard';
 import { MyConnectUsageCard } from './MyConnectUsageCard';
 
-const names:Record<string,string>={musicscale:'MusicScale',nestfinance:'NestFinance',nestjourney:'NestJourney'};
+import {organizationUsageAppNames} from '../../core/client/organizationUsageApps';
+const names:Readonly<Record<string,string>>=organizationUsageAppNames;
 const labels={'pt-BR':'Aplicativo','en-US':'App','es-ES':'Aplicación'};
 const dialogueCopy={
  'pt-BR':{title:'Pergunte sobre seus créditos',placeholder:'Ex.: Quantas mensagens ainda tenho?',ask:'Consultar',waiting:'Consultando os créditos…',balance:'Meu saldo',usage:'Meu consumo',packages:'Pacotes e recargas',app:'Aplicativo selecionado'},

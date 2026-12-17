@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import {isOrganizationUsageApp} from '../client/organizationUsageApps';
 import {validateHistory,validHistoryCursor} from '../client/connectUsageHistory';
 import { projectUsageView, type UsageSnapshot } from '../client/connectUsageViewModel';
 export const CONNECT_USAGE_PROXY_PATH='/api/core/usage';
@@ -31,7 +32,7 @@ export function createConnectUsageProxy(options:{hubOrigin:string;fetchImpl?:typ
       Object.keys(body.holder).length!==2||!id(body.holder.ref))
       return error(400,'INVALID_USAGE_SELECTION');
    const kind=body.holder.kind;
-   const organization=options.allowOrganization&&kind==='organization'&&body.appId!=='nestbalance';
+   const organization=options.allowOrganization&&kind==='organization'&&isOrganizationUsageApp(body.appId);
    const nestBalance=options.allowNestBalance&&body.appId==='nestbalance'&&(kind==='personal'||kind==='household');
    if(!organization&&!nestBalance)return error(400,'INVALID_USAGE_SELECTION');
    const controller=new AbortController();

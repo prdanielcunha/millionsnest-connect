@@ -77,6 +77,7 @@ import { createInboxInternalNoteHttpHandler } from '../core/runtime/connectInbox
 import {createInboxKnowledgeHandler} from '../core/runtime/connectInboxKnowledgeHttpHandler';
 import {FirestoreInboxKnowledgeStore} from '../core/inbox/firestoreInboxKnowledgeStore';
 import { WhatsAppInboxIngestor } from '../core/inbox/whatsappInboxIngestor';
+import { readTelegramConfig,createTelegramWebhook,createTelegramReplyChannel } from '../core/channels/telegram';
 import { createInstagramHumanReplyChannel } from '../core/channels/instagramReply';
 import { createInstagramDirectHandlers, readInstagramDirectConfig } from '../core/channels/instagramDirect';
 import { HumanReplyService } from '../core/inbox/humanReplyService';
@@ -165,6 +166,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   let channelReadinessHandler: ReturnType<typeof createConnectChannelReadinessHttpHandler> | null = null;
   const whatsappWebhookVerificationHandler = createWhatsAppWebhookVerificationHandler({ env, logger });
   let whatsappWebhookIngressHandler = createWhatsAppWebhookIngressHandler({ env, logger });
+  let telegramWebhook: ReturnType<typeof createTelegramWebhook> | null = null;
   let instagramDirect: ReturnType<typeof createInstagramDirectHandlers> | null = null;
   let whatsappIngestor: WhatsAppInboxIngestor | null = null;
   let lumeviaPricingStatus: 'disabled' | 'pending' | 'verified' | 'unavailable' = 'disabled';
@@ -330,6 +332,8 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
         : null;
 
       if (messageStore) {
+        const telegramConfig=readTelegramConfig(env);
+        if(telegramConfig)telegramWebhook=createTelegramWebhook(telegramConfig,messageStore,gatedStore);
         const instagramConfig = readInstagramDirectConfig(env);
         if (instagramConfig) instagramDirect = createInstagramDirectHandlers(instagramConfig, messageStore, gatedStore);
         const knowledgeStore=new FirestoreInboxKnowledgeStore({projectId,fetchImpl:options.fetchImpl});
@@ -490,10 +494,12 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
             bindings: parseWhatsAppConnectionBindings(env), provider: officialWhatsAppProvider });
         }
         const instagramReply = createInstagramHumanReplyChannel(env, options.fetchImpl as typeof fetch | undefined);
-        if ((registry && registry.size > 0 && officialWhatsAppProvider) || instagramReply) {
+        const telegramReply=createTelegramReplyChannel(env,options.fetchImpl as typeof fetch|undefined);
+        if ((registry && registry.size > 0 && officialWhatsAppProvider) || instagramReply || telegramReply) {
           humanReplyService = new HumanReplyService({
             registry: registry ?? undefined,
             instagram: instagramReply,
+            telegram:telegramReply,
             messageStore,
             dispatchStore: new FirestoreHumanReplyDispatchStore({
               projectId,
@@ -729,6 +735,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
 
   // Meta webhook signature validation must receive the exact raw request bytes.
   // Keep these routes ahead of the global JSON parser.
+  if(telegramWebhook)app.post('/api/channels/telegram/webhook',express.raw({type:'application/json',limit:'256kb',inflate:false}),telegramWebhook);
   if (instagramDirect) {
     app.get('/api/channels/instagram/webhook', instagramDirect.verify);
     app.post('/api/channels/instagram/webhook', express.raw({ type: 'application/json', limit: '256kb', inflate: false }), instagramDirect.receive);
