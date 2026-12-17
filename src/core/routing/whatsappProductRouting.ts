@@ -84,11 +84,12 @@ export class WhatsAppProductRouting {
       // acquisition context, but do not start a bot exchange or force an
       // unassigned thread into human mode. API-to-API notices can otherwise
       // trigger a reply loop. A later valid message can follow normal routing.
-      // 131060 is a distinct temporary-unavailability case (including first
-      // contact from an ad) and retains the existing resend/handoff fallback.
+      // 131060 is a distinct temporary-unavailability case. A signed ad
+      // entry without a provider code also retains the existing branded
+      // resend fallback, so a real acquisition lead is not left unanswered.
       const providerIssue = original.contentIssue?.code ?? rawEvent.contentIssue?.code;
       if (!hasStoredContent && (providerIssue === 131051 ||
-          (providerIssue === undefined && ['unknown', 'unsupported'].includes(original.messageType)))) continue;
+          (providerIssue === undefined && !event.lumeviaAd && ['unknown', 'unsupported'].includes(original.messageType)))) continue;
       if (event.lumeviaAd && thread.supportContext?.product === 'lumevia' && thread.mode === 'human' && hasStoredContent) continue;
       const closeText=event.messageType==='text'&&isCloseCommand(original.body??'');
       const closeTap=event.interactiveReply?.id.endsWith(':close');

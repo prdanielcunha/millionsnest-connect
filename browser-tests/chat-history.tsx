@@ -15,7 +15,7 @@ const thread:LiveInboxConversation={schemaVersion:1,organizationId:org.id,conver
 const message=(n:number):LiveInboxMessage=>({messageId:'fixture-'+n,channel:'whatsapp',direction:n%2?'inbound':'outbound',messageType:'text',body:'Mensagem de teste '+n+' · Histórico de conversa para medir espaço e rolagem.',occurredAt:new Date(Date.UTC(2026,11,13,12,n+5)).toISOString(),deliveryStatus:n%2?'received':'delivered',deliveryUpdatedAt:null});
 const messages=Array.from({length:40},(_,i)=>message(i+1));
 if(new URLSearchParams(location.search).has('unsupported')){
- messages.push({...message(41),messageType:'unknown',body:undefined,contentIssue:{code:131051}});
+ messages.push({...message(41),messageType:'unknown',body:null,contentIssue:{code:131051}});
 }
 if(new URLSearchParams(location.search).has('attachments')){
  messages.push({...message(41),messageType:'image',attachment:{filename:'foto-fixture.png'},body:'Foto de teste'});
