@@ -77,6 +77,7 @@ import { createInboxInternalNoteHttpHandler } from '../core/runtime/connectInbox
 import {createInboxKnowledgeHandler} from '../core/runtime/connectInboxKnowledgeHttpHandler';
 import {FirestoreInboxKnowledgeStore} from '../core/inbox/firestoreInboxKnowledgeStore';
 import { WhatsAppInboxIngestor } from '../core/inbox/whatsappInboxIngestor';
+import { createInstagramHumanReplyChannel } from '../core/channels/instagramReply';
 import { createInstagramDirectHandlers, readInstagramDirectConfig } from '../core/channels/instagramDirect';
 import { HumanReplyService } from '../core/inbox/humanReplyService';
 import { FirestoreHumanReplyDispatchStore } from '../core/inbox/firestoreHumanReplyDispatchStore';
@@ -488,16 +489,18 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
           supportDraftHandler = createSupportDraftHttpHandler({ contextProvider: inboxContextProvider, secret: env.CONNECT_SUPPORT_ORIGIN_SECRET,
             bindings: parseWhatsAppConnectionBindings(env), provider: officialWhatsAppProvider });
         }
-        if (registry && registry.size > 0 && officialWhatsAppProvider) {
+        const instagramReply = createInstagramHumanReplyChannel(env, options.fetchImpl as typeof fetch | undefined);
+        if ((registry && registry.size > 0 && officialWhatsAppProvider) || instagramReply) {
           humanReplyService = new HumanReplyService({
-            registry,
+            registry: registry ?? undefined,
+            instagram: instagramReply,
             messageStore,
             dispatchStore: new FirestoreHumanReplyDispatchStore({
               projectId,
               fetchImpl: options.fetchImpl,
             }),
             threadStore: gatedStore,
-            provider: officialWhatsAppProvider,
+            provider: officialWhatsAppProvider ?? undefined,
           });
         }
 
