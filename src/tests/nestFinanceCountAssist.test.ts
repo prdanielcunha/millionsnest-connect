@@ -38,3 +38,24 @@ assert.equal((await discover({...discovery,uid:'injected'})).code,400);
 assert.equal(listCalls,0);
 assert.deepEqual((await discover(discovery)).result,listed);
 console.log('Count picker: canonical entity, minimal authorized list and no peer data.');
+
+// Test the actual browser transport as well as the server handlers.
+const {listOwnCountSessions,previewOwnCount}=await import('../core/client/liveFinanceReadClient');
+const session={expectedOrganizationId:body.organizationId,idToken:'synthetic-token'} as import('../core/client/liveConnectSession').LiveConnectSession;
+const controller=new AbortController();
+let clientCalls=0;
+const transport:typeof fetch=async(url,init)=>{
+ clientCalls++;
+ assert.equal(init?.method,'POST');assert.equal(init?.redirect,'error');assert.equal(init?.cache,'no-store');assert.equal(init?.signal,controller.signal);
+ assert.equal((init?.headers as Record<string,string>).Authorization,'Bearer synthetic-token');
+ if(url==='/api/core/tools/nestfinance/count-sessions'){assert.deepEqual(JSON.parse(String(init.body)),discovery);return Response.json(listed);}
+ assert.equal(url,'/api/core/tools/nestfinance/count-assist-preview');assert.deepEqual(JSON.parse(String(init.body)),body);
+ return Response.json({...preview,requestId:'synthetic-request'});
+};
+const selection=await listOwnCountSessions(session,body.financeEntityId,controller.signal,transport);
+assert.deepEqual(selection.sessions,listed.sessions);
+assert.deepEqual(await previewOwnCount(session,body.financeEntityId,selection.sessions[0],body.text,'pt-BR',controller.signal,transport),preview);
+await assert.rejects(()=>previewOwnCount(session,body.financeEntityId,selection.sessions[0],body.text,'pt-BR',controller.signal,async()=>new Response('{}',{status:409})),/COUNT_SESSION_CHANGED/);
+await assert.rejects(()=>listOwnCountSessions(session,body.financeEntityId,controller.signal,async()=>Response.json({...listed,financeEntityId:'foreign'})));
+controller.abort();await assert.rejects(()=>listOwnCountSessions(session,body.financeEntityId,controller.signal,transport));assert.equal(clientCalls,2);
+console.log('Count client: actual scoped request/response, stale revision and abort tests passed.');

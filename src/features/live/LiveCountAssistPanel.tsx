@@ -8,12 +8,12 @@ const copy={
  'en-US':{title:'Assist · My count',hint:'Choose a pending count you participate in. Enter only the amounts you verified.',load:'Find my counts',select:'Select count',none:'No pending counts available.',limited:'Limited list. See other sessions in NestFinance.',input:'Describe tithes and offerings',placeholder:'E.g. 300 in tithes and 200 in offerings, cash.',preview:'Prepare preview',busy:'Checking…',error:'Unable to check. Refresh counts and try again.',stale:'The count changed. Find your sessions again.',review:'Review preview. Nothing has been posted or confirmed.',tithe:'Tithes',offering:'Offerings',cash:'Cash',pix:'Pix',unknown:'To confirm',native:'Finish in NestFinance',untitled:'Count'},
  'es-ES':{title:'Assist · Mi conteo',hint:'Selecciona un conteo pendiente en el que participas. Indica solo los importes que verificaste.',load:'Buscar mis conteos',select:'Seleccionar conteo',none:'No hay conteos pendientes disponibles.',limited:'Lista limitada. Consulta otras sesiones en NestFinance.',input:'Describe diezmos y ofrendas',placeholder:'Ej.: 300 de diezmos y 200 de ofrendas, en efectivo.',preview:'Preparar vista previa',busy:'Consultando…',error:'No se pudo consultar. Actualiza los conteos e inténtalo otra vez.',stale:'El conteo cambió. Busca tus sesiones otra vez.',review:'Vista previa para revisión. No se registró ni confirmó nada.',tithe:'Diezmos',offering:'Ofrendas',cash:'Efectivo',pix:'Pix',unknown:'Por confirmar',native:'Terminar en NestFinance',untitled:'Conteo'},
 } as const;
-type State={session:LiveConnectSession;entity:string;items:CountSessionOption[];loaded:boolean;limited:boolean;selected:string;text:string;busy:boolean;error:string;preview:CountAssistPreview|null};
+type State={session:LiveConnectSession;entity:string;language:LanguageCode;items:CountSessionOption[];loaded:boolean;limited:boolean;selected:string;text:string;busy:boolean;error:string;preview:CountAssistPreview|null};
 export function LiveCountAssistPanel({session,entity,language}:{session:LiveConnectSession;entity:string;language:LanguageCode}){
  const t=copy[language],seq=useRef(0),request=useRef<AbortController|null>(null);
  const [state,setState]=useState<State|null>(null);
- const initial=():State=>({session,entity,items:[],loaded:false,limited:false,selected:'',text:'',busy:false,error:'',preview:null});
- const current=state?.session===session&&state.entity===entity?state:initial();
+ const initial=():State=>({session,entity,language,items:[],loaded:false,limited:false,selected:'',text:'',busy:false,error:'',preview:null});
+ const current=state?.session===session&&state.entity===entity&&state.language===language?state:initial();
  useEffect(()=>()=>{seq.current++;request.current?.abort();},[session,entity,language]);
  const run=async(mode:'list'|'preview')=>{
   if(current.busy)return;
