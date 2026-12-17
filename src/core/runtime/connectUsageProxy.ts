@@ -62,7 +62,7 @@ export function createConnectUsageProxy(options:{hubOrigin:string;fetchImpl?:typ
        return res.status(200).json({success:true,selection:{appId:body.appId,holder:{kind,ref:body.holder.ref}},scope:{walletId:scope.walletId,actorRef:scope.actorRef,appId:scope.appId},validUntilMs:deadline});
      }
      const snapshot=payload.snapshot;
-     if(payload.success!==true||!snapshot||snapshot.scope?.appId!==body.appId||
+     if(!record(payload)||Object.keys(payload).length!==2||!Object.hasOwn(payload,'snapshot')||payload.success!==true||!snapshot||snapshot.scope?.appId!==body.appId||
         projectUsageView(snapshot,snapshot.scope,now()).kind!=='ready')return error(503,'USAGE_UNAVAILABLE');
      // Return the Hub payload only. Client still must bind to independently
      // resolved scope and must not use this snapshot as dispatch permission.
