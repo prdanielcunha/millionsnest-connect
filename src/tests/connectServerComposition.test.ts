@@ -112,6 +112,9 @@ for(const mode of ['off','missing-origin','foreign-origin','ready'] as const){
     if(calls===1)return new Response(JSON.stringify({success:false,code:'PRIVATE_UPSTREAM_DETAIL'}),{status:403});
     const count={granted:10,available:7,reserved:1,consumed:2,retired:0};
     const snapshot={schemaVersion:1,scope:{walletId:'synthetic-wallet',actorRef:'synthetic-actor',appId:calls===3?'nestfinance':'nestjourney'},asOfMs:Date.now()-100,validUntilMs:Date.now()+10000,meters:{messages:count,voiceReplies:count,sttSeconds:count,images:count,pdfPages:count}};
+    if(calls===4)return Response.json({success:true,snapshot:{...snapshot,privateMetadata:'synthetic-private'}});
+    if(calls===5)return Response.json({success:true,snapshot,privateMetadata:'synthetic-private'});
+    if(calls===6)return Response.json({success:true,snapshot:{...snapshot,validUntilMs:snapshot.asOfMs+60001}});
     return new Response(JSON.stringify({success:true,snapshot}),{status:200});
   }});
   const server=app.listen(0,'127.0.0.1');
@@ -132,7 +135,12 @@ for(const mode of ['off','missing-origin','foreign-origin','ready'] as const){
       checkEqual(ready.status,200,'successful authenticated Hub balance forwarded');
       checkEqual((await ready.json() as any).snapshot.meters.messages.available,7,'exact Hub balance preserved');
       checkEqual((await request(valid)).status,503,'mismatched app response rejected');
-      checkEqual(calls,3,'no automatic proxy retries');
+      for(const label of ['extra snapshot metadata','extra envelope metadata','excessive snapshot lifetime']){
+        const bad=await request(valid);
+        checkEqual(bad.status,503,label+' rejected');
+        checkEqual((await bad.json() as any).code,'USAGE_UNAVAILABLE','only generic error crosses proxy');
+      }
+      checkEqual(calls,6,'no automatic proxy retries');
     }else{
       checkEqual((await request(valid)).status,404,'usage route off or invalid origin');
       checkEqual(calls,0,'disabled usage never calls Hub');
