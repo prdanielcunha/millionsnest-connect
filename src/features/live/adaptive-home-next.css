@@ -99,3 +99,8 @@
 [data-connect-theme=light] .cn-summary{background:linear-gradient(130deg,#63439b,#403064);color:white}
 @media(max-width:600px){.cn-day{gap:15px;padding-inline:2px}.cn-day-header h1{font-size:27px}.cn-overview{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:6px}.cn-summary{min-height:112px;padding:12px;border-radius:16px}.cn-summary strong{font-size:38px}.cn-summary p{font-size:.72rem}.cn-metric{padding:10px 7px;border-radius:13px}.cn-metric strong{font-size:24px}.cn-work{gap:10px}.cn-spotlight{padding:14px;gap:10px}.cn-filters{gap:4px}.cn-filters button{padding-inline:10px;font-size:.76rem}.cn-person h3{font-size:17px}.cn-spotlight-reason{font-size:.78rem}.cn-primary,.cn-secondary{font-size:.78rem;min-height:44px}.cn-task-main{min-height:60px}}
 @media(max-width:340px){.cn-spotlight-actions{grid-template-columns:1fr}.cn-metric span{font-size:9px}}
+
+/* Keep context visible on desktop, but make it on-demand in the compact home. */
+.cn-context-dismiss{display:none;margin-left:auto;min-width:44px;min-height:44px;border-radius:10px;font-size:24px;color:var(--cn-ink)}
+@media(max-width:900px){.cn-context[data-expanded=false]{display:none}.cn-context-dismiss{display:grid;place-items:center}}
+@media(max-width:600px){.cn-home-apps{display:flex;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-inline:contain;padding:2px 2px 6px;gap:8px}.cn-home-apps>button{min-width:min(220px,85%);flex:0 0 auto;scroll-snap-align:start}.cn-home-apps>button:focus-visible{outline-offset:-2px}}
