@@ -120,7 +120,7 @@ export function createConnectChannelReadinessHttpHandler(
       };
     }
 
-    const readiness: ConnectChannelReadiness = evaluateConnectChannelReadiness(env, storage.state);
+    const readiness: ConnectChannelReadiness = evaluateConnectChannelReadiness(env, storage.state, requestedOrganizationId);
 
     let coexistence: 'active'|'not_active'|'unknown'|'unmapped'|undefined;
     if(req.query.checkCoexistence==='1'){
