@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveConnectSession } from '../../core/client/liveConnectSession';
 import type { LanguageCode } from '../../types';
-import { ConnectPushClient, pushNeedsHomeScreen, pushSupported, type PushDeviceStatus } from '../../core/client/connectPushClient';
+import { ConnectPushClient, pushNeedsHomeScreen, pushSupported, pushDeviceActions, type PushDeviceStatus } from '../../core/client/connectPushClient';
 
 const copy = {
   'pt-BR': { title: 'Avisos no celular', enable: 'Ativar neste dispositivo', disable: 'Desativar neste dispositivo', devices: 'Dispositivos', revoke: 'Remover', start: 'Silenciar a partir de', end: 'Voltar a avisar às', hint: 'O aviso oculta o conteúdo. Silêncio e Não Perturbe do aparelho podem impedir alertas.', install: 'No iPhone/iPad, adicione o Connect à Tela de Início pelo Safari e abra o aplicativo instalado.', unsupported: 'Este navegador não permite notificações em segundo plano.', denied: 'Permissão negada. Revise as notificações nas configurações do aparelho.', failure: 'Não foi possível atualizar os avisos. Sua Inbox continua funcionando.', success: 'Dispositivo registrado. Envie um teste para conferir o recebimento.' },
@@ -77,7 +77,8 @@ export function InboxPushControls({ session, language, expanded = false }: { ses
   const local = status?.devices.find(device => device.id === deviceId && device.enabled);
   const scheduleChanged = local && (start !== local.quietStart || end !== local.quietEnd);
   const permissionDenied = supported && (devicePermission==='denied'||Notification.permission==='denied');
-  const active=!!local&&!needsRepair&&!permissionDenied&&devicePermission==='granted'&&status?.operatorEligible!==false&&!checking;
+  const actions=pushDeviceActions({registered:!!local,needsRepair,permission:permissionDenied?'denied':devicePermission,operatorEligible:status?.operatorEligible!==false,scheduleChanged:!!scheduleChanged,busy:busy||checking});
+  const active=actions.active&&!checking;
   const refreshLabel=language==='pt-BR'?'Verificar dispositivo':language==='es-ES'?'Verificar dispositivo':'Check device';
   const run = async (action: () => Promise<void>, successNotice: string, refresh = false) => {
     if(actionPending.current||checking)return;
@@ -120,11 +121,11 @@ export function InboxPushControls({ session, language, expanded = false }: { ses
     {status?.publicKey && supported && !install && <>
       <p className="mt-3 font-semibold">{active ? diagnostic.active : diagnostic.inactive}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button" disabled={busy || checking || permissionDenied || Boolean(local && !needsRepair && !scheduleChanged)} className="connect-focus min-h-10 rounded-lg bg-[#362B4B] px-3 font-semibold text-[#DCD0FF] disabled:opacity-50"
+        <button type="button" disabled={!actions.canEnable} className="connect-focus min-h-10 rounded-lg bg-[#362B4B] px-3 font-semibold text-[#DCD0FF] disabled:opacity-50"
           onClick={() => void run(() => client.enable(status.publicKey, start, end, needsRepair), t.success, true)}>
-          {needsRepair ? diagnostic.repair : local ? diagnostic.save : t.enable}
+          {needsRepair || local && !active ? diagnostic.repair : local ? diagnostic.save : t.enable}
         </button>
-        {local && !needsRepair && <button type="button" disabled={busy || checking || permissionDenied} className="connect-focus min-h-10 rounded-lg border border-[#51456A] px-3 disabled:opacity-50"
+        {local && !needsRepair && <button type="button" disabled={!actions.canTest} className="connect-focus min-h-10 rounded-lg border border-[#51456A] px-3 disabled:opacity-50"
           onClick={() => void run(() => client.test(local.id, language), diagnostic.sent)}>{diagnostic.send}</button>}
         {deviceId && <button type="button" disabled={busy||checking} className="connect-focus min-h-10 rounded-lg px-3 disabled:opacity-50"
           onClick={() => void run(() => client.disableThisDevice(), '', true)}>{t.disable}</button>}

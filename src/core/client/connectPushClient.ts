@@ -3,6 +3,12 @@ import { freshConnectToken, type LiveConnectSession } from './liveConnectSession
 export type InboxUnreadMarkers = Record<string, { eventId: string; evidenceRef: string }>;
 export type PushDeviceStatus = { publicKey: string; devices: PushDeviceView[]; deliveryMode?: 'test' | 'live'; operatorEligible?: boolean };
 export type PushDeviceView = { id: string; enabled: boolean; expiresAt: string; quietStart: number; quietEnd: number; timeZone: string };
+/** A retained browser subscription alone is not evidence of usable push. */
+export function pushDeviceActions(input:{registered:boolean;needsRepair:boolean;permission:NotificationPermission|'unsupported';operatorEligible:boolean;scheduleChanged:boolean;busy:boolean}){
+  const active=input.registered&&!input.needsRepair&&input.permission==='granted'&&input.operatorEligible;
+  const canEnable=!input.busy&&input.operatorEligible&&(input.permission==='default'||input.permission==='granted')&&(!active||input.scheduleChanged);
+  return {active,canEnable,canTest:active&&!input.busy};
+}
 let pushSessionEpoch = 0;
 export function pushSupported(): boolean {
   return typeof window !== 'undefined' && typeof navigator !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator &&
