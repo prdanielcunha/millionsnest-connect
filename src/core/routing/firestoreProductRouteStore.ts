@@ -2,9 +2,11 @@ import { GoogleMetadataAccessTokenProvider, type ConnectRuntimeAccessTokenProvid
 import { applyProductRoute, routingId, type ProductRouteStore, type ProductRoutingState } from './productRouting';
 import { applyMusicDialogue, attachNative, type MusicDialogueInput, type MusicDialogueState, type WhatsAppMusicDialogueStore } from '../runtime/whatsappMusicDialogue';
 
+import {applyFinanceIntake,financeIntakeDialogueId,type FinanceIntakeUpdate,type FinanceIntakeState,type FinanceIntakeContinuationStore} from './nestFinanceIntakeContinuation';
+
 type RouteScope = { organizationId: string; conversationId: string };
 type RoutingDocument = { updateTime: string; fields: { recordJson: { stringValue: string } } };
-export class FirestoreProductRouteStore implements ProductRouteStore, WhatsAppMusicDialogueStore {
+export class FirestoreProductRouteStore implements ProductRouteStore, WhatsAppMusicDialogueStore, FinanceIntakeContinuationStore {
   private readonly base: string;
   private readonly token: ConnectRuntimeAccessTokenProvider;
   constructor(projectId: string, private readonly fetchImpl: typeof fetch = fetch, token?: ConnectRuntimeAccessTokenProvider) {
@@ -17,6 +19,10 @@ export class FirestoreProductRouteStore implements ProductRouteStore, WhatsAppMu
       const applied = applyProductRoute(state as ProductRoutingState | null, input, nowMs, originSecret);
       return { ...applied, expiresAt: nowMs + 90 * 86400000 };
     });
+  }
+
+  async advanceFinanceIntake(input:FinanceIntakeUpdate,nowMs:number){
+    return this.update(input,financeIntakeDialogueId(input),state=>applyFinanceIntake(state as FinanceIntakeState|null,input,nowMs));
   }
 
   async resetMusicDialogue(input:Pick<MusicDialogueInput,'organizationId'|'conversationId'|'eventId'|'occurredAt'>,nowMs:number){
