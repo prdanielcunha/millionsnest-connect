@@ -1,3 +1,5 @@
+import { readInstagramDirectConfig } from './instagramDirect';
+import { createInstagramHumanReplyChannel } from './instagramReply';
 import { hasWhatsAppConnectionBindings } from './whatsappConnectionRegistry';
 import { isWhatsAppHumanReplyConfigured } from './metaWhatsAppProvider';
 import type { ConnectRuntimeFirestoreState } from '../runtime/firestoreRuntimeReadiness';
@@ -31,6 +33,7 @@ function present(env: NodeJS.ProcessEnv, key: string): boolean {
 export function evaluateConnectChannelReadiness(
   env: NodeJS.ProcessEnv,
   storageState: ConnectRuntimeFirestoreState,
+  organizationId?: string,
 ): ConnectChannelReadiness {
   const inAppConfigured = present(env, 'MILLIONSNEST_HUB_ORIGIN') && present(env, 'MUSICSCALE_ORIGIN');
 
@@ -83,6 +86,19 @@ export function evaluateConnectChannelReadiness(
     connectionBindingReady &&
     humanReplyConfigured;
 
+  // Configuration readiness is not external Meta authorization or delivery proof.
+  // A foreign organization must not learn whether another account is bound.
+  const igConfig=readInstagramDirectConfig(env);
+  const instagramConfigured=!!organizationId&&igConfig?.organizationId===organizationId;
+  const instagramReceiveReady=instagramConfigured&&durableInboxEnabled&&messageContentEnabled&&storageReady;
+  const instagramSendReady=instagramReceiveReady&&createInstagramHumanReplyChannel(env)?.organizationId===organizationId;
+  const instagramBlockers:string[]=[];
+  if(!instagramConfigured)instagramBlockers.push('instagram_binding_required');
+  if(!durableInboxEnabled)instagramBlockers.push('durable_inbox_disabled');
+  if(!messageContentEnabled)instagramBlockers.push('message_content_store_not_mounted');
+  if(!storageReady)instagramBlockers.push('durable_storage_not_ready');
+  if(instagramConfigured&&!instagramSendReady)instagramBlockers.push('instagram_reply_not_ready');
+
   return {
     storageState,
     channels: [
@@ -115,13 +131,13 @@ export function evaluateConnectChannelReadiness(
       },
       {
         id: 'instagram',
-        name: 'Instagram',
-        status: 'planned',
-        configured: false,
-        receiveReady: false,
-        sendReady: false,
-        blockers: ['adapter_not_implemented'],
-        capabilities: [],
+        name: 'Instagram Direct',
+        status: instagramReceiveReady ? 'active' : 'blocked',
+        configured: instagramConfigured,
+        receiveReady: instagramReceiveReady,
+        sendReady: instagramSendReady,
+        blockers: instagramBlockers,
+        capabilities: ['official_webhook_contract','signature_validation','tenant_pinned_ingestion','durable_message_content','operator_text_reply'],
       },
       {
         id: 'telegram',
