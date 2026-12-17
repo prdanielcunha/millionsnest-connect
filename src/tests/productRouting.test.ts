@@ -469,3 +469,39 @@ for (const [index, messageType, body, media, reason] of [
   assert.equal((await threads.load(choice.scope))?.supportContext?.product,'musicscale');
   assert.ok(!replies.some(id=>id.startsWith('finance-context-')),'numeric menu choice must not produce a finance question');
 }
+
+
+// Integration: an actual intake prompt binds a later yes to its provider ID,
+// with no domain mutation and no response to a different contact's context.
+{
+  const {applyFinanceIntake}=await import('../core/routing/nestFinanceIntakeContinuation');
+  type FinanceState=import('../core/routing/nestFinanceIntakeContinuation').FinanceIntakeState;
+  const dialogue=new Map<string,FinanceState>();
+  const history: any[]=[];
+  const replies:{id:string;text:string}[]=[];
+  const financeRoutes:ProductRouteStore={...routes,async advanceFinanceIntake(input,at){
+    const key=routingId(input.organizationId,input.conversationId);
+    const result=applyFinanceIntake(dialogue.get(key)??null,input,at);
+    dialogue.set(key,result.state);
+    return result.decision;
+  }};
+  const financeRouter=new WhatsAppProductRouting({registry,routes:financeRoutes,threads,now:()=>clock,financeContextualIntakeEnabled:true,
+    messages:{async getByProviderMessageId(){return stored;},async listConversation(scope){return history.filter(m=>m.organizationId===scope.organizationId&&m.conversationId===scope.conversationId);}} as unknown as ConnectMessageContentStore,
+    replies:{async send(i){const providerMessageId='provider-'+i.requestId;replies.push({id:i.requestId,text:i.text});history.push({...i,providerMessageId,channel:'whatsapp',direction:'outbound',senderRef:i.phoneNumberId,recipientRef:i.recipientPhone,deliveryStatus:'sent',messageType:'text',body:i.text,occurredAt:clock.toISOString()});return {kind:'sent',providerMessageId,messageId:'id'};}},
+    directory:{async list(){return [];},async verify(){return false;}},
+  });
+  const phone='finance-continuation-fixture';
+  const first=await receive('Contagem de dízimos e ofertas',310,undefined,phone);
+  stored={...stored,channel:'whatsapp',recipientRef:'phone',providerMessageId:first.event.providerMessageId,messageType:'text'};
+  await financeRouter.route([first.event]);
+  assert.match(replies.at(-1)!.text,/conferir a contagem/);
+  assert.equal((await threads.load(first.scope))?.supportContext?.product,'nestfinance');
+  const key=routingId(first.scope.organizationId,first.scope.conversationId);
+  assert.equal(dialogue.get(key)?.pending.length,1);
+  const answer=await receive('sim',311,undefined,phone);
+  stored={...stored,channel:'whatsapp',recipientRef:'phone',providerMessageId:answer.event.providerMessageId,messageType:'text'};
+  await financeRouter.route([answer.event]);
+  assert.match(replies.at(-1)!.text,/sessão autorizada/);
+  assert.equal(dialogue.get(key)?.pending.length,0);
+  assert.ok(replies.at(-1)!.id.startsWith('finance-continuation-'));
+}
