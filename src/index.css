@@ -577,3 +577,28 @@ select {
  .connect-composer-area{padding:4px 9px}
  .connect-chat-history{padding-block:10px}
 }
+
+/* Desktop inbox: size controls against the actual conversation pane (which
+   changes when the navigation is expanded), not the full browser width. */
+@media(min-width:768px){
+ .connect-chat-header{container:connect-chat-header / inline-size;min-width:0}
+ .connect-chat-header-row{width:100%;box-sizing:border-box}
+ .connect-chat-context-trigger,.connect-chat-tools-trigger{flex:none}
+ .connect-chat-context-trigger svg,.connect-chat-tools-trigger svg{flex:none}
+ .connect-composer-area{container:connect-composer / inline-size;min-width:0}
+ .connect-composer-shell{max-width:880px}
+ .connect-chat-history{scrollbar-gutter:stable}
+ .connect-live-inbox .connect-chat-bubble[data-content-unavailable=true]{max-width:min(92%,460px);padding:10px 13px}
+ .connect-chat-bubble[data-content-unavailable=true] .connect-chat-message-text{font-size:14px;line-height:1.4}
+}
+@container connect-chat-header (max-width:640px){
+ .connect-chat-header-row{gap:5px;padding-inline:9px}
+ .connect-chat-context-trigger,.connect-chat-tools-trigger{width:42px;min-height:42px;padding:0;justify-content:center}
+ .connect-chat-context-trigger>span,.connect-chat-tools-trigger>span{display:none}
+}
+@container connect-composer (max-width:520px){
+ .connect-chat-send-row{gap:4px}
+ .connect-chat-send-row>div:last-child{gap:4px}
+ .connect-chat-ai-label,.connect-chat-send-label{display:none!important}
+ .connect-chat-send-row .connect-send-action{width:42px;height:40px;padding:0;flex:none}
+}
