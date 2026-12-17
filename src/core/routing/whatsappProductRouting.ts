@@ -31,6 +31,7 @@ export class WhatsAppProductRouting {
     settingsStore?: ProductAgentSettingsStore;
     findApprovedAutomatic?: (scope:{organizationId:string;product:string},question:string)=>Promise<InboxKnowledgeEntry|null>;
     originSecret?: string; now?: () => Date; musicDialogueEnabled?: boolean; financeContextualIntakeEnabled?: boolean;
+    financeCountPreview?: (event:Extract<WhatsAppNormalizedEvent,{kind:'message'}>)=>Promise<string|null>;
   }) { this.commands = new ConnectThreadCommandService(options.threads, options.now); }
   async route(events: WhatsAppNormalizedEvent[]): Promise<WhatsAppNormalizedEvent[]> {
     const pass: WhatsAppNormalizedEvent[] = [];
@@ -145,6 +146,23 @@ export class WhatsAppProductRouting {
           }
         }catch{/* Fail closed to existing routing, never fabricate recognition. */}
         if(question){
+          // An explicitly described count may receive an authoritative preview
+          // of the sender's own assigned session. Never use a filename/history
+          // as amounts, and never submit from this advisory path.
+          if(question.intent==='count'&&question.source==='current'&&this.options.financeCountPreview&&
+            (original.messageType==='text'||original.messageType==='audio'&&rawEvent.messageType==='audio'&&rawEvent.text)){
+            let preview:string|null=null;
+            try{preview=await this.options.financeCountPreview({...rawEvent,text:original.messageType==='text'?original.body:rawEvent.text});}catch{/* fall back to topic clarification */}
+            if(preview){
+              const fresh=await this.options.threads.load(scope);
+              if(fresh?.lastEvidenceRef!==evidenceRef||fresh.mode==='human'||fresh.assignedTo||['resolved','archived'].includes(fresh.status))continue;
+              if(await send('finance-own-count-preview-'+id,preview)){
+                await this.commands.recordSupportContext({...scope,requestId:'wa-20-finance-context-'+id,evidenceRef,supportContext:{product:'nestfinance',source:thread.supportContext?.source??'whatsapp',topic:'help'}});
+                await this.commands.waitForPerson({...scope,requestId:'wa-20-finance-preview-'+id,evidenceRef,reasonCode:'finance_count_advisory_review_required'});
+              }
+              continue;
+            }
+          }
           const latest=await this.options.threads.load(scope);
           if(latest?.lastEvidenceRef!==evidenceRef||latest.mode==='human'||latest.assignedTo||['resolved','archived'].includes(latest.status))continue;
           let promptProviderId='';

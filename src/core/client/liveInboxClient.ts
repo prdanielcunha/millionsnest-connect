@@ -13,6 +13,7 @@ export type LiveInboxReadiness = {
   state: 'available' | 'controlled' | 'blocked';
   durableInboxEnabled: boolean;
   internalNotesEnabled?: boolean;
+  instagramReplyReady?: boolean;
   storageState: 'read_write_confirmed' | 'read_only' | 'denied_or_missing' | 'unknown';
   foundations: Array<{
     id:

@@ -7,7 +7,7 @@ import {
   buildFirstContactMessage,
   isSafeJourneyReturnUrl,
   resolveJourneyFollowupId,
-  refreshAuthorizedJourneyFollowup,
+  refreshAuthorizedJourneyFollowup, sameJourneyRecipient,
   type NestJourneyFollowupContext,
 } from './journeyFollowup';
 
@@ -214,7 +214,7 @@ export function JourneyFollowupConnectPage({
         idToken:session.idToken,
       });
       // A changed recipient requires human re-review. Do not silently redirect.
-      if(fresh.person.phone!==context.person.phone||
+      if(!sameJourneyRecipient(context,fresh)||
         !normalizeWhatsAppPhone(fresh.person.phone))
         throw new Error('RECIPIENT_CHANGED_OR_INVALID');
       if(action==='copy'){

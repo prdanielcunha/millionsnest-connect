@@ -3,7 +3,7 @@ import {
   buildFirstContactMessage,
   isSafeJourneyReturnUrl,
   resolveJourneyFollowupId,
-  refreshAuthorizedJourneyFollowup,
+  refreshAuthorizedJourneyFollowup, sameJourneyRecipient,
 } from '../features/journey/journeyFollowup';
 
 let passed=0;
@@ -65,5 +65,13 @@ async function testFreshJourneyAuthorization(){
     });
   }catch{mismatch=true}
   equal(mismatch,true,'a mismatched tenant blocks action');
+  equal(sameJourneyRecipient(ctx,ctx),true,'same recipient and care scope allowed');
+  equal(sameJourneyRecipient(ctx,{...ctx,person:{...ctx.person,name:'Changed person'}}),false,'same phone with changed person requires review');
+  equal(sameJourneyRecipient(ctx,{...ctx,followup:{...ctx.followup,careRequestId:'other-care'}}),false,'changed care task requires review');
+  equal(sameJourneyRecipient(ctx,{...ctx,followup:{...ctx.followup,congregationId:'other-unit'}}),false,'changed congregation requires review');
+  for(const returnTo of ['https://evil.example/followup-runtime?followup=followup-1','https://nestjourney.millionsnest.com:444/followup-runtime?followup=followup-1','https://nestjourney.millionsnest.com/followup-runtime?followup=other','https://nestjourney.millionsnest.com/followup-runtime?followup=followup-1&followup=other']){
+    let blocked=false;try{await refreshAuthorizedJourneyFollowup({organizationId:'org-a',followupId:'followup-1',idToken:'test-id-token',fetchImpl:async()=>Response.json({...allowed,returnTo})});}catch{blocked=true;}
+    equal(blocked,true,'untrusted or mismatched return URL blocks fresh action');
+  }
 }
 await testFreshJourneyAuthorization();

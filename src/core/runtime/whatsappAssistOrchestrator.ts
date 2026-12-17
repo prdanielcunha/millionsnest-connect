@@ -248,6 +248,9 @@ function supportedForWhatsApp(intent: ConnectCoreIntent): boolean {
     intent === 'get_next_schedule_chart';
 }
 
+import {previewWhatsAppOwnCount,isOwnCountTextCandidate} from './whatsappFinanceCountAdvisory';
+import type {CanonicalContextProvider} from './connectCore';
+
 export class WhatsAppAssistOrchestrator {
   private readonly now: () => Date;
 
@@ -265,6 +268,7 @@ export class WhatsAppAssistOrchestrator {
     musicDialogue?: WhatsAppMusicDialogueStore;
     scaleHistory?: MusicScaleHistoryHttpTool;
     attendance?: MusicScaleAttendanceHttpTool;
+    financeCountAdvisory?: { contextProvider:CanonicalContextProvider; fetchImpl?:typeof fetch };
     voice?: { download: (phoneNumberId: string, mediaId: string) => Promise<Buffer>; transcribe: (audio: Buffer) => Promise<string> };
     responseGuard?: (event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>) => Promise<boolean>;
     resumeGuard?: (event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>) => Promise<boolean>;
@@ -275,6 +279,27 @@ export class WhatsAppAssistOrchestrator {
     };
   }) {
     this.now = options.now ?? (() => new Date());
+  }
+
+  /** Advisory only. The router must have identified this as a current
+   * finance count request; linked Hub identity is revalidated on every call.
+   * Do not expose other counters, or authorize a submission here. */
+  async previewOwnFinanceCount(event:InboundMessage):Promise<string|null>{
+    if(!this.options.financeCountAdvisory||!isOwnCountTextCandidate(event.text))return null;
+    const evidence=await this.verifyMessage(event);
+    if(!evidence)return null;
+    try{
+      const authorized=await this.resolveLinkedSession(evidence.connection.organizationId,this.channelIdentity(event));
+      if(!authorized)return null;
+      const locale=localeFromText(event.text);
+      const result=await previewWhatsAppOwnCount(this.options.financeCountAdvisory,{idToken:authorized.idToken,actorUid:authorized.session.userId,organizationId:authorized.session.organizationId,text:event.text,locale:locale==='en-US'?'en':locale==='es-ES'?'es':'pt-BR'});
+      if(result.kind!=='preview'||result.preview.status==='restate')return null;
+      // Fresh thread guard after network calls, before returning any amounts.
+      if(this.options.responseGuard&&!await this.options.responseGuard(event))return null;
+      const label=[result.entityLabel,result.serviceLabel,result.serviceDate].filter(Boolean).join(' · ');
+      const end=locale==='en-US'?'Review only. Nothing has been submitted. Confirm in your authorized NestFinance session:':locale==='es-ES'?'Solo revisión. No se ha registrado nada. Confirma en tu sesión autorizada de NestFinance:':'Somente uma prévia da sua contagem. Nada foi registrado. Confirme na sua sessão autorizada do NestFinance:';
+      return label+'\n\n'+result.preview.prompt+'\n\n'+end+' https://nestfinance.millionsnest.com';
+    }catch{return null;}
   }
 
   async prepareVoiceEvents(events: WhatsAppNormalizedEvent[]): Promise<WhatsAppNormalizedEvent[]> {

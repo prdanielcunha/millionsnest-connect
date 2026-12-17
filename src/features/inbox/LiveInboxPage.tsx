@@ -674,9 +674,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     (item) => item.id === 'message_content_store' && item.status === 'ready',
   ) ?? false;
   const internalNotesEnabled = readiness?.internalNotesEnabled === true;
-  const humanReplyReady = readiness?.foundations.some(
+  const instagramSelected=selectedId.startsWith('instagram_');
+  const humanReplyReady = instagramSelected ? readiness?.instagramReplyReady === true : (readiness?.foundations.some(
     (item) => item.id === 'human_reply' && item.status === 'ready',
-  ) ?? false;
+  ) ?? false);
 
   const load = async () => {
     const sequence = ++loadSequenceRef.current;
@@ -930,10 +931,11 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const expectedTimelineScope = selected ? inboxTimelineScope(session.expectedOrganizationId,session.context.user.uid,selected.conversationId) : '';
   const timelineReady = Boolean(expectedTimelineScope) && timelineScope.current === expectedTimelineScope;
   const selectedAttachment = attachment?.scope === draftKey ? attachment : null;
-  const activeQuote=quote?.scope===draftKey?quote.message:null;
+  const activeQuote=!instagramSelected&&quote?.scope===draftKey?quote.message:null;
   const displayedMessages=messages.filter(message=>(!galleryOnly||Boolean(message.attachment))&&(!historyQuery.trim()||inboxMessageLabel(message,currentLang).toLocaleLowerCase(currentLang).includes(historyQuery.trim().toLocaleLowerCase(currentLang))));
   const msgText={reply:currentLang==='pt-BR'?'Responder':currentLang==='es-ES'?'Responder':'Reply',copy:currentLang==='pt-BR'?'Copiar':currentLang==='es-ES'?'Copiar':'Copy',react:currentLang==='pt-BR'?'Reagir':currentLang==='es-ES'?'Reaccionar':'React',search:currentLang==='pt-BR'?'Buscar nesta conversa':currentLang==='es-ES'?'Buscar en conversación':'Search conversation',gallery:currentLang==='pt-BR'?'Mídias e arquivos':currentLang==='es-ES'?'Medios y archivos':'Media and files',cancel:currentLang==='pt-BR'?'Cancelar resposta':currentLang==='es-ES'?'Cancelar respuesta':'Cancel reply'};
   const chooseAttachment = (file: File) => {
+    if(instagramSelected)return;
     const format=whatsappAttachmentSource(file.type,file.name);
     if(!format||!file.size){setError(mediaCopy.invalid);return;}
     if(file.size>format.maxBytes){setError(currentLang==='pt-BR'?`Arquivo acima do limite de ${format.maxBytes/1024/1024} MB.`:currentLang==='es-ES'?`El archivo supera ${format.maxBytes/1024/1024} MB.`:`File exceeds ${format.maxBytes/1024/1024} MB.`);return;}
@@ -1024,6 +1026,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   }, [messages, selectedId]);
 
   const selectReplyTarget=(message:LiveInboxMessage)=>{
+    if(instagramSelected)return;
     invalidateSuggestion();
     setQuote({scope:draftKey,message});
     setMessageMenu('');
@@ -1921,7 +1924,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           setDrafts(current=>({...current,[draftKey]:next}));
                         }}/>
                         <div className="connect-chat-send-row mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[#302E40] pt-2">
-                          <label className="connect-focus relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg text-[#D8CCFA] hover:bg-white/[0.06] focus-within:ring-2 focus-within:ring-[#B49AFF]" title={mediaCopy.attach}>
+                          {!instagramSelected&&<><label className="connect-focus relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg text-[#D8CCFA] hover:bg-white/[0.06] focus-within:ring-2 focus-within:ring-[#B49AFF]" title={mediaCopy.attach}>
                             <Paperclip size={17} aria-hidden="true" />
                             <input type="file" aria-label={mediaCopy.attach} disabled={replySending || recordingScope === draftKey}
                               accept={whatsappAttachmentAccept} className="absolute inset-0 cursor-pointer opacity-0"
@@ -1933,7 +1936,8 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           </label>
                           <InboxAudioRecorder key={draftKey} lang={currentLang} disabled={replySending || Boolean(selectedAttachment)}
                             onRecording={active => setRecordingScope(current => active ? draftKey : current === draftKey ? '' : current)}
-                            onFile={file => { if (selectedScopeRef.current === draftKey) chooseAttachment(file); }} />
+                            onFile={file => { if (selectedScopeRef.current === draftKey) chooseAttachment(file); }} /></>}
+                          {instagramSelected&&<span className="text-xs opacity-75">{currentLang==='pt-BR'?'Instagram Direct · resposta de texto':currentLang==='es-ES'?'Instagram Direct · respuesta de texto':'Instagram Direct · text reply'}</span>}
                           <div className="ml-auto flex items-center gap-2">
                             <button
                               type="button"
@@ -2059,7 +2063,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                                   {canManage&&message.direction==='outbound'&&message.messageType==='text'&&message.body&&['sent','delivered','read'].includes(message.deliveryStatus)&&selected.supportContext&&<button type="button" onClick={()=>{setKnowledgeOpen({scope:draftKey,sourceId:message.messageId});closeActionMenu();}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#DCD0FF]"><Sparkles size={16}/>{currentLang==='pt-BR'?'Salvar como conhecimento':currentLang==='es-ES'?'Guardar como conocimiento':'Save as knowledge'}</button>}
                                   {message.body&&<button type="button" onClick={()=>{setCopyRange({start:0,end:0});setCopyFeedback('');setSelectMessageText(true);}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><MessageSquareText size={16}/>{currentLang==='pt-BR'?'Selecionar trecho':currentLang==='es-ES'?'Seleccionar fragmento':'Select text'}</button>}
                                   {message.body&&<button type="button" onClick={()=>{closeActionMenu();void navigator.clipboard.writeText(message.body!).then(()=>{setNotice(currentLang==='pt-BR'?'Mensagem copiada.':currentLang==='es-ES'?'Mensaje copiado.':'Message copied.');}).catch(()=>setError('CLIPBOARD_UNAVAILABLE'));}} className="connect-focus flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Copy size={16}/>{msgText.copy}</button>}
-                                  {message.direction==='outbound'&&message.messageType==='text'&&canManage&&humanReplyReady&&isOpenConversation(selected)&&!['failed','queued'].includes(message.deliveryStatus)&&<button type="button" disabled={replySending||Boolean(selectedAttachment)} onClick={()=>{selectReplyTarget(message);replyInputRef.current?.focus();}} className="connect-focus flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Reply size={16}/>{currentLang==='pt-BR'?'Enviar correção em nova mensagem':currentLang==='es-ES'?'Enviar corrección en otro mensaje':'Send correction as new message'}</button>}
+                                  {message.channel==='whatsapp'&&message.direction==='outbound'&&message.messageType==='text'&&canManage&&humanReplyReady&&isOpenConversation(selected)&&!['failed','queued'].includes(message.deliveryStatus)&&<button type="button" disabled={replySending||Boolean(selectedAttachment)} onClick={()=>{selectReplyTarget(message);replyInputRef.current?.focus();}} className="connect-focus flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-sm text-[#EAF4F8] hover:bg-white/10"><Reply size={16}/>{currentLang==='pt-BR'?'Enviar correção em nova mensagem':currentLang==='es-ES'?'Enviar corrección en otro mensaje':'Send correction as new message'}</button>}
                                 
               {message.direction==='outbound'&&<p className="border-t border-[#344B5D] pt-3 text-xs leading-5 text-[#C2BED0]">{currentLang==='pt-BR'?'A API oficial do WhatsApp não permite editar ou excluir uma mensagem já enviada para todos.':currentLang==='es-ES'?'La API oficial de WhatsApp no permite editar ni eliminar mensajes enviados para todos.':'The official WhatsApp API cannot edit or delete sent messages for everyone.'}</p>}
             </div>;})()}
