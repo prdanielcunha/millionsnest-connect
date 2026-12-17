@@ -131,6 +131,7 @@ function topicFor(question: string, locale: MusicDialogueLocale, understanding: 
   const copy = alternatives[locale];
   const song = resolveConnectSongRequest(question);
   const scope = understanding.scheduleScope;
+  if (scope === 'upcoming') return { 'pt-BR': 'suas próximas escalas', 'en-US': 'your upcoming schedules', 'es-ES': 'tus próximos turnos' }[locale];
   let day = '';
   if (scope === 'today' || scope === 'tomorrow') {
     day = { 'pt-BR': ['hoje', 'amanhã'], 'en-US': ['today', 'tomorrow'], 'es-ES': ['hoy', 'mañana'] }[locale][scope === 'today' ? 0 : 1];
@@ -158,6 +159,7 @@ const weekdays = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', '
 
 function confirmedQuery(question: string, understanding: ReturnType<typeof understandConnectQuestion>): string {
   const scope = understanding.scheduleScope;
+  if (scope === 'upcoming') return 'minhas próximas escalas';
   let day = '';
   if (scope === 'today') day = 'hoje';
   else if (scope === 'tomorrow') day = 'amanhã';

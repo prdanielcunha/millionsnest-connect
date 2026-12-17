@@ -55,7 +55,11 @@ export function understandConnectQuestion(text: string, conversational = false):
   const q = normalizeQuestion(text);
   const has = (pattern: RegExp) => pattern.test(q);
   const song = conversational ? resolveConnectSongRequest(text) : null;
-  const schedule = has(/\b(escalas?|escalad[oa]s?|schedule|scheduled|turno)\b/);
+  const schedule = has(/\b(escalas?|escalad[oa]s?|schedules?|scheduled|turnos?)\b/);
+  // Explicit personal plural only; never interpret a request for another member or a whole team as personal.
+  const upcomingPersonal = conversational && (
+    /^(?:(?:quais (?:sao )?|quando (?:sao )?|(?:me )?(?:mostra|mostre|manda|mande|lista|liste) |lista das )?(?:as )?minhas proximas escalas|(?:what are |show me |list )?my (?:next|upcoming) schedules|(?:cuales son |muestra(?:me)? |lista )?mis proximos turnos)[ .!?]*$/.test(q)
+  );
   const personalPerformance = has(/\b(quando|when|cuando)\b.*\b(tocar|cantar|servir|ministrar|playing|play|sing|serve|toco|canto)\b/);
   const repertoire = has(/\b(repertorio|repertoire|setlist|musicas|songs|canciones)\b/);
   const chart = has(/\b(cifras?|acordes|chords|chart)\b/);
@@ -88,6 +92,7 @@ export function understandConnectQuestion(text: string, conversational = false):
     return { intent: 'unknown', clarification: 'scope' };
   }
   if (song) return { intent: 'get_next_schedule_repertoire', scheduleScope };
+  if (upcomingPersonal && !scheduleScope) return { intent: 'get_next_schedule', scheduleScope: 'upcoming' };
   if (conversational && schedule && !scheduleScope &&
       !has(/\b(proxim[oa]|next|quando|when|estou|tenho|scheduled|playing|estoy|vem|que vem|coming)\b/) &&
       !repertoire && !presence && !chart) {
@@ -107,9 +112,9 @@ export function questionGuidance(kind: QuestionUnderstanding['clarification'], l
   const language = locale.startsWith('en') ? 'en' : locale.startsWith('es') ? 'es' : 'pt';
   if (conversational && kind === 'scope') {
     return {
-      pt: 'Posso consultar suas próprias escalas de um dia por vez. Escreva “minha próxima escala”, “escala de hoje”, o dia da semana ou a data completa.',
-      en: 'I can check your own schedules for one day at a time. Ask for your next schedule, today’s schedule, a weekday or a full date.',
-      es: 'Puedo consultar tus propios turnos de un día a la vez. Pide el próximo turno, el de hoy, un día de la semana o una fecha completa.',
+      pt: 'Posso consultar suas próprias escalas. Escreva “minhas próximas escalas”, “escala de hoje”, o dia da semana ou a data completa.',
+      en: 'I can check your own next schedule, upcoming schedules, today’s schedule, a weekday or a full date.',
+      es: 'Puedo consultar tus propios turnos. Pide tus próximos turnos, el de hoy, un día de la semana o una fecha completa.',
     }[language];
   }
   const messages = {
