@@ -2,6 +2,7 @@ import type { WhatsAppMediaUpload } from '../channels/whatsappMedia';
 import {normalizeWhatsAppAttachment} from '../channels/normalizeWhatsAppAttachment';
 import {inboxQueueAllowed} from './inboxAuthority';
 import { createHash } from 'node:crypto';
+import type { InstagramHumanReplyChannel } from '../channels/instagramReply';
 import type { WhatsAppProvider } from '../channels/metaWhatsAppProvider';
 import type { WhatsAppConnectionRegistry } from '../channels/whatsappConnectionRegistry';
 import {
@@ -26,11 +27,12 @@ export type HumanReplyResult = {
 };
 
 export interface HumanReplyServiceOptions {
-  registry: WhatsAppConnectionRegistry;
+  registry?: WhatsAppConnectionRegistry;
   messageStore: ConnectMessageContentStore;
   dispatchStore: HumanReplyDispatchStore;
   threadStore: ConnectThreadStore;
-  provider: WhatsAppProvider;
+  provider?: WhatsAppProvider;
+  instagram?: InstagramHumanReplyChannel;
   now?: () => Date;
   normalizeAttachment?: typeof normalizeWhatsAppAttachment;
 }
@@ -82,6 +84,7 @@ export class HumanReplyService {
     if(!thread||thread.organizationId!==input.organizationId||!inboxQueueAllowed(input.queueScope,thread.supportContext?.product))throw Error('THREAD_NOT_FOUND');
     if(thread.status==='resolved'||thread.status==='archived')throw Error('THREAD_MUST_REOPEN');
     if(thread.assignedTo?.type!=='user'||thread.assignedTo.ref!==input.actorUid)throw Error('THREAD_CLAIM_REQUIRED');
+    if(input.conversationId.startsWith('instagram_'))throw Error('INSTAGRAM_TEXT_ONLY');
     if(input.file.kind==='document')throw Error('WHATSAPP_MEDIA_FORMAT_UNSUPPORTED');
     return (this.options.normalizeAttachment??normalizeWhatsAppAttachment)(input.file);
   }
@@ -122,21 +125,30 @@ export class HumanReplyService {
       conversationId: input.conversationId,
       limit: 200,
     });
+    const channel = input.conversationId.startsWith('instagram_') ? 'instagram' : 'whatsapp';
+    if(channel==='instagram'&&(file||reacting||input.replyToMessageId))throw Error('INSTAGRAM_TEXT_ONLY');
     const latestInbound = [...messages]
       .reverse()
       .find((message) =>
-        message.channel === 'whatsapp' &&
+        message.channel === channel &&
+        message.organizationId === input.organizationId && message.conversationId === input.conversationId &&
         message.direction === 'inbound' &&
         Boolean(message.senderRef) &&
         Boolean(message.recipientRef));
 
     if (!latestInbound?.recipientRef) {
-      throw new Error('WHATSAPP_RECIPIENT_CONTEXT_MISSING');
+      throw new Error(channel === 'instagram' ? 'INSTAGRAM_RECIPIENT_CONTEXT_MISSING' : 'WHATSAPP_RECIPIENT_CONTEXT_MISSING');
     }
 
-    const binding = this.options.registry.resolve(latestInbound.recipientRef);
-    if (!binding || binding.organizationId !== input.organizationId) {
-      throw new Error('WHATSAPP_CONNECTION_NOT_MAPPED');
+    const provider=this.options.provider;
+    const instagram=this.options.instagram;
+    if(channel==='instagram'){
+      if(!instagram||instagram.organizationId!==input.organizationId||instagram.accountId!==latestInbound.recipientRef)throw Error('INSTAGRAM_CONNECTION_NOT_MAPPED');
+      const age=+this.now()-Date.parse(latestInbound.occurredAt);
+      if(!(age>=0&&age<24*60*60_000))throw Error('INSTAGRAM_REPLY_WINDOW_CLOSED');
+    }else{
+      const binding=this.options.registry?.resolve(latestInbound.recipientRef);
+      if(!provider||!binding||binding.organizationId!==input.organizationId)throw Error('WHATSAPP_CONNECTION_NOT_MAPPED');
     }
 
     let targetProviderId:string|undefined;
@@ -163,7 +175,7 @@ export class HumanReplyService {
         return {
           kind: 'duplicate',
           conversationId: input.conversationId,
-          messageId: createProviderMessageIndexId('whatsapp', existing.providerMessageId),
+          messageId: createProviderMessageIndexId(channel, existing.providerMessageId),
           providerMessageId: existing.providerMessageId,
           deliveryStatus: 'sent',
         };
@@ -184,17 +196,23 @@ export class HumanReplyService {
     try {
       const phoneNumberId = latestInbound.recipientRef;
       const recipientPhone = latestInbound.senderRef;
-      if (file) {
-        if (!this.options.provider.uploadMedia || !this.options.provider.sendMedia) throw new Error('WHATSAPP_MEDIA_UPLOAD_UNAVAILABLE');
-        mediaId = await this.options.provider.uploadMedia(phoneNumberId, file);
-        const result = await this.options.provider.sendMedia({ phoneNumberId, recipientPhone, mediaId, file });
+      if(channel==='instagram') {
+        if(!instagram)throw Error('HUMAN_REPLY_NOT_READY');
+        const age=+this.now()-Date.parse(latestInbound.occurredAt);
+        if(!(age>=0&&age<24*60*60_000))throw Error('INSTAGRAM_REPLY_WINDOW_CLOSED');
+        providerMessageId=(await instagram.sendText({recipientId:recipientPhone,text:text!})).providerMessageId;
+      } else if (!provider)throw Error('HUMAN_REPLY_NOT_READY');
+      else if (file) {
+        if (!provider.uploadMedia || !provider.sendMedia) throw new Error('WHATSAPP_MEDIA_UPLOAD_UNAVAILABLE');
+        mediaId = await provider.uploadMedia(phoneNumberId, file);
+        const result = await provider.sendMedia({ phoneNumberId, recipientPhone, mediaId, file });
         providerMessageId = result.providerMessageId;
       } else if(reacting) {
-        if(!this.options.provider.sendReaction||!targetProviderId)throw new Error('WHATSAPP_REACTION_UNAVAILABLE');
-        const result=await this.options.provider.sendReaction({phoneNumberId,recipientPhone,targetProviderId,emoji:input.reaction!});
+        if(!provider.sendReaction||!targetProviderId)throw new Error('WHATSAPP_REACTION_UNAVAILABLE');
+        const result=await provider.sendReaction({phoneNumberId,recipientPhone,targetProviderId,emoji:input.reaction!});
         providerMessageId=result.providerMessageId;
       } else {
-        const result = await this.options.provider.sendText({ phoneNumberId, recipientPhone, text: text!, ...(targetProviderId ? {replyToProviderId:targetProviderId}: {}) });
+        const result = await provider.sendText({ phoneNumberId, recipientPhone, text: text!, ...(targetProviderId ? {replyToProviderId:targetProviderId}: {}) });
         providerMessageId = result.providerMessageId;
       }
     } catch (error) {
@@ -202,8 +220,8 @@ export class HumanReplyService {
       throw error;
     }
 
-    const messageId = createProviderMessageIndexId('whatsapp', providerMessageId);
-    const evidenceRef = createMessageEvidenceRef('whatsapp', providerMessageId);
+    const messageId = createProviderMessageIndexId(channel, providerMessageId);
+    const evidenceRef = createMessageEvidenceRef(channel, providerMessageId);
     const sentAt = this.now().toISOString();
 
     try {
@@ -212,7 +230,7 @@ export class HumanReplyService {
         organizationId: input.organizationId,
         conversationId: input.conversationId,
         messageId,
-        channel: 'whatsapp',
+        channel,
         direction: 'outbound',
         providerMessageId,
         senderRef: latestInbound.recipientRef,
