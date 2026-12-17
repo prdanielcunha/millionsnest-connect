@@ -1,3 +1,4 @@
+import {parseWhatsAppCreditQuestion,unavailableWhatsAppCredits,type CreditReply} from '../runtime/whatsappConnectCredits';
 import { latestFinanceOutbound } from './nestFinanceIntakeContinuation';
 import { financeContextualQuestion } from './nestFinanceContextualIntake';
 import { SESSION_IDLE_MS, closeCopy, isCloseCommand, matchesCloseSelection, sessionLocale } from './whatsappSessionLifecycle';
@@ -32,6 +33,7 @@ export class WhatsAppProductRouting {
     findApprovedAutomatic?: (scope:{organizationId:string;product:string},question:string)=>Promise<InboxKnowledgeEntry|null>;
     originSecret?: string; now?: () => Date; musicDialogueEnabled?: boolean; financeContextualIntakeEnabled?: boolean;
     financeCountPreview?: (event:Extract<WhatsAppNormalizedEvent,{kind:'message'}>)=>Promise<string|null>;
+    creditPreview?:(event:Extract<WhatsAppNormalizedEvent,{kind:'message'}>)=>Promise<CreditReply|null>;
   }) { this.commands = new ConnectThreadCommandService(options.threads, options.now); }
   async route(events: WhatsAppNormalizedEvent[]): Promise<WhatsAppNormalizedEvent[]> {
     const pass: WhatsAppNormalizedEvent[] = [];
@@ -102,6 +104,19 @@ export class WhatsAppProductRouting {
           continue;
         }
         if(closeTap)continue;
+      }
+      // Explicit Connect credit query is a separate read-only task. It cannot
+      // select a wallet from chat context or intercept financial domain balances.
+      const creditQuestion=this.options.creditPreview&&original.messageType==='text'&&!event.interactiveReply&&!event.lumeviaAd&&
+        original.recipientRef===event.phoneNumberId&&thread.mode!=='human'&&!thread.assignedTo?parseWhatsAppCreditQuestion(original.body):null;
+      if(creditQuestion&&(!thread.supportContext||thread.supportContext.product===creditQuestion.appId)){
+        let reply:CreditReply|null=null;
+        try{reply=await this.options.creditPreview!(rawEvent);}catch{/* generic fallback only */}
+        const fresh=await this.options.threads.load(scope),current=+(this.options.now??(()=>new Date()))();
+        if(fresh?.lastEvidenceRef!==evidenceRef||fresh.mode==='human'||fresh.assignedTo||['resolved','archived'].includes(fresh.status))continue;
+        if(!reply||reply.validUntilMs<=current)reply=unavailableWhatsAppCredits(localeFromText(original.body??''),current);
+        if(await send('connect-credit-read-'+id,reply.text))await this.commands.waitForPerson({...scope,requestId:'wa-20-connect-credit-'+id,evidenceRef,reasonCode:'connect_credit_read_only'});
+        continue;
       }
       const justReopened=thread.automatedSessionReopenedEvidenceRef===evidenceRef;
       // MESSAGE_REPLIED sets automationPaused on every inbound turn (approval mode).

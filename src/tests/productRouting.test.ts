@@ -516,3 +516,32 @@ for (const [index, messageType, body, media, reason] of [
   await financeRouter.route([human.event]);
   assert.equal(replies.filter(r=>r.id.startsWith('finance-context-')).length,beforeHuman);
 }
+
+
+// Credits use explicit app selection and a fresh linked projection; do not
+// consume ordinary finance messages or reply after operator takeover.
+{
+ const outputs:{id:string;text:string}[]=[];let reads=0,expired=false;
+ const creditRouter=new WhatsAppProductRouting({registry,routes,threads,now:()=>clock,
+   creditPreview:async()=>{reads++;return {text:'MusicScale\nMensagens: 186',validUntilMs:+clock+(expired?-1:10000)};},
+   messages:{async getByProviderMessageId(){return stored;},async listConversation(){return [];}} as unknown as ConnectMessageContentStore,
+   replies:{async send(i){outputs.push({id:i.requestId,text:i.text});return {kind:'sent',providerMessageId:'accepted',messageId:'id'};}},
+   directory:{async list(){return [];},async verify(){return false;}},
+ });
+ const run=async(text:string,n:number,phone:string)=>{
+  const fixture=await receive(text,n,undefined,phone);
+  stored={...stored,channel:'whatsapp',recipientRef:'phone',providerMessageId:fixture.event.providerMessageId,messageType:'text'};
+  await creditRouter.route([fixture.event]);
+  return fixture;
+ };
+ await run('Saldo de créditos Connect MusicScale',401,'credit-fixture-1');
+ assert.equal(reads,1);assert.match(outputs.at(-1)!.text,/186/);
+ assert.ok(outputs.at(-1)!.id.startsWith('connect-credit-read-'));
+ await run('Saldo NestFinance',402,'credit-fixture-2');assert.equal(reads,1);
+ expired=true;await run('Saldo Connect MusicScale',403,'credit-fixture-3');
+ assert.equal(reads,2);assert.doesNotMatch(outputs.at(-1)!.text,/186/);
+ const human=await receive('Saldo Connect MusicScale',404,undefined,'credit-fixture-4');
+ stored={...stored,channel:'whatsapp',recipientRef:'phone',providerMessageId:human.event.providerMessageId,messageType:'text'};
+ await commands.requestHumanReview({...human.scope,requestId:'credit-human-review-fixture',evidenceRef:createMessageEvidenceRef('whatsapp',human.event.providerMessageId),reasonCode:'operator_review'});
+ await creditRouter.route([human.event]);assert.equal(reads,2);
+}
