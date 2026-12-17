@@ -85,6 +85,8 @@ export function financeContextualQuestion(input:{scope:Scope;current:ConnectMess
  const isMedia=mediaTypes.has(current.messageType)&&!!current.media;
  if(current.messageType!=='text'&&!isMedia)return null;
  const currentText=[current.body??'',current.media?.filename??'',current.messageType==='audio'?input.transcript??'':''].join(' ').trim();
+ // Preserve legacy numeric menu replies; a bare short number is not a financial intent.
+ if(current.messageType==='text'&&/^\d{1,2}[.)]?$/.test(currentText))return null;
  if(supportOrStop.test(norm(currentText))||/\[mn-(?:origin|support):/.test(currentText))return null;
  if(currentText&&routeProduct(currentText,'nestfinance',nowMs).kind!=='route')return null;
  if(currentText&&routeProduct(currentText,'nestfinance',nowMs).product!=='nestfinance')return null;
