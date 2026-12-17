@@ -504,4 +504,15 @@ for (const [index, messageType, body, media, reason] of [
   assert.match(replies.at(-1)!.text,/sessão autorizada/);
   assert.equal(dialogue.get(key)?.pending.length,0);
   assert.ok(replies.at(-1)!.id.startsWith('finance-continuation-'));
+  const other=await receive('sim',312,undefined,'finance-other-contact');
+  stored={...stored,channel:'whatsapp',recipientRef:'phone',providerMessageId:other.event.providerMessageId,messageType:'text'};
+  const beforeOther=replies.filter(r=>r.id.startsWith('finance-continuation-')).length;
+  await financeRouter.route([other.event]);
+  assert.equal(replies.filter(r=>r.id.startsWith('finance-continuation-')).length,beforeOther);
+  const human=await receive('Contagem de dízimos e ofertas',313,undefined,'finance-human-owned');
+  stored={...stored,channel:'whatsapp',recipientRef:'phone',providerMessageId:human.event.providerMessageId,messageType:'text'};
+  await commands.requestHumanReview({...human.scope,requestId:'finance-human-review-fixture',evidenceRef:createMessageEvidenceRef('whatsapp',human.event.providerMessageId),reasonCode:'operator_review'});
+  const beforeHuman=replies.filter(r=>r.id.startsWith('finance-context-')).length;
+  await financeRouter.route([human.event]);
+  assert.equal(replies.filter(r=>r.id.startsWith('finance-context-')).length,beforeHuman);
 }
