@@ -13,7 +13,7 @@ export function createInstagramHumanReplyChannel(
   const config = readInstagramDirectConfig(env);
   const token = env.CONNECT_INSTAGRAM_ACCESS_TOKEN?.trim();
   const version = env.CONNECT_INSTAGRAM_GRAPH_API_VERSION?.trim() ?? '';
-  if (!config || !token || !/^v\d{1,2}\.0$/.test(version)) return undefined;
+  if (!config || env.CONNECT_INSTAGRAM_REPLY_ENABLED !== 'true' || !token || !/^v\d{1,2}\.0$/.test(version)) return undefined;
 
   const { accountId, organizationId } = config;
   return {
@@ -23,6 +23,7 @@ export function createInstagramHumanReplyChannel(
       if (!/^\d{1,32}$/.test(recipientId) || recipientId === accountId) {
         throw new Error('INSTAGRAM_RECIPIENT_CONTEXT_MISSING');
       }
+      if (!text.trim() || text.length > 4096 || /\u0000/.test(text)) throw new Error('INSTAGRAM_REPLY_TEXT_INVALID');
       const response = await fetchImpl(`https://graph.instagram.com/${version}/${accountId}/messages`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
