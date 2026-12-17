@@ -184,6 +184,8 @@ const blockerLabels: Record<string, Record<LanguageCode, string>> = {
     'en-US':'Text replies require separate activation and valid configuration.',
     'es-ES':'Las respuestas de texto requieren activación independiente y configuración válida.',
   },
+  telegram_binding_required:{'pt-BR':'Vincule e ative um bot autorizado nesta organização.','en-US':'Bind and enable an authorized bot for this organization.','es-ES':'Vincula y activa un bot autorizado en esta organización.'},
+  telegram_reply_not_ready:{'pt-BR':'Envio de texto exige configuração e ativação independente.','en-US':'Text replies require separate configuration and activation.','es-ES':'El envío de texto requiere configuración y activación independiente.'},
   adapter_not_implemented: {
     'pt-BR': 'Adapter oficial ainda não implementado',
     'en-US': 'Official adapter is not implemented yet',
