@@ -301,6 +301,16 @@ test('34. Menu moderno mantém pesquisa, navegação autorizada e preferências 
   checkMatch(shell, /filter\(item=>item.id==='more'\|\|visibleLiveRouteIds.has\(item.id\)\)/);
   checkMatch(css, /\.connect-drawer-scroll\{min-height:0;flex:1;overflow:auto/);
 });
+test('35. Contexto inicial não ocupa espaço no mobile e retorna foco ao fechar', () => {
+  const home=readSrc('features/live/AdaptiveHomePage.tsx');
+  const css=readSrc('features/live/adaptive-home-next.css');
+  checkMatch(home,/data-expanded=\{contextExpanded\}/);
+  checkMatch(home,/setContextExpanded\(true\)/);
+  checkMatch(home,/contextTrigger\.current\?\.focus/);
+  checkMatch(home,/aria-controls="connect-home-context"/);
+  checkMatch(css,/\.cn-context\[data-expanded=false\]\{display:none\}/);
+  checkMatch(css,/\.cn-home-apps\{display:flex;overflow-x:auto/);
+});
 console.log(`\nTests completed: ${passed} passed, ${failed} failed. Assertions: ${assertionCount}`);
 
 if (failed > 0 || assertionCount === 0) {

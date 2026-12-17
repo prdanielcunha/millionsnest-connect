@@ -92,7 +92,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    assert.deepEqual(errors,[]);
    await page.close();
   }
-  for(const [width,height] of [[1280,600],[1440,900],[1920,1080]]){
+  for(const [width,height] of [[1024,640],[1280,600],[1353,580],[1440,900],[1920,1080]]){
    const page=await browser.newPage({viewport:{width,height}});
    await page.route('**/*',route=>route.request().url().startsWith(origin+'/')&&!route.request().url().includes('/api/')?route.continue():route.abort());
    const errors=[];page.on('pageerror',e=>errors.push(e.message));

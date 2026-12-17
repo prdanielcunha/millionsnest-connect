@@ -40,3 +40,13 @@ assert.match(render(withReports,'es-ES'),/Informes/);
 assert.ok(!render(ready).includes('Relatórios'),'legacy has no granted report quota');
 for(const report of [{...reportUsage,available:6},{...reportUsage,available:-1},null,undefined])assert.equal(projectUsageView({...snapshot,reportUsage:report as any},scope,1500).kind,'unavailable');
 console.log('Report quota additive contract: legacy, conservation and localized rendering passed.');
+
+// A strict Hub wire projection must never expose accidental extra metadata or stale grants.
+for(const invalid of [
+ {...snapshot,privateMetadata:'must-not-pass'},
+ {...snapshot,scope:{...scope,privateGrant:'must-not-pass'}},
+ {...snapshot,meters:{...snapshot.meters,unexpected:count}},
+ {...snapshot,meters:{...snapshot.meters,messages:{...count,privateReceipt:'must-not-pass'}}},
+ {...snapshot,validUntilMs:snapshot.asOfMs+60001},
+])assert.equal(projectUsageView(invalid as UsageSnapshot,scope,1500).kind,'unavailable');
+assert.equal(projectUsageView({...snapshot,validUntilMs:snapshot.asOfMs+60000},scope,1500).kind,'ready');
