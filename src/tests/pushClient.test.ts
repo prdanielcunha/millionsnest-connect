@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { ConnectPushClient, readInboxPushLink, unsubscribeLocalPush } from '../core/client/connectPushClient';
+import { ConnectPushClient, readInboxPushLink, unsubscribeLocalPush, pushDeviceActions } from '../core/client/connectPushClient';
 
 assert.deepEqual(readInboxPushLink('https://connect.example/inbox?organizationId=org-a&conversationId=opaque'), { organizationId: 'org-a', conversationId: 'opaque' });
 for (const url of ['https://connect.example/inbox?organizationId=org-a&conversationId=..%2Fx', 'https://connect.example/?organizationId=a&conversationId=b', 'https://connect.example/inbox?organizationId=a']) assert.equal(readInboxPushLink(url), null);
@@ -51,7 +51,15 @@ try {
 const controls=readFileSync('src/features/notifications/InboxPushControls.tsx','utf8');
 assert(controls.includes('visibilitychange'),'foreground refresh must reconcile browser registration');
 assert(controls.includes('inspection.hasSubscription&&!local'),'orphaned browser subscription must be repairable');
-assert(controls.includes('devicePermission===\'granted\''),'permission must be granted before showing active state');
+assert(controls.includes('pushDeviceActions('),'UI must use tested permission and eligibility policy');
+const validDevice={registered:true,needsRepair:false,permission:'granted' as const,operatorEligible:true,scheduleChanged:false,busy:false};
+assert.deepEqual(pushDeviceActions(validDevice),{active:true,canEnable:false,canTest:true});
+assert.deepEqual(pushDeviceActions({...validDevice,permission:'default'}),{active:false,canEnable:true,canTest:false},'retained subscription must allow permission recovery');
+assert.deepEqual(pushDeviceActions({...validDevice,permission:'denied'}),{active:false,canEnable:false,canTest:false});
+assert.deepEqual(pushDeviceActions({...validDevice,operatorEligible:false}),{active:false,canEnable:false,canTest:false});
+assert.deepEqual(pushDeviceActions({...validDevice,needsRepair:true}),{active:false,canEnable:true,canTest:false});
+assert.equal(pushDeviceActions({...validDevice,scheduleChanged:true}).canEnable,true);
+assert.equal(pushDeviceActions({...validDevice,busy:true}).canTest,false);
 assert(controls.includes('refreshEpoch.current===request'),'stale refresh result must be rejected');
 const handlers: Record<string, any> = {}; const shown: any[] = []; const opened: string[] = [];
 const origin = 'https://connect.example';
