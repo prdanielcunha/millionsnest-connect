@@ -103,9 +103,13 @@ export class WhatsAppProductRouting {
         if(closeTap)continue;
       }
       const justReopened=thread.automatedSessionReopenedEvidenceRef===evidenceRef;
+      // MESSAGE_REPLIED sets automationPaused on every inbound turn (approval mode).
+      // As with the existing product router, a fresh durable reply can start a
+      // bounded classification turn; human mode/assignment and exact evidence
+      // still block automated replies, including the recheck just before send.
       if(this.options.financeContextualIntakeEnabled && this.options.routes.advanceFinanceIntake &&
         !event.lumeviaAd && !event.interactiveReply && thread.mode!=='human' &&
-        !thread.automationPaused && !thread.assignedTo && thread.supportContext?.product==='nestfinance' &&
+        !thread.assignedTo && thread.supportContext?.product==='nestfinance' &&
         original.messageType==='text'){
         try{
           const settings=(await this.options.settingsStore?.read({organizationId:scope.organizationId,product:'nestfinance'}))?.settings??defaultAgentSettings('nestfinance',this.options.owners?.nestfinance);
@@ -116,7 +120,7 @@ export class WhatsAppProductRouting {
                 latestOutboundProviderId:latestFinanceOutbound(history,{...scope,senderRef:event.from,recipientRef:event.phoneNumberId},Date.parse(original.occurredAt))})},+now);
             if(answer?.kind==='reply'){
               const latest=await this.options.threads.load(scope);
-              if(latest?.lastEvidenceRef!==evidenceRef||latest.mode==='human'||latest.automationPaused||latest.assignedTo||['resolved','archived'].includes(latest.status))continue;
+              if(latest?.lastEvidenceRef!==evidenceRef||latest.mode==='human'||latest.assignedTo||['resolved','archived'].includes(latest.status))continue;
               if(await send('finance-continuation-'+id,answer.text))await this.commands.waitForPerson({...scope,requestId:'wa-20-finance-continuation-'+id,evidenceRef,reasonCode:'finance_intake_topic_acknowledged'});
               continue;
             }
@@ -127,7 +131,7 @@ export class WhatsAppProductRouting {
       // Only signed, durably recorded current inbound and same-contact history
       // inform a question; no domain read, amount disclosure or write is allowed.
       if(this.options.financeContextualIntakeEnabled && !numeric && !event.lumeviaAd && !event.interactiveReply &&
-          thread.mode!=='human' && !thread.automationPaused && !thread.assignedTo &&
+          thread.mode!=='human' && !thread.assignedTo &&
           (!thread.supportContext || thread.supportContext.product==='nestfinance') &&
           !isEcosystemNavigation(original.body??'') &&
           (['image','document','audio'].includes(original.messageType) && original.media ||
@@ -142,7 +146,7 @@ export class WhatsAppProductRouting {
         }catch{/* Fail closed to existing routing, never fabricate recognition. */}
         if(question){
           const latest=await this.options.threads.load(scope);
-          if(latest?.lastEvidenceRef!==evidenceRef||latest.mode==='human'||latest.automationPaused||latest.assignedTo||['resolved','archived'].includes(latest.status))continue;
+          if(latest?.lastEvidenceRef!==evidenceRef||latest.mode==='human'||latest.assignedTo||['resolved','archived'].includes(latest.status))continue;
           let promptProviderId='';
           if(await send('finance-context-'+id,question.text,undefined,value=>{promptProviderId=value;})){
             if(promptProviderId&&this.options.routes.advanceFinanceIntake){
