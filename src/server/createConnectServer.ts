@@ -77,6 +77,8 @@ import { createInboxInternalNoteHttpHandler } from '../core/runtime/connectInbox
 import {createInboxKnowledgeHandler} from '../core/runtime/connectInboxKnowledgeHttpHandler';
 import {FirestoreInboxKnowledgeStore} from '../core/inbox/firestoreInboxKnowledgeStore';
 import { WhatsAppInboxIngestor } from '../core/inbox/whatsappInboxIngestor';
+import { createInstagramHumanReplyChannel } from '../core/channels/instagramReply';
+import { createInstagramDirectHandlers, readInstagramDirectConfig } from '../core/channels/instagramDirect';
 import { HumanReplyService } from '../core/inbox/humanReplyService';
 import { FirestoreHumanReplyDispatchStore } from '../core/inbox/firestoreHumanReplyDispatchStore';
 import {
@@ -163,6 +165,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   let channelReadinessHandler: ReturnType<typeof createConnectChannelReadinessHttpHandler> | null = null;
   const whatsappWebhookVerificationHandler = createWhatsAppWebhookVerificationHandler({ env, logger });
   let whatsappWebhookIngressHandler = createWhatsAppWebhookIngressHandler({ env, logger });
+  let instagramDirect: ReturnType<typeof createInstagramDirectHandlers> | null = null;
   let whatsappIngestor: WhatsAppInboxIngestor | null = null;
   let lumeviaPricingStatus: 'disabled' | 'pending' | 'verified' | 'unavailable' = 'disabled';
   let lumeviaPricingStore: HubLumeviaPricingStore | null = null;
@@ -327,6 +330,8 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
         : null;
 
       if (messageStore) {
+        const instagramConfig = readInstagramDirectConfig(env);
+        if (instagramConfig) instagramDirect = createInstagramDirectHandlers(instagramConfig, messageStore, gatedStore);
         const knowledgeStore=new FirestoreInboxKnowledgeStore({projectId,fetchImpl:options.fetchImpl});
         inboxKnowledgeHandler=createInboxKnowledgeHandler({contextProvider:inboxContextProvider,threadStore:gatedStore,messageStore,store:knowledgeStore});
         // Default-off privacy gate. The operator must first configure Firestore
@@ -484,16 +489,18 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
           supportDraftHandler = createSupportDraftHttpHandler({ contextProvider: inboxContextProvider, secret: env.CONNECT_SUPPORT_ORIGIN_SECRET,
             bindings: parseWhatsAppConnectionBindings(env), provider: officialWhatsAppProvider });
         }
-        if (registry && registry.size > 0 && officialWhatsAppProvider) {
+        const instagramReply = createInstagramHumanReplyChannel(env, options.fetchImpl as typeof fetch | undefined);
+        if ((registry && registry.size > 0 && officialWhatsAppProvider) || instagramReply) {
           humanReplyService = new HumanReplyService({
-            registry,
+            registry: registry ?? undefined,
+            instagram: instagramReply,
             messageStore,
             dispatchStore: new FirestoreHumanReplyDispatchStore({
               projectId,
               fetchImpl: options.fetchImpl,
             }),
             threadStore: gatedStore,
-            provider: officialWhatsAppProvider,
+            provider: officialWhatsAppProvider ?? undefined,
           });
         }
 
@@ -720,6 +727,10 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
 
   // Meta webhook signature validation must receive the exact raw request bytes.
   // Keep these routes ahead of the global JSON parser.
+  if (instagramDirect) {
+    app.get('/api/channels/instagram/webhook', instagramDirect.verify);
+    app.post('/api/channels/instagram/webhook', express.raw({ type: 'application/json', limit: '256kb', inflate: false }), instagramDirect.receive);
+  }
   app.get('/api/channels/whatsapp/webhook', whatsappWebhookVerificationHandler);
   app.post(
     '/api/channels/whatsapp/webhook',

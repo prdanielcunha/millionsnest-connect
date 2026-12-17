@@ -6,6 +6,7 @@ import type {
 } from './connectCore';
 import { evaluateConnectInboxAuthority,inboxQueueScope } from '../inbox/inboxAuthority';
 import type { HumanReplyService } from '../inbox/humanReplyService';
+import { createInstagramHumanReplyChannel } from '../channels/instagramReply';
 import { isWhatsAppHumanReplyConfigured } from '../channels/metaWhatsAppProvider';
 
 export interface ConnectInboxHumanReplyHttpHandlerOptions {
@@ -53,7 +54,8 @@ function publicFailure(error: unknown): { status: number; code: string } {
   if (code === 'THREAD_CLAIM_REQUIRED' || code === 'THREAD_MUST_REOPEN') return { status: 409, code };
   if (
     code === 'WHATSAPP_RECIPIENT_CONTEXT_MISSING' ||
-    code === 'WHATSAPP_CONNECTION_NOT_MAPPED'
+    code === 'WHATSAPP_CONNECTION_NOT_MAPPED' || code === 'INSTAGRAM_RECIPIENT_CONTEXT_MISSING' ||
+    code === 'INSTAGRAM_CONNECTION_NOT_MAPPED' || code === 'INSTAGRAM_REPLY_WINDOW_CLOSED'
   ) {
     return { status: 409, code };
   }
@@ -78,6 +80,8 @@ function publicFailure(error: unknown): { status: number; code: string } {
   if (code.startsWith('WHATSAPP_PROVIDER_REJECTED:')) {
     return { status: 502, code: 'WHATSAPP_PROVIDER_REJECTED' };
   }
+  if(code==='INSTAGRAM_TEXT_ONLY')return {status:400,code};
+  if(code==='INSTAGRAM_PROVIDER_REJECTED')return {status:502,code};
   if (code === 'WHATSAPP_PROVIDER_TIMEOUT') {
     return { status: 504, code };
   }
@@ -160,7 +164,9 @@ export function createConnectInboxHumanReplyHttpHandler(
       });
     }
 
-    if (!isWhatsAppHumanReplyConfigured(env)) {
+    const instagram = conversationId.startsWith('instagram_');
+    if (instagram && (options.attachment || reacting || replyToMessageId)) return res.status(400).json({success:false,code:'INSTAGRAM_TEXT_ONLY'});
+    if (instagram ? createInstagramHumanReplyChannel(env)?.organizationId !== organizationId : !isWhatsAppHumanReplyConfigured(env)) {
       return res.status(409).json({
         success: false,
         code: 'HUMAN_REPLY_NOT_READY',
