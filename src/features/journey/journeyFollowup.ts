@@ -52,13 +52,12 @@ export function buildFirstContactMessage(input: {
   return `Oi, ${person}. Aqui é ${sender}, da ${organization}. Foi uma alegria conhecer você. Espero que tenha se sentido bem entre nós. Queria agradecer por ter estado conosco e dizer que pode contar com a gente. Se houver algo pelo qual possamos orar por você ou pela sua família, fique à vontade para falar comigo. Que Deus abençoe sua semana e sua casa.`;
 }
 
-export function isSafeJourneyReturnUrl(value: string): boolean {
+export function isSafeJourneyReturnUrl(value: string, followupId?:string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' &&
-      url.hostname === 'nestjourney.millionsnest.com' &&
-      url.pathname === '/followup-runtime' &&
-      Boolean(url.searchParams.get('followup'));
+    return url.origin === 'https://nestjourney.millionsnest.com' && !url.username && !url.password &&
+      url.pathname === '/followup-runtime' && url.searchParams.getAll('followup').length===1 &&
+      (followupId===undefined?Boolean(url.searchParams.get('followup')):url.searchParams.get('followup')===followupId);
   } catch {
     return false;
   }
@@ -95,7 +94,18 @@ export async function refreshAuthorizedJourneyFollowup(input:{
   if(!response.ok||payload?.success!==true||
     payload.organization?.id!==input.organizationId||
     payload.followup?.id!==input.followupId||
-    !payload.person?.phone?.trim())
+    !payload.person?.phone?.trim() || !payload.person?.name?.trim() ||
+    !payload.followup?.careRequestId || !payload.followup?.congregationId ||
+    !isSafeJourneyReturnUrl(payload.returnTo,input.followupId))
     throw new Error('FOLLOWUP_NOT_AUTHORIZED');
   return payload;
+}
+
+
+/** A changed care task, assignment scope or person requires a fresh human review. */
+export function sameJourneyRecipient(previous:NestJourneyFollowupContext,fresh:NestJourneyFollowupContext):boolean{
+  return previous.organization.id===fresh.organization.id && previous.organization.name===fresh.organization.name &&
+    previous.followup.id===fresh.followup.id && previous.followup.careRequestId===fresh.followup.careRequestId &&
+    previous.followup.congregationId===fresh.followup.congregationId &&
+    previous.person.phone===fresh.person.phone && previous.person.name===fresh.person.name;
 }
