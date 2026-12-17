@@ -674,8 +674,10 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
     (item) => item.id === 'message_content_store' && item.status === 'ready',
   ) ?? false;
   const internalNotesEnabled = readiness?.internalNotesEnabled === true;
+  const telegramSelected=selectedId.startsWith('telegram_');
   const instagramSelected=selectedId.startsWith('instagram_');
-  const humanReplyReady = instagramSelected ? readiness?.instagramReplyReady === true : (readiness?.foundations.some(
+  const textOnlyChannel=telegramSelected||instagramSelected;
+  const humanReplyReady = telegramSelected ? readiness?.telegramReplyReady===true : instagramSelected ? readiness?.instagramReplyReady === true : (readiness?.foundations.some(
     (item) => item.id === 'human_reply' && item.status === 'ready',
   ) ?? false);
 
@@ -931,11 +933,11 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   const expectedTimelineScope = selected ? inboxTimelineScope(session.expectedOrganizationId,session.context.user.uid,selected.conversationId) : '';
   const timelineReady = Boolean(expectedTimelineScope) && timelineScope.current === expectedTimelineScope;
   const selectedAttachment = attachment?.scope === draftKey ? attachment : null;
-  const activeQuote=!instagramSelected&&quote?.scope===draftKey?quote.message:null;
+  const activeQuote=!textOnlyChannel&&quote?.scope===draftKey?quote.message:null;
   const displayedMessages=messages.filter(message=>(!galleryOnly||Boolean(message.attachment))&&(!historyQuery.trim()||inboxMessageLabel(message,currentLang).toLocaleLowerCase(currentLang).includes(historyQuery.trim().toLocaleLowerCase(currentLang))));
   const msgText={reply:currentLang==='pt-BR'?'Responder':currentLang==='es-ES'?'Responder':'Reply',copy:currentLang==='pt-BR'?'Copiar':currentLang==='es-ES'?'Copiar':'Copy',react:currentLang==='pt-BR'?'Reagir':currentLang==='es-ES'?'Reaccionar':'React',search:currentLang==='pt-BR'?'Buscar nesta conversa':currentLang==='es-ES'?'Buscar en conversación':'Search conversation',gallery:currentLang==='pt-BR'?'Mídias e arquivos':currentLang==='es-ES'?'Medios y archivos':'Media and files',cancel:currentLang==='pt-BR'?'Cancelar resposta':currentLang==='es-ES'?'Cancelar respuesta':'Cancel reply'};
   const chooseAttachment = (file: File) => {
-    if(instagramSelected)return;
+    if(textOnlyChannel)return;
     const format=whatsappAttachmentSource(file.type,file.name);
     if(!format||!file.size){setError(mediaCopy.invalid);return;}
     if(file.size>format.maxBytes){setError(currentLang==='pt-BR'?`Arquivo acima do limite de ${format.maxBytes/1024/1024} MB.`:currentLang==='es-ES'?`El archivo supera ${format.maxBytes/1024/1024} MB.`:`File exceeds ${format.maxBytes/1024/1024} MB.`);return;}
@@ -1026,7 +1028,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
   }, [messages, selectedId]);
 
   const selectReplyTarget=(message:LiveInboxMessage)=>{
-    if(instagramSelected)return;
+    if(textOnlyChannel)return;
     invalidateSuggestion();
     setQuote({scope:draftKey,message});
     setMessageMenu('');
@@ -1924,7 +1926,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           setDrafts(current=>({...current,[draftKey]:next}));
                         }}/>
                         <div className="connect-chat-send-row mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[#302E40] pt-2">
-                          {!instagramSelected&&<><label className="connect-focus relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg text-[#D8CCFA] hover:bg-white/[0.06] focus-within:ring-2 focus-within:ring-[#B49AFF]" title={mediaCopy.attach}>
+                          {!textOnlyChannel&&<><label className="connect-focus relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg text-[#D8CCFA] hover:bg-white/[0.06] focus-within:ring-2 focus-within:ring-[#B49AFF]" title={mediaCopy.attach}>
                             <Paperclip size={17} aria-hidden="true" />
                             <input type="file" aria-label={mediaCopy.attach} disabled={replySending || recordingScope === draftKey}
                               accept={whatsappAttachmentAccept} className="absolute inset-0 cursor-pointer opacity-0"
@@ -1937,7 +1939,7 @@ export const LiveInboxPage: React.FC<Props> = ({ session, currentLang, onNavigat
                           <InboxAudioRecorder key={draftKey} lang={currentLang} disabled={replySending || Boolean(selectedAttachment)}
                             onRecording={active => setRecordingScope(current => active ? draftKey : current === draftKey ? '' : current)}
                             onFile={file => { if (selectedScopeRef.current === draftKey) chooseAttachment(file); }} /></>}
-                          {instagramSelected&&<span className="text-xs opacity-75">{currentLang==='pt-BR'?'Instagram Direct · resposta de texto':currentLang==='es-ES'?'Instagram Direct · respuesta de texto':'Instagram Direct · text reply'}</span>}
+                          {textOnlyChannel&&<span className="text-xs opacity-75">{telegramSelected?'Telegram':'Instagram Direct'} · {currentLang==='pt-BR'?'resposta de texto':currentLang==='es-ES'?'respuesta de texto':'text reply'}</span>}
                           <div className="ml-auto flex items-center gap-2">
                             <button
                               type="button"
