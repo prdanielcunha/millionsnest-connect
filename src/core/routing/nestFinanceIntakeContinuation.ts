@@ -4,7 +4,7 @@ import type {FinanceIntakeIntent,FinanceIntakeLocale} from './nestFinanceContext
 type Scope={organizationId:string;conversationId:string;eventId:string;occurredAt:string};
 type Prompt={sourceEventId:string;sourceEvidenceRef:string;promptProviderId:string;intent:FinanceIntakeIntent;locale:FinanceIntakeLocale;issuedAt:number;expiresAt:number};
 type Action={kind:'reply';text:string}|{kind:'skip'};
-export type FinanceIntakeState={organizationId:string;conversationId:string;pending:Prompt[];actions:Record<string,Action>;lastAt:number;expiresAt:number};
+export type FinanceIntakeState={organizationId:string;conversationId:string;pending:Prompt[];overflowUntil?:number;actions:Record<string,Action>;lastAt:number;expiresAt:number};
 export type FinanceIntakeUpdate=Scope&({kind:'record';sourceEvidenceRef:string;promptProviderId:string;intent:FinanceIntakeIntent;locale:FinanceIntakeLocale}|{kind:'answer';utterance:string;replyToProviderId?:string;latestOutboundProviderId?:string}|{kind:'reset'});
 export interface FinanceIntakeContinuationStore {advanceFinanceIntake(input:FinanceIntakeUpdate,nowMs:number):Promise<Action|null>}
 const TTL=15*60_000;
@@ -26,14 +26,14 @@ export function applyFinanceIntake(state:FinanceIntakeState|null,input:FinanceIn
  if(Object.hasOwn(base.actions,input.eventId))return {state:base,decision:base.actions[input.eventId],duplicate:true,expiresAt:base.expiresAt};
  const pending=base.pending.filter(p=>p.expiresAt>nowMs&&p.issuedAt<=nowMs);
  let next=pending,decision:Action|null=null;
- if(input.kind==='reset'){next=[];decision={kind:'skip'};}
+ let overflowUntil=base.overflowUntil??0;
+ if(input.kind==='reset'){next=[];overflowUntil=0;decision={kind:'skip'};}
  if(input.kind==='record'){
    // Retain independent sources; never replace another pending document.
    const existing=pending.find(p=>p.sourceEventId===input.eventId);
    if(existing)return {state:base,decision:{kind:'skip'} as Action,duplicate:true,expiresAt:base.expiresAt};
    // Overflow must remain ambiguous; do not discard one and then accept a bare yes.
-   if(pending.length>=8)return {state:base,decision:null,duplicate:true,expiresAt:base.expiresAt};
-   next=[...pending,{sourceEventId:input.eventId,sourceEvidenceRef:input.sourceEvidenceRef,promptProviderId:input.promptProviderId,intent:input.intent,locale:input.locale,issuedAt:at,expiresAt:at+TTL}];
+   if(pending.length>=8){overflowUntil=nowMs+TTL;}else next=[...pending,{sourceEventId:input.eventId,sourceEvidenceRef:input.sourceEvidenceRef,promptProviderId:input.promptProviderId,intent:input.intent,locale:input.locale,issuedAt:at,expiresAt:at+TTL}];
    decision={kind:'skip'};
  }
  if(input.kind==='answer'){
@@ -41,7 +41,7 @@ export function applyFinanceIntake(state:FinanceIntakeState|null,input:FinanceIn
    const correcting=/^(?:sim|yes|si)[ ,]+(?:mas|but|pero)\b/.test(utterance);
    if(!yes.test(utterance)&&!no.test(utterance)&&!correcting)return {state:base,decision:null,duplicate:true,expiresAt:base.expiresAt};
    if(!pending.length)return {state:base,decision:null,duplicate:true,expiresAt:base.expiresAt};
-   const match=input.replyToProviderId?pending.find(p=>p.promptProviderId===input.replyToProviderId):pending.length===1&&pending[0].promptProviderId===input.latestOutboundProviderId?pending[0]:undefined;
+   const match=input.replyToProviderId?pending.find(p=>p.promptProviderId===input.replyToProviderId):overflowUntil<=nowMs&&pending.length===1&&pending[0].promptProviderId===input.latestOutboundProviderId?pending[0]:undefined;
    const words=copy[match?.locale??pending[0].locale];
    if(!match||at<match.issuedAt||at>=match.expiresAt){decision={kind:'reply',text:words.ambiguous};}
    else{
@@ -54,7 +54,7 @@ export function applyFinanceIntake(state:FinanceIntakeState|null,input:FinanceIn
  if(!decision)return {state:base,decision:null,duplicate:true,expiresAt:base.expiresAt};
  const expiresAt=nowMs+TTL;
  const actions=Object.fromEntries([...Object.entries(base.actions),[input.eventId,decision]].slice(-32));
- return {state:{...base,pending:next,actions,lastAt:at,expiresAt},decision,duplicate:false,expiresAt};
+ return {state:{...base,pending:next,overflowUntil,actions,lastAt:at,expiresAt},decision,duplicate:false,expiresAt};
 }
 export function financeIntakeDialogueId(scope:Pick<Scope,'organizationId'|'conversationId'>){return routingId('nestfinance-intake-dialogue-v1',scope.organizationId,scope.conversationId)}
 /** A bare yes is allowed only against the latest delivered outbound question. */
