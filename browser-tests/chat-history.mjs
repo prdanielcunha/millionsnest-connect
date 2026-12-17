@@ -107,6 +107,11 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    assert.ok(geometry.font>=16,'desktop message text must be legible');
    assert.ok(geometry.documentWidth<=width+1,'no horizontal page overflow');
    assert.ok(geometry.documentHeight<=height+1,'no document scrolling that hides the application header');
+   const headerFits=await page.locator('.connect-chat-header-row').evaluate(row=>{
+    const boundary=row.getBoundingClientRect();
+    return [...row.querySelectorAll('button')].filter(b=>b.getClientRects().length).every(b=>{const r=b.getBoundingClientRect();return r.left>=boundary.left-1&&r.right<=boundary.right+1});
+   });
+   assert.ok(headerFits,'all desktop header actions are inside the conversation pane');
    const context=page.getByRole('dialog',{name:'Contexto da conversa'});
    assert.equal(await context.count(),0);
    await page.locator('.connect-chat-context-trigger').click();
@@ -121,6 +126,19 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    assert.ok(await timeline.evaluate(e=>e.clientWidth)>geometry.timelineWidth+100);
    await page.getByRole('button',{name:'Expandir menu',exact:true}).click();
    assert.deepEqual(errors,[]);
+   await page.close();
+  }
+  {
+   const page=await browser.newPage({viewport:{width:1280,height:720}});
+   await page.route('**/*',route=>route.request().url().startsWith(origin+'/')&&!route.request().url().includes('/api/')?route.continue():route.abort());
+   await page.goto(origin+'/browser-tests/chat-history.html?unsupported=1');
+   await page.getByRole('button',{name:/Contato de teste/}).first().click();
+   const timeline=page.locator('[data-inbox-scroll="timeline"]');
+   await timeline.getByText('Conteúdo não recebido do WhatsApp',{exact:true}).waitFor();
+   const draft=timeline.getByRole('button',{name:'Preparar pedido de reenvio',exact:true});
+   await draft.click();
+   assert.match(await page.locator('.connect-chat-composer textarea').inputValue(),/Equipe Lumévia Studio/);
+   assert.match(await page.locator('.connect-chat-composer textarea').inputValue(),/Pode reenviar/);
    await page.close();
   }
  }finally{await browser.close()}
