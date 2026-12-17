@@ -1,7 +1,9 @@
 import type {ConnectMessageContentRecord} from '../inbox/messageContentStore';
 import {routeProduct} from './productRouting';
-type Locale='pt-BR'|'en-US'|'es-ES';
-type Intent='count'|'payment-proof'|'invoice'|'statement'|'expense'|'income'|'transfer'|'transaction'|'finance';
+export type FinanceIntakeLocale='pt-BR'|'en-US'|'es-ES';
+export type FinanceIntakeIntent='count'|'payment-proof'|'invoice'|'statement'|'expense'|'income'|'transfer'|'transaction'|'finance';
+type Locale=FinanceIntakeLocale;
+type Intent=FinanceIntakeIntent;
 type Scope={organizationId:string;conversationId:string;senderRef:string;recipientRef:string};
 const mediaTypes=new Set(['image','document','audio']);
 const norm=(s:string)=>s.normalize('NFD').replace(/\p{Mark}/gu,'').toLowerCase().replace(/[_-]/g,' ').replace(/\s+/g,' ').trim();
