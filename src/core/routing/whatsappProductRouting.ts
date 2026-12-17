@@ -1,3 +1,4 @@
+import { latestFinanceOutbound } from './nestFinanceIntakeContinuation';
 import { financeContextualQuestion } from './nestFinanceContextualIntake';
 import { SESSION_IDLE_MS, closeCopy, isCloseCommand, matchesCloseSelection, sessionLocale } from './whatsappSessionLifecycle';
 import { attendanceIntent } from '../runtime/whatsappAttendance';
@@ -56,9 +57,10 @@ export class WhatsAppProductRouting {
       const id = routingId(scope.organizationId, event.providerMessageId);
       // Keep the inbound visible if the official provider rejects a reply.
       // An ambiguous external delivery must not cause a second outbound attempt.
-      const send = async (requestId: string, text: string, interactive?: WhatsAppInteractive): Promise<boolean> => {
+      const send = async (requestId: string, text: string, interactive?: WhatsAppInteractive, onSent?: (providerId:string)=>void): Promise<boolean> => {
         try {
-          await this.options.replies.send({ ...scope, requestId, phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text, ...(interactive ? { interactive } : {}) });
+          const delivered=await this.options.replies.send({ ...scope, requestId, phoneNumberId: event.phoneNumberId, recipientPhone: event.from, text, ...(interactive ? { interactive } : {}) });
+          onSent?.(delivered.providerMessageId);
           return true;
         } catch {
           const latest = await this.options.threads.load(scope);
@@ -101,11 +103,35 @@ export class WhatsAppProductRouting {
         if(closeTap)continue;
       }
       const justReopened=thread.automatedSessionReopenedEvidenceRef===evidenceRef;
+      // MESSAGE_REPLIED sets automationPaused on every inbound turn (approval mode).
+      // As with the existing product router, a fresh durable reply can start a
+      // bounded classification turn; human mode/assignment and exact evidence
+      // still block automated replies, including the recheck just before send.
+      if(this.options.financeContextualIntakeEnabled && this.options.routes.advanceFinanceIntake &&
+        !event.lumeviaAd && !event.interactiveReply && thread.mode!=='human' &&
+        !thread.assignedTo && thread.supportContext?.product==='nestfinance' &&
+        original.messageType==='text'){
+        try{
+          const settings=(await this.options.settingsStore?.read({organizationId:scope.organizationId,product:'nestfinance'}))?.settings??defaultAgentSettings('nestfinance',this.options.owners?.nestfinance);
+          if(settings.enabled){
+            const history=await this.options.messages.listConversation({...scope,limit:40});
+            const answer=await this.options.routes.advanceFinanceIntake({...scope,eventId:id,occurredAt:original.occurredAt,
+              ...(isEcosystemNavigation(original.body??'')?{kind:'reset' as const}:{kind:'answer' as const,utterance:original.body??'',replyToProviderId:original.replyToMessageId,
+                latestOutboundProviderId:latestFinanceOutbound(history,{...scope,senderRef:event.from,recipientRef:event.phoneNumberId},Date.parse(original.occurredAt))})},+now);
+            if(answer?.kind==='reply'){
+              const latest=await this.options.threads.load(scope);
+              if(latest?.lastEvidenceRef!==evidenceRef||latest.mode==='human'||latest.assignedTo||['resolved','archived'].includes(latest.status))continue;
+              if(await send('finance-continuation-'+id,answer.text))await this.commands.waitForPerson({...scope,requestId:'wa-20-finance-continuation-'+id,evidenceRef,reasonCode:'finance_intake_topic_acknowledged'});
+              continue;
+            }
+          }
+        }catch{/* Never treat an unavailable dialogue store as authorization. */}
+      }
       // Financial intake precedes generic media fallback and reopened-session menus.
       // Only signed, durably recorded current inbound and same-contact history
       // inform a question; no domain read, amount disclosure or write is allowed.
       if(this.options.financeContextualIntakeEnabled && !numeric && !event.lumeviaAd && !event.interactiveReply &&
-          thread.mode!=='human' && !thread.automationPaused && !thread.assignedTo &&
+          thread.mode!=='human' && !thread.assignedTo &&
           (!thread.supportContext || thread.supportContext.product==='nestfinance') &&
           !isEcosystemNavigation(original.body??'') &&
           (['image','document','audio'].includes(original.messageType) && original.media ||
@@ -120,8 +146,15 @@ export class WhatsAppProductRouting {
         }catch{/* Fail closed to existing routing, never fabricate recognition. */}
         if(question){
           const latest=await this.options.threads.load(scope);
-          if(latest?.lastEvidenceRef!==evidenceRef||latest.mode==='human'||latest.automationPaused||latest.assignedTo||['resolved','archived'].includes(latest.status))continue;
-          if(await send('finance-context-'+id,question.text)){
+          if(latest?.lastEvidenceRef!==evidenceRef||latest.mode==='human'||latest.assignedTo||['resolved','archived'].includes(latest.status))continue;
+          let promptProviderId='';
+          if(await send('finance-context-'+id,question.text,undefined,value=>{promptProviderId=value;})){
+            if(promptProviderId&&this.options.routes.advanceFinanceIntake){
+              try{
+                await this.options.routes.advanceFinanceIntake({...scope,eventId:id,occurredAt:original.occurredAt,kind:'record',
+                  sourceEvidenceRef:evidenceRef,promptProviderId,intent:question.intent,locale:localeFromText(original.body??event.text??'')},+now);
+              }catch{/* No confirmation can be bound when persistence fails. */}
+            }
             await this.commands.recordSupportContext({...scope,requestId:'wa-20-finance-context-'+id,evidenceRef,supportContext:{product:'nestfinance',source:thread.supportContext?.source??'whatsapp',topic:'help'}});
             await this.commands.waitForPerson({...scope,requestId:'wa-20-finance-question-'+id,evidenceRef,reasonCode:'finance_contextual_intake_clarification'});
           }
