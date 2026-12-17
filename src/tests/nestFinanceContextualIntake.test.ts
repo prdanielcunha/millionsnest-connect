@@ -36,6 +36,11 @@ assert.equal(ask({...photo,contentIssue:{code:131051}},count),null);
 assert.equal(ask({...photo,occurredAt:new Date(now-86400000).toISOString()},count),null);
 assert.equal(ask({...photo,senderRef:'other'},count),null);
 assert.equal(ask(msg('x','sim',0),count),null,'confirmation is not a financial action');
+for(const selection of ['1','2','9','12.','2)']){
+ assert.equal(ask(msg('x',selection,0),count,{productHint:'nestfinance'}),null,'legacy numeric menu selection is not a finance question');
+ assert.equal(ask(msg('x',selection,0),transactions,{productHint:'nestfinance'}),null,'history must not hijack numeric menu selections');
+}
+assert.equal(ask(msg('x','Paguei 50 reais',0),count,{productHint:'nestfinance'})?.intent,'expense');
 for(const locale of ['pt-BR','en-US','es-ES'] as const){
  const reply=ask(photo,count,{locale})!;
  assert(!/300|200|synthetic-|registrado|posted|confirmado/.test(reply.text));
