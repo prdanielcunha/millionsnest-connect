@@ -1,7 +1,7 @@
 import type {ConnectMessageContentRecord} from '../inbox/messageContentStore';
 import {routeProduct} from './productRouting';
 type Locale='pt-BR'|'en-US'|'es-ES';
-type Intent='count'|'payment-proof'|'invoice'|'statement'|'transaction'|'finance';
+type Intent='count'|'payment-proof'|'invoice'|'statement'|'expense'|'income'|'transfer'|'transaction'|'finance';
 type Scope={organizationId:string;conversationId:string;senderRef:string;recipientRef:string};
 const mediaTypes=new Set(['image','document','audio']);
 const norm=(s:string)=>s.normalize('NFD').replace(/\p{Mark}/gu,'').toLowerCase().replace(/[_-]/g,' ').replace(/\s+/g,' ').trim();
@@ -22,19 +22,31 @@ function classify(text:string):Intent|null{
  if(invoice)return 'invoice';
  if(statement)return 'statement';
  if(count)return 'count';
- if(financialVerb.test(s)&&money.test(s))return 'transaction';
+ const expense=/\b(paguei|pagamos|comprei|gastei|paid|spent|pague|gasto)\b/.test(s);
+ const income=/\b(recebi|recebemos|received|recibi)\b/.test(s);
+ const transfer=/\b(transferi|transferimos|transferred|traspase)\b/.test(s);
+ if([expense,income,transfer].filter(Boolean).length>1)return 'finance';
+ if(money.test(s)){
+  if(expense)return 'expense';
+  if(income)return 'income';
+  if(transfer)return 'transfer';
+  if(financialVerb.test(s))return 'transaction';
+ }
  if(contributions.test(s)||financialVerb.test(s))return 'finance';
  return null;
 }
 function validScope(m:ConnectMessageContentRecord,s:Scope){
  return m.channel==='whatsapp'&&m.organizationId===s.organizationId&&m.conversationId===s.conversationId&&m.direction==='inbound'&&m.senderRef===s.senderRef&&m.recipientRef===s.recipientRef;
 }
-const family=(i:Intent|null)=>i==='count'?'count':i&&['transaction','payment-proof','invoice','statement'].includes(i)?'transaction':null;
+const family=(i:Intent|null)=>i==='count'?'count':i&&['transaction','expense','income','transfer','payment-proof','invoice','statement'].includes(i)?'transaction':null;
 const questions:Record<Locale,Record<Intent,string>>={
  'pt-BR':{
  count:'É para conferir a contagem de dízimos e ofertas?',
  'payment-proof':'Esse comprovante é para registrar um pagamento ou um recebimento no NestFinance?',
- invoice:'É um documento de uma despesa? O pagamento já foi realizado ou ainda está por pagar?',
+ invoice:'Esse documento é de uma despesa já paga ou ainda por pagar?',
+ expense:'É para preparar um lançamento de despesa desse valor?',
+ income:'É para preparar um lançamento de receita desse valor?',
+ transfer:'É para preparar uma transferência entre contas?',
  statement:'É um extrato para conciliar os movimentos da conta?',
  transaction:'É para preparar um lançamento de receita, despesa ou transferência?',
  finance:'É para conferir dízimos e ofertas ou registrar um movimento financeiro?',
@@ -42,7 +54,10 @@ const questions:Record<Locale,Record<Intent,string>>={
  'en-US':{
  count:'Is this for checking the tithes and offerings count?',
  'payment-proof':'Is this proof for a payment or a receipt to record in NestFinance?',
- invoice:'Is this an expense document? Has it been paid or is payment still due?',
+ invoice:'Is this an expense already paid or still due?',
+ expense:'Is this to prepare an expense entry for that amount?',
+ income:'Is this to prepare an income entry for that amount?',
+ transfer:'Is this to prepare a transfer between accounts?',
  statement:'Is this a statement for reconciling account activity?',
  transaction:'Is this to prepare an income, expense or transfer entry?',
  finance:'Is this to check tithes and offerings or record a financial transaction?',
@@ -50,7 +65,10 @@ const questions:Record<Locale,Record<Intent,string>>={
  'es-ES':{
  count:'¿Es para verificar el conteo de diezmos y ofrendas?',
  'payment-proof':'¿Este comprobante es de un pago o un ingreso para registrar en NestFinance?',
- invoice:'¿Es un documento de un gasto? ¿Ya se pagó o está pendiente?',
+ invoice:'¿Es un gasto ya pagado o pendiente de pago?',
+ expense:'¿Es para preparar un registro de gasto de ese importe?',
+ income:'¿Es para preparar un registro de ingreso de ese importe?',
+ transfer:'¿Es para preparar una transferencia entre cuentas?',
  statement:'¿Es un extracto para conciliar los movimientos de la cuenta?',
  transaction:'¿Es para preparar un registro de ingreso, gasto o transferencia?',
  finance:'¿Es para verificar diezmos y ofrendas o registrar un movimiento financiero?',
