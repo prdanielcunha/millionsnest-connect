@@ -6,6 +6,7 @@ import type {
 } from './connectCore';
 import { evaluateConnectInboxAuthority,inboxQueueScope } from '../inbox/inboxAuthority';
 import type { HumanReplyService } from '../inbox/humanReplyService';
+import { createTelegramReplyChannel } from '../channels/telegram';
 import { createInstagramHumanReplyChannel } from '../channels/instagramReply';
 import { isWhatsAppHumanReplyConfigured } from '../channels/metaWhatsAppProvider';
 
@@ -55,7 +56,7 @@ function publicFailure(error: unknown): { status: number; code: string } {
   if (
     code === 'WHATSAPP_RECIPIENT_CONTEXT_MISSING' ||
     code === 'WHATSAPP_CONNECTION_NOT_MAPPED' || code === 'INSTAGRAM_RECIPIENT_CONTEXT_MISSING' ||
-    code === 'INSTAGRAM_CONNECTION_NOT_MAPPED' || code === 'INSTAGRAM_REPLY_WINDOW_CLOSED'
+    code === 'INSTAGRAM_CONNECTION_NOT_MAPPED' || code === 'INSTAGRAM_REPLY_WINDOW_CLOSED' || code==='TELEGRAM_CONNECTION_NOT_MAPPED'||code==='TELEGRAM_RECIPIENT_CONTEXT_MISSING'
   ) {
     return { status: 409, code };
   }
@@ -80,6 +81,8 @@ function publicFailure(error: unknown): { status: number; code: string } {
   if (code.startsWith('WHATSAPP_PROVIDER_REJECTED:')) {
     return { status: 502, code: 'WHATSAPP_PROVIDER_REJECTED' };
   }
+  if(code==='TELEGRAM_TEXT_ONLY'||code==='TELEGRAM_REPLY_TEXT_INVALID')return {status:400,code};
+  if(code==='TELEGRAM_PROVIDER_UNCONFIRMED')return {status:503,code:'HUMAN_REPLY_REQUIRES_REVIEW'};
   if(code==='INSTAGRAM_TEXT_ONLY')return {status:400,code};
   if(code==='INSTAGRAM_PROVIDER_REJECTED')return {status:502,code};
   if (code === 'WHATSAPP_PROVIDER_TIMEOUT') {
@@ -166,7 +169,9 @@ export function createConnectInboxHumanReplyHttpHandler(
 
     const instagram = conversationId.startsWith('instagram_');
     if (instagram && (options.attachment || reacting || replyToMessageId)) return res.status(400).json({success:false,code:'INSTAGRAM_TEXT_ONLY'});
-    if (instagram ? createInstagramHumanReplyChannel(env)?.organizationId !== organizationId : !isWhatsAppHumanReplyConfigured(env)) {
+    const telegram=conversationId.startsWith('telegram_');
+    if(telegram&&(options.attachment||reacting||replyToMessageId))return res.status(400).json({success:false,code:'TELEGRAM_TEXT_ONLY'});
+    if (telegram ? createTelegramReplyChannel(env)?.organizationId!==organizationId : instagram ? createInstagramHumanReplyChannel(env)?.organizationId !== organizationId : !isWhatsAppHumanReplyConfigured(env)) {
       return res.status(409).json({
         success: false,
         code: 'HUMAN_REPLY_NOT_READY',

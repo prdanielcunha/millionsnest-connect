@@ -14,6 +14,7 @@ export type LiveInboxReadiness = {
   durableInboxEnabled: boolean;
   internalNotesEnabled?: boolean;
   instagramReplyReady?: boolean;
+  telegramReplyReady?:boolean;
   storageState: 'read_write_confirmed' | 'read_only' | 'denied_or_missing' | 'unknown';
   foundations: Array<{
     id:
