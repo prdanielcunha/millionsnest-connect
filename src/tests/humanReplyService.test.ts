@@ -374,3 +374,33 @@ const service = new HumanReplyService({
 }
 
 console.log(`✅ Passed ${passed} / ${total} tests.`);
+
+
+// Instagram uses the same durable dispatch and claim guards, not WhatsApp media.
+{
+  const scope={organizationId:'instagram-org',conversationId:'instagram_synthetic'};
+  const at=new Date('2026-12-17T11:00:00Z');
+  const store=new InMemoryConnectThreadStore();
+  const commands=new ConnectThreadCommandService(store,()=>at);
+  const content=new MemoryMessageStore(),dispatch=new MemoryDispatchStore();
+  await commands.open({...scope,requestId:'ig-open',evidenceRef:'ig-evidence',channel:'instagram'});
+  await commands.recordPersonReply({...scope,requestId:'ig-inbound',evidenceRef:'ig-evidence'});
+  await commands.assign({...scope,requestId:'ig-claim',evidenceRef:'ig-evidence',assigneeType:'user',assigneeRef:'operator'});
+  await content.put({...scope,schemaVersion:1,messageId:createProviderMessageIndexId('instagram','ig-in'),channel:'instagram',direction:'inbound',providerMessageId:'ig-in',senderRef:'222',recipientRef:'111',messageType:'text',body:'Oi',occurredAt:at.toISOString(),recordedAt:at.toISOString(),deliveryStatus:'received',evidenceRef:'ig-evidence'});
+  let calls=0;
+  let tick=+at+1000;
+  const instagram={accountId:'111',organizationId:scope.organizationId,async sendText(input:{recipientId:string;text:string}){calls++;equal(input.recipientId,'222','Instagram recipient is fixed by stored evidence');return {providerMessageId:'ig-out'};}};
+  const svc=new HumanReplyService({messageStore:content,dispatchStore:dispatch,threadStore:store,instagram,now:()=>new Date(tick)});
+  const request={...scope,requestId:'ig-text',text:'Olá!',actorUid:'operator',queueScope:null};
+  await rejects(()=>svc.send({...request,actorUid:'other'}),'THREAD_CLAIM_REQUIRED','Instagram claim required');
+  await rejects(()=>svc.send({...request,replyToMessageId:'ig-in'}),'INSTAGRAM_TEXT_ONLY','unsupported quoted send is blocked');
+  const wrong=new HumanReplyService({messageStore:content,dispatchStore:dispatch,threadStore:store,instagram:{...instagram,organizationId:'wrong'},now:()=>new Date(tick)});
+  await rejects(()=>wrong.send(request),'INSTAGRAM_CONNECTION_NOT_MAPPED','Instagram tenant binding required');
+  equal((await svc.send(request)).kind,'sent','Instagram reply sends once');
+  equal((await svc.send(request)).kind,'duplicate','Instagram repeat converges without dispatch');
+  equal(calls,1,'one provider call');
+  equal((await content.getByProviderMessageId({channel:'instagram',providerMessageId:'ig-out'}))?.body,'Olá!','outbound persists in Instagram history');
+  tick=+at+24*60*60_000;
+  await rejects(()=>svc.send({...request,requestId:'ig-expired'}),'INSTAGRAM_REPLY_WINDOW_CLOSED','expired window blocks provider');
+  equal(calls,1,'no provider call after expiry');
+}
