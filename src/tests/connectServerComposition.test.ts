@@ -127,6 +127,8 @@ for(const mode of ['off','missing-origin','foreign-origin','ready'] as const){
       checkEqual((await request(valid,false)).status,401,'usage requires bearer');
       checkEqual((await request({...valid,walletId:'forged'})).status,400,'usage rejects client wallet claim');
       checkEqual((await request({appId:'nestbalance',holder:{kind:'household',ref:'other'}})).status,400,'organization-only proxy denies household');
+      checkEqual((await request({appId:'lumevia',holder:{kind:'organization',ref:'synthetic-org'}})).status,400,'noncontract app cannot reach Hub usage proxy');
+      checkEqual((await request({appId:'unknown',holder:{kind:'organization',ref:'synthetic-org'}})).status,400,'unknown app denied');
       const denied=await request(valid);
       checkEqual(denied.status,403,'Hub denial preserved');
       checkEqual((await denied.json() as any).code,'USAGE_ACCESS_DENIED','Hub private error not exposed');
