@@ -335,6 +335,12 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
   const [homeLoadFailed, setHomeLoadFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const contextRef = useRef<HTMLElement>(null);
+  const [contextExpanded,setContextExpanded]=useState(false);
+  const contextTrigger=useRef<HTMLButtonElement|null>(null);
+  useEffect(()=>{setContextExpanded(false);contextTrigger.current=null;},[session.expectedOrganizationId,session.context.user.uid]);
+  useEffect(()=>{
+    if(contextExpanded){contextRef.current?.focus({preventScroll:true});contextRef.current?.scrollIntoView({block:'nearest'});}
+  },[contextExpanded,selectedId]);
   const ui = ({ 'pt-BR': { today:'Seu dia', now:'Para resolver agora', items:'Itens neste painel', next:'A seguir', showAll:'Ver todos', showLess:'Ver menos', details:'Ver contexto', inbox:'Abrir conversas', more:'Mais ações', partial:'Alguns dados não puderam ser carregados.', unknown:'Origem não identificada', ask:'Pergunte ao Connect', loading:'Carregando seu dia', queue:'Conversas', follow:'Oportunidades', other:'Outros', allClear:'Nenhuma pendência encontrada neste painel.' }, 'en-US': {today:'Your day',now:'Needs action now',items:'Items on this screen',next:'Up next',showAll:'Show all',showLess:'Show less',details:'View context',inbox:'Open conversations',more:'More actions',partial:'Some data could not be loaded.',unknown:'Unknown source',ask:'Ask Connect',loading:'Loading your day',queue:'Conversations',follow:'Opportunities',other:'Other',allClear:'No pending items found on this screen.'}, 'es-ES': {today:'Tu día',now:'Para resolver ahora',items:'Elementos en este panel',next:'A continuación',showAll:'Ver todos',showLess:'Ver menos',details:'Ver contexto',inbox:'Abrir conversaciones',more:'Más acciones',partial:'No se pudieron cargar algunos datos.',unknown:'Origen no identificado',ask:'Pregunta a Connect',loading:'Cargando tu día',queue:'Conversaciones',follow:'Oportunidades',other:'Otros',allClear:'No hay pendientes en este panel.'} } as const)[currentLang];
 
   const syntheticPreview = Boolean(previewConfig && (
@@ -529,8 +535,14 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
   const spotlight = filteredItems[0];
   const remaining = filteredItems.slice(1);
   const visibleItems = expanded ? remaining : remaining.slice(0, 3);
-  const chooseFilter = (id: typeof filter) => { setFilter(id); setExpanded(false); };
-  const viewContext = (item: AttentionItem) => { setSelectedId(item.id); contextRef.current?.scrollIntoView({ block: 'nearest' }); };
+  const chooseFilter = (id: typeof filter) => { setFilter(id); setExpanded(false); setContextExpanded(false); };
+  const viewContext = (item: AttentionItem,trigger:HTMLButtonElement) => {
+    contextTrigger.current=trigger;
+    setSelectedId(item.id);
+    setContextExpanded(true);
+    if(contextExpanded){contextRef.current?.focus({preventScroll:true});contextRef.current?.scrollIntoView({block:'nearest'});}
+  };
+  const dismissContext=()=>{setContextExpanded(false);contextTrigger.current?.focus({preventScroll:true});};
   const itemIcon = (item: AttentionItem) => item.kind === 'conversation' ? MessageSquareText : item.kind === 'commercial' ? Briefcase : item.kind === 'operation' ? Workflow : Sparkles;
   const itemName = (item: AttentionItem) => item.personLabel || item.meta || item.title;
   const itemSource = (item: AttentionItem) => item.kind === 'conversation' ? item.sourceLabel || ui.unknown : item.badge;
@@ -584,7 +596,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
               <p className="cn-spotlight-reason">{spotlight.nextStep}</p>
               <div className="cn-spotlight-actions">
                 <button type="button" className="cn-primary connect-focus" onClick={() => {setSelectedId(spotlight.id);performNavigate(spotlight.route, spotlight.targetId);}}>{spotlight.actionLabel} <ArrowRight size={18}/></button>
-                <button type="button" className="cn-secondary connect-focus" onClick={() => viewContext(spotlight)}>{ui.details}</button>
+                <button type="button" className="cn-secondary connect-focus" aria-controls="connect-home-context" onClick={event => viewContext(spotlight,event.currentTarget)}>{ui.details}</button>
               </div>
             </article>
             {remaining.length > 0 && <div className="cn-next-list">
@@ -598,7 +610,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
                     {item.timestamp && <time>{formatTime(currentLang,item.timestamp)}</time>}
                     <ChevronRight size={16}/>
                   </button>
-                  <button type="button" className="cn-task-detail connect-focus" aria-label={ui.details + ': ' + itemName(item)} onClick={() => viewContext(item)}><CircleAlert size={17}/></button>
+                  <button type="button" className="cn-task-detail connect-focus" aria-label={ui.details + ': ' + itemName(item)} aria-controls="connect-home-context" onClick={event => viewContext(item,event.currentTarget)}><CircleAlert size={17}/></button>
                 </div>;
               })}
               {remaining.length > 3 && <button type="button" aria-expanded={expanded} className="cn-more connect-focus" onClick={() => setExpanded(v => !v)}>{expanded ? ui.showLess : ui.showAll + ' (' + remaining.length + ')'} <ChevronRight size={16}/></button>}
@@ -606,8 +618,8 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
           </>}
         </section>
 
-        <aside className="cn-context" ref={contextRef} aria-label={t.context}>
-          <div className="cn-context-head"><CircleAlert size={17}/><h2>{t.context}</h2></div>
+        <aside id="connect-home-context" className="cn-context" data-expanded={contextExpanded} ref={contextRef} tabIndex={-1} aria-label={t.context}>
+          <div className="cn-context-head"><CircleAlert size={17}/><h2>{t.context}</h2><button type="button" className="cn-context-dismiss connect-focus" onClick={dismissContext} aria-label={currentLang==='pt-BR'?'Fechar contexto':currentLang==='es-ES'?'Cerrar contexto':'Close context'}>×</button></div>
           {!selected ? <p>{t.noSelection}</p> : <>
             <h3>{selected.title}</h3><p>{selected.meta}</p>
             <dl><div><dt>{t.organization}</dt><dd>{organizationName}</dd></div><div><dt>{t.source}</dt><dd>{itemSource(selected)}</dd></div></dl>
@@ -625,7 +637,7 @@ export const AdaptiveHomePage: React.FC<AdaptiveHomePageProps> = ({
         </div>
 
         {shownApps.length > 0 ? (
-          <div className="mt-3 grid gap-2 md:grid-cols-3">
+          <div className="cn-home-apps mt-3 grid gap-2 md:grid-cols-3">
           {shownApps.map((app) => {
             const Icon = app.icon;
             const isAvailable = apps.has(app.id);
