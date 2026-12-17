@@ -537,6 +537,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
                 musicDialogue = new FirestoreProductRouteStore(projectId, options.fetchImpl);
                 productRouting = new WhatsAppProductRouting({
                   registry, routes: musicDialogue, musicDialogueEnabled: true,
+                  financeContextualIntakeEnabled: env.CONNECT_NESTFINANCE_CONTEXTUAL_INTAKE_ENABLED === 'true',
                   messages: messageStore, threads: gatedStore, replies: assistReplyService,
                   directory: operatorDirectory, owners, settingsStore, findApprovedAutomatic:(scope,question)=>knowledgeStore.findAutomatic(scope,question), originSecret: env.CONNECT_SUPPORT_ORIGIN_SECRET,
                 });

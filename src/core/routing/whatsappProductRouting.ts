@@ -1,3 +1,4 @@
+import { financeContextualQuestion } from './nestFinanceContextualIntake';
 import { SESSION_IDLE_MS, closeCopy, isCloseCommand, matchesCloseSelection, sessionLocale } from './whatsappSessionLifecycle';
 import { attendanceIntent } from '../runtime/whatsappAttendance';
 import { asWhatsAppConversationInput, type WhatsAppNormalizedEvent } from '../channels/whatsappOfficial';
@@ -28,7 +29,7 @@ export class WhatsAppProductRouting {
     directory: ConnectInboxOperatorDirectory; owners?: Partial<Record<ConnectProduct, string>>;
     settingsStore?: ProductAgentSettingsStore;
     findApprovedAutomatic?: (scope:{organizationId:string;product:string},question:string)=>Promise<InboxKnowledgeEntry|null>;
-    originSecret?: string; now?: () => Date; musicDialogueEnabled?: boolean;
+    originSecret?: string; now?: () => Date; musicDialogueEnabled?: boolean; financeContextualIntakeEnabled?: boolean;
   }) { this.commands = new ConnectThreadCommandService(options.threads, options.now); }
   async route(events: WhatsAppNormalizedEvent[]): Promise<WhatsAppNormalizedEvent[]> {
     const pass: WhatsAppNormalizedEvent[] = [];
@@ -100,6 +101,33 @@ export class WhatsAppProductRouting {
         if(closeTap)continue;
       }
       const justReopened=thread.automatedSessionReopenedEvidenceRef===evidenceRef;
+      // Financial intake precedes generic media fallback and reopened-session menus.
+      // Only signed, durably recorded current inbound and same-contact history
+      // inform a question; no domain read, amount disclosure or write is allowed.
+      if(this.options.financeContextualIntakeEnabled && !numeric && !event.lumeviaAd && !event.interactiveReply &&
+          thread.mode!=='human' && !thread.automationPaused && !thread.assignedTo &&
+          (!thread.supportContext || thread.supportContext.product==='nestfinance') &&
+          !isEcosystemNavigation(original.body??'') &&
+          (['image','document','audio'].includes(original.messageType) && original.media ||
+            original.messageType==='text' && /[\d]|\b(?:d[ií]zimos?|ofertas?|contagem|comprovantes?|extrato|pagamento|paguei|recebi|gastei|transferi|despesa|receita)\b/i.test(original.body??''))) {
+        let question: ReturnType<typeof financeContextualQuestion>=null;
+        try {
+          const settings=(await this.options.settingsStore?.read({organizationId:scope.organizationId,product:'nestfinance'}))?.settings??defaultAgentSettings('nestfinance',this.options.owners?.nestfinance);
+          if(settings.enabled){
+            const history=await this.options.messages.listConversation({...scope,limit:40});
+            question=financeContextualQuestion({scope:{...scope,senderRef:event.from,recipientRef:event.phoneNumberId},current:original,history,nowMs:+now,locale:localeFromText(original.body??event.text??''),transcript:rawEvent.messageType==='audio'?rawEvent.text:undefined,productHint:thread.supportContext?.product});
+          }
+        }catch{/* Fail closed to existing routing, never fabricate recognition. */}
+        if(question){
+          const latest=await this.options.threads.load(scope);
+          if(latest?.lastEvidenceRef!==evidenceRef||latest.mode==='human'||latest.automationPaused||latest.assignedTo||['resolved','archived'].includes(latest.status))continue;
+          if(await send('finance-context-'+id,question.text)){
+            await this.commands.recordSupportContext({...scope,requestId:'wa-20-finance-context-'+id,evidenceRef,supportContext:{product:'nestfinance',source:thread.supportContext?.source??'whatsapp',topic:'help'}});
+            await this.commands.waitForPerson({...scope,requestId:'wa-20-finance-question-'+id,evidenceRef,reasonCode:'finance_contextual_intake_clarification'});
+          }
+          continue;
+        }
+      }
       const trackedGreeting=!justReopened&&event.messageType==='text'&&isBareGreeting(original.body??'')&&!!thread.supportContext&&['ad','website','app','hub'].includes(thread.supportContext.source);
       // The branded intake owns follow-up greetings from tracked sales leads.
       // Never interrupt it with a generic app picker or a second queue message.

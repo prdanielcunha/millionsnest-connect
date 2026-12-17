@@ -443,3 +443,29 @@ for (const [index, messageType, body, media, reason] of [
  assert.doesNotMatch([...sent.values()].at(-1)!,/MusicScale|Lumévia/);
  assert.equal((await threads.load(tracked.scope))?.supportContext?.source,'app');
 }
+
+
+// Finance contextual intake must not intercept a legacy product menu choice.
+{
+  const phone='finance-numeric-menu-fixture';
+  const start=await receive('Oi',301,undefined,phone);
+  await commands.recordSupportContext({...start.scope,requestId:'finance-context-fixture',evidenceRef:createMessageEvidenceRef('whatsapp',start.event.providerMessageId),supportContext:{product:'nestfinance',source:'app',topic:'help'}});
+  const {connectProductMenu}=await import('../core/routing/connectProductMenu');
+  const menu=connectProductMenu('b'.repeat(64),'pt-BR');
+  const parent={...start.scope,channel:'whatsapp',direction:'outbound',senderRef:'phone',recipientRef:phone,providerMessageId:'finance-menu-fixture',occurredAt:clock.toISOString(),deliveryStatus:'sent',messageType:'cn-menu:'+menu.interactive.menuId,body:menu.text};
+  const history=[
+    ...['Paguei 120 de energia','Recebi 50 de doação'].map((body,i)=>({...start.scope,channel:'whatsapp',direction:'inbound',senderRef:phone,recipientRef:'phone',providerMessageId:'finance-history-'+i,occurredAt:new Date(+clock-(i+1)*60000).toISOString(),messageType:'text',body})),
+    parent,
+  ];
+  const replies:string[]=[];
+  const financeRouter=new WhatsAppProductRouting({registry,routes,threads,now:()=>clock,financeContextualIntakeEnabled:true,
+    messages:{async getByProviderMessageId(){return stored;},async listConversation(){return history;}} as unknown as ConnectMessageContentStore,
+    replies:{async send(i){replies.push(i.requestId);return {kind:'sent',providerMessageId:'accepted',messageId:'id'};}},
+    directory:{async list(){return [];},async verify(){return false;}},
+  });
+  const choice=await receive('2',302,undefined,phone);
+  stored={...stored,channel:'whatsapp',recipientRef:'phone',providerMessageId:choice.event.providerMessageId,messageType:'text'};
+  await financeRouter.route([choice.event]);
+  assert.equal((await threads.load(choice.scope))?.supportContext?.product,'musicscale');
+  assert.ok(!replies.some(id=>id.startsWith('finance-context-')),'numeric menu choice must not produce a finance question');
+}
