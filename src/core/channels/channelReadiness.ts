@@ -1,3 +1,4 @@
+import {readTelegramConfig,createTelegramReplyChannel} from './telegram';
 import { readInstagramDirectConfig } from './instagramDirect';
 import { createInstagramHumanReplyChannel } from './instagramReply';
 import { hasWhatsAppConnectionBindings } from './whatsappConnectionRegistry';
@@ -99,6 +100,15 @@ export function evaluateConnectChannelReadiness(
   if(!storageReady)instagramBlockers.push('durable_storage_not_ready');
   if(instagramConfigured&&!instagramSendReady)instagramBlockers.push('instagram_reply_not_ready');
 
+  const tg=readTelegramConfig(env),telegramConfigured=!!organizationId&&tg?.organizationId===organizationId;
+  const telegramReceiveReady=telegramConfigured&&durableInboxEnabled&&messageContentEnabled&&storageReady;
+  const telegramSendReady=telegramReceiveReady&&createTelegramReplyChannel(env)?.organizationId===organizationId;
+  const telegramBlockers:string[]=[];
+  if(!telegramConfigured)telegramBlockers.push('telegram_binding_required');
+  if(!durableInboxEnabled)telegramBlockers.push('durable_inbox_disabled');
+  if(!messageContentEnabled)telegramBlockers.push('message_content_store_not_mounted');
+  if(!storageReady)telegramBlockers.push('durable_storage_not_ready');
+  if(telegramConfigured&&!telegramSendReady)telegramBlockers.push('telegram_reply_not_ready');
   return {
     storageState,
     channels: [
@@ -142,12 +152,12 @@ export function evaluateConnectChannelReadiness(
       {
         id: 'telegram',
         name: 'Telegram Bot API',
-        status: 'planned',
-        configured: false,
-        receiveReady: false,
-        sendReady: false,
-        blockers: ['adapter_not_implemented'],
-        capabilities: [],
+        status: telegramReceiveReady?'active':'blocked',
+        configured:telegramConfigured,
+        receiveReady:telegramReceiveReady,
+        sendReady:telegramSendReady,
+        blockers:telegramBlockers,
+        capabilities:['official_webhook_contract','tenant_pinned_ingestion','durable_message_content','operator_text_reply'],
       },
     ],
   };
