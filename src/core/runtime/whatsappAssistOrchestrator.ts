@@ -1,3 +1,4 @@
+import {parseWhatsAppCreditQuestion,readWhatsAppCredits,type CreditReply} from './whatsappConnectCredits';
 import type { MusicScaleAttendanceHttpTool } from './musicScaleAttendanceHttpTool';
 import { attendanceCopy, attendancePrompt, type AttendanceAction } from './whatsappAttendance';
 import { createHash } from 'node:crypto';
@@ -269,6 +270,7 @@ export class WhatsAppAssistOrchestrator {
     scaleHistory?: MusicScaleHistoryHttpTool;
     attendance?: MusicScaleAttendanceHttpTool;
     financeCountAdvisory?: { contextProvider:CanonicalContextProvider; fetchImpl?:typeof fetch };
+    creditRead?:{hubOrigin:string;contextProvider:CanonicalContextProvider;fetchImpl?:typeof fetch};
     voice?: { download: (phoneNumberId: string, mediaId: string) => Promise<Buffer>; transcribe: (audio: Buffer) => Promise<string> };
     responseGuard?: (event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>) => Promise<boolean>;
     resumeGuard?: (event: Extract<WhatsAppNormalizedEvent, { kind: 'message' }>) => Promise<boolean>;
@@ -284,6 +286,22 @@ export class WhatsAppAssistOrchestrator {
   /** Advisory only. The router must have identified this as a current
    * finance count request; linked Hub identity is revalidated on every call.
    * Do not expose other counters, or authorize a submission here. */
+  async previewConnectCredits(event:InboundMessage):Promise<CreditReply|null>{
+    if(!this.options.creditRead||event.messageType!=='text'||event.interactiveReply||event.lumeviaAd)return null;
+    const evidence=await this.verifyMessage(event);
+    if(!evidence||evidence.original.messageType!=='text')return null;
+    const text=evidence.original.body??'';
+    const question=parseWhatsAppCreditQuestion(text);
+    if(!question)return null;
+    try{
+      const linked=await this.resolveLinkedSession(evidence.connection.organizationId,this.channelIdentity(event));
+      if(!linked||linked.session.expiresAt<=+this.now())return null;
+      const result=await readWhatsAppCredits({...this.options.creditRead,now:()=>+this.now()},{question,actorUid:linked.session.userId,organizationId:linked.session.organizationId,idToken:linked.idToken,locale:localeFromText(text)});
+      if(!result||this.options.responseGuard&&!await this.options.responseGuard(event))return null;
+      return {...result,validUntilMs:Math.min(result.validUntilMs,linked.session.expiresAt)};
+    }catch{return null;}
+  }
+
   async previewOwnFinanceCount(event:InboundMessage):Promise<string|null>{
     if(!this.options.financeCountAdvisory||!isOwnCountTextCandidate(event.text))return null;
     const evidence=await this.verifyMessage(event);

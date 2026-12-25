@@ -27,3 +27,26 @@ assert.equal(classifySelectedCommercialQuestion('saldo do NestBalance','nestfina
 assert.equal(classifySelectedCommercialQuestion('saldo do banco','nestfinance'),'clarify');
 assert.equal(classifySelectedCommercialQuestion('saldo do Connect','unknown'),'unrelated');
 assert.equal(classifySelectedCommercialQuestion('mensagens do Music Scale','nestfinance'),'clarify');
+
+
+const {parseWhatsAppCreditQuestion,readWhatsAppCredits}=await import('../core/runtime/whatsappConnectCredits');
+assert.deepEqual(parseWhatsAppCreditQuestion('Qual meu saldo de créditos Connect Music Scale?'),{appId:'musicscale',intent:'balance'});
+assert.deepEqual(parseWhatsAppCreditQuestion('Consumo Connect NestLive'),{appId:'nestlive',intent:'usage'});
+for(const question of ['saldo Connect','saldo bancário Connect NestFinance','saldo Connect MusicScale NestFinance','saldo Connect NestBalance','Comprar créditos Connect MusicScale','2','saldo NestFinance'])assert.equal(parseWhatsAppCreditQuestion(question),null,question);
+{
+ const selected={appId:'musicscale',holder:{kind:'organization',ref:'org-a'}},wallet={walletId:'wallet-a',actorRef:'actor-a',appId:'musicscale'};
+ const snapshot={schemaVersion:1,scope:wallet,asOfMs:1000,validUntilMs:2000,meters:{messages:count,voiceReplies:count,sttSeconds:count,images:count,pdfPages:count}};
+ const context={actorUid:'user-a',organizationId:'org-a',systemRole:null,globalAccess:false,organizationRole:'member',permissions:[],capabilities:[],appAccess:{musicscale:true}};
+ const q={question:{appId:'musicscale' as const,intent:'balance' as const},actorUid:'user-a',organizationId:'org-a',idToken:'synthetic.token',locale:'pt-BR' as const};
+ const calls:string[]=[];
+ const opts={hubOrigin:'https://www.millionsnest.com',now:()=>1500,contextProvider:{async resolve(){return {status:'resolved' as const,context};}},fetchImpl:async(url:RequestInfo|URL,init?:RequestInit)=>{
+  calls.push(String(url));assert.equal(new Headers(init?.headers).get('Authorization'),'Bearer synthetic.token');assert.deepEqual(JSON.parse(String(init?.body)),selected);assert.equal(init?.redirect,'error');
+  return Response.json(String(url).endsWith('-scope')?{success:true,selection:selected,scope:wallet,validUntilMs:1800}:{success:true,snapshot});
+ }};
+ const result=await readWhatsAppCredits(opts,q);assert.match(result!.text,/MusicScale/);assert.match(result!.text,/Mensagens: 186/);assert.equal(result!.validUntilMs,1800);
+ assert.deepEqual(calls,['https://www.millionsnest.com/api/ecosystem/connect/usage-scope','https://www.millionsnest.com/api/ecosystem/connect/usage']);
+ calls.length=0;assert.equal(await readWhatsAppCredits(opts,{...q,actorUid:'foreign'}),null);assert.equal(calls.length,0);
+ assert.equal(await readWhatsAppCredits({...opts,hubOrigin:'https://evil.example'},q),null);assert.equal(calls.length,0);
+ let denied=0;assert.equal(await readWhatsAppCredits({...opts,fetchImpl:async()=>{denied++;return new Response('',{status:403});}},q),null);assert.equal(denied,1);
+ assert.equal(await readWhatsAppCredits({...opts,fetchImpl:async(url)=>Response.json(String(url).endsWith('-scope')?{success:true,selection:selected,scope:wallet,validUntilMs:1800}:{success:true,snapshot:{...snapshot,scope:{...wallet,walletId:'foreign'}}})},q),null);
+}
