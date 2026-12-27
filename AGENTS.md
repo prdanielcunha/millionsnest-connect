@@ -1,5 +1,7 @@
 # AGENTS.md - Manual Técnico Operacional
 
+Para retomar o projeto, consulte o [guia de continuidade](docs/HANDOFF.md). As regras deste arquivo continuam canônicas.
+
 ## Project Purpose
 **MillionsNest Connect** é a camada omnichannel de atendimento, relacionamento, agentes de IA e execução segura de ações no ecossistema MillionsNest. A interface React/Vite ainda opera predominantemente em **DEMO_MODE**, utilizando mocks e simuladores locais para validar regras de negócio, políticas de risco e isolamento de interface. O repositório também contém a primeira runtime server-side real do **Connect Core**, inicialmente limitada a uma vertical read-only e sem substituir silenciosamente o modo demonstrativo.
 

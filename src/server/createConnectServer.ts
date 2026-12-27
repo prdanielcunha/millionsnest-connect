@@ -15,6 +15,7 @@ import { createJourneyEventAuthority } from '../core/automations/journeyEventAut
 import { createInternalAlertExecutor } from '../core/automations/internalAlertExecutor';
 import { FirestoreInboundAlertCatchup } from '../core/automations/inboundAlertOutbox';
 import { createAutomationEventHandler, createAutomationWorkerHandler, createAutomationJobsReadHandler } from '../core/automations/automationEventHttp';
+import { createAssistantCaseHandler } from '../core/support/assistantCaseHttp';
 import { createMessageEvidenceRef, createConversationIdFromChannelIdentity, createProviderMessageIndexId } from '../core/inbox/messageContentStore';
 import { FirestoreProductRouteStore } from '../core/routing/firestoreProductRouteStore';
 import { WhatsAppProductRouting } from '../core/routing/whatsappProductRouting';
@@ -186,6 +187,7 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   let automationEventHandler: ReturnType<typeof createAutomationEventHandler> | null = null;
   let automationJobsReadHandler: ReturnType<typeof createAutomationJobsReadHandler> | null = null;
   let automationWorkerHandler: ReturnType<typeof createAutomationWorkerHandler> | null = null;
+  let assistantCaseHandler: ReturnType<typeof createAssistantCaseHandler> | null = null;
   let pushRouter: express.Router | null = null;
   let whatsappAssistOrchestrator: WhatsAppAssistOrchestrator | null = null;
   let channelLinkConfirmHandler: ReturnType<typeof createConnectChannelLinkConfirmHttpHandler> | null = null;
@@ -346,14 +348,45 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
         const internalNotesEnabled =
           env.CONNECT_INBOX_INTERNAL_NOTES_ENABLED?.trim().toLowerCase() === 'true' &&
           env.CONNECT_INBOX_INTERNAL_NOTES_TTL_CONFIRMED?.trim().toLowerCase() === 'true';
-        inboxNoteHandler = internalNotesEnabled
+        const internalNoteStore = internalNotesEnabled
+          ? options.inboxInternalNoteStore
+            ?? new FirestoreInboxInternalNoteStore({ projectId, fetchImpl: options.fetchImpl })
+          : null;
+        inboxNoteHandler = internalNoteStore
           ? createInboxInternalNoteHttpHandler({
               contextProvider: inboxContextProvider,
               threadStore: gatedStore,
-              noteStore: options.inboxInternalNoteStore
-                ?? new FirestoreInboxInternalNoteStore({ projectId, fetchImpl: options.fetchImpl }),
+              noteStore: internalNoteStore,
             })
           : null;
+
+        // Caso direto do assistente MusicScale: default OFF. So compoe com
+        // flag ligada, segredo proprio >=32 distinto dos demais segredos de
+        // servico e notas internas habilitadas (resumo mascarado mora la).
+        // Sem isso a rota responde 404 e o WhatsApp oficial continua o caminho.
+        const assistantCaseSecret = env.CONNECT_SUPPORT_CASE_SECRET || '';
+        if (env.CONNECT_SUPPORT_CASES_ENABLED === 'true' && internalNoteStore
+          && assistantCaseSecret.length >= 32) {
+          let otherSecrets: string[] = [
+            env.CONNECT_SUPPORT_ORIGIN_SECRET || '',
+            env.CONNECT_AUTOMATION_WORKER_SECRET || '',
+          ];
+          try {
+            const keys = JSON.parse(env.CONNECT_AUTOMATION_SOURCE_KEYS_JSON || '{}');
+            if (keys && typeof keys === 'object' && !Array.isArray(keys)) {
+              otherSecrets = [...otherSecrets, ...Object.values(keys).filter((v) => typeof v === 'string') as string[]];
+            }
+          } catch { /* chaves de automacao invalidas nao habilitam reuso */ }
+          if (otherSecrets.includes(assistantCaseSecret)) {
+            logger.warn?.('CONNECT_SUPPORT_CASE_SECRET_NOT_DISTINCT');
+          } else {
+            assistantCaseHandler = createAssistantCaseHandler({
+              threadStore: gatedStore,
+              noteStore: internalNoteStore,
+              secret: assistantCaseSecret,
+            });
+          }
+        }
 
         const contactProfileStore = contactProfilesEnabled
           ? options.inboxContactProfileStore
@@ -758,6 +791,10 @@ export function createConnectServer(options: CreateConnectServerOptions = {}) {
   app.post('/api/core/automations/worker', express.raw({ type: 'application/json', limit: '1kb' }), (req, res) => {
     if (!automationWorkerHandler) { res.status(404).json({ code: 'AUTOMATION_EXECUTION_DISABLED' }); return; }
     return automationWorkerHandler(req, res);
+  });
+  app.post('/api/core/support/cases', express.raw({ type: 'application/json', limit: '16kb' }), (req, res) => {
+    if (!assistantCaseHandler) { res.status(404).json({ code: 'SUPPORT_CASES_DISABLED' }); return; }
+    return assistantCaseHandler(req, res);
   });
 
   app.post('/api/core/inbox/threads/:conversationId/preview-attachment', (req, res) => {
